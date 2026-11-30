@@ -34,9 +34,10 @@ import {
   sendSimonNoteAlert,
 } from '@/lib/email';
 import { stampHolderFirstLetterCycle } from '@/lib/penpal-cycle';
+import { getEmailConfig } from '@/lib/env';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
-const FROM_EMAIL = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+const FROM_EMAIL = getEmailConfig().fromEmail;
 
 /**
  * HTML-escape a string before interpolating into an email template.

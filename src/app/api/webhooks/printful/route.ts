@@ -23,6 +23,7 @@ import { eq, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { donors, fulfillments } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
+import { getEmailConfig } from '@/lib/env';
 
 interface PrintfulEvent {
   type: string;
@@ -176,7 +177,7 @@ async function emailBuyerShipped(
   try {
     await sendEmail({
       to: { email, name: name || email },
-      from: { email: process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org', name: 'Kevin at Be A Number' },
+      from: { email: getEmailConfig().fromEmail, name: 'Kevin at Be A Number' },
       subject: `Your ${piece} shipped.`,
       html: `
         <div style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
