@@ -71,3 +71,41 @@ Video files are in `C:\Users\hersh\OneDrive\Desktop\be a number\` and are listed
 - "In the new year they start Primary 1" is the Ugandan calendar (Term I opens in February). Safe as written.
 - The Christmas line in post 3 depends on the campaign still being open on Friday 4 December. It closes 7 December. If the close date moves, change "closes Monday".
 - Long clips (the 2 to 4 minute ones) can go up as-is on Facebook, but the short ones get watched to the end. If you want one long piece, the brass band clip (2:19) is the strongest.
+
+---
+
+## Post 4, Tuesday 8 December, 9:00 PM. SCHEDULED as a Reel 2026-11-30
+
+**Media:** the brass band clip (1.21.00 PM (1), 2:19), also saved as `graduation-brass-band.mp4`.
+
+> Sound on.
+>
+> The brass band at Hope Bridge on graduation day, marching the top class across the field.
+>
+> The school does not own an instrument yet. Instruments are on Simon's list for next year, right after water and classrooms.
+>
+> #BeANumber #HopeBridge #Uganda
+
+---
+
+## Post 5, Thursday 10 December, 9:00 PM. SCHEDULED as a Reel 2026-11-30
+
+**Media:** the traditional dance clip (1.21.02 PM, 40 s), also saved as `graduation-dance.mp4`. Acholi dance troupe in feathered headdresses and raffia; the specific dance is not named because Simon has not confirmed it.
+
+> Graduation day ended the way every big day in Omoro ends.
+>
+> This is the dance troupe that came out for the top class. Feathers, beads, drums, forty seconds of it.
+>
+> Sound on.
+>
+> #BeANumber #HopeBridge #Uganda
+
+---
+
+## Still unused
+
+- 1.20.59 PM (1), 2:41: a boy in an orange shirt giving a speech at the microphone with an MC beside him (not "costumed performers" as the table above says). Worth a post once Simon says who he is and what he said.
+- 1.20.59 PM (2), 2:36: a graduate dancing in her gown.
+- 1.20.59 PM, 4:30: a mother dancing on the field.
+- 1.20.58 PM, 14 s: the crowd under the tent.
+- 1.21.00 PM, 26 s: the bus arriving.
