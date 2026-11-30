@@ -30,6 +30,7 @@ import { OtherKidsAtCampus } from './OtherKidsAtCampus';
 import { ClaimThisNumberCard } from './ClaimThisNumberCard';
 import { ChristmasGiftCard } from './ChristmasGiftCard';
 import { CHRISTMAS, christmasClosesLabel, christmasIsOpen } from '@/lib/christmas';
+import { christmasRaised } from '@/lib/christmas-progress';
 // RelationshipCard reinstated 2026-08-02 — the component was authored
 // as "the only ask the page makes" but fell out of the render tree in
 // the 2026-07-08 restructure, leaving signed-in holders with NO
@@ -1388,6 +1389,9 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
   const displayName = child.display_name || child.first_name || 'Child';
   const firstName = child.first_name || displayName.split(' ')[0] || 'them';
   const photoUrl = child.photo_url || '/images/child-placeholder.jpg';
+  // Christmas card progress bar; zero (and no query) once the campaign closes.
+  const christmasRaisedNow =
+    !child.departed_at && christmasIsOpen() ? await christmasRaised() : 0;
 
   // Detect iOS/Android UA server-side so the mobile smart-open banner
   // renders with no hydration flash. Returns null on desktop and the
@@ -2374,22 +2378,21 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             </div>
           )}
         {/* ── Christmas at the campus ──
-            Seasonal. One pooled fund, same gift for every kid, photo
-            of this kid with theirs afterward. Shown to every viewer
-            state while the campaign is open (src/lib/christmas.ts);
-            memorial pages skip it. */}
+            Seasonal. One pooled fund for the new classroom block, with a
+            live raised-so-far bar. Shown to every viewer state while the
+            campaign is open (src/lib/christmas.ts); memorial pages skip it. */}
         {!child.departed_at && christmasIsOpen() && (
           <div className="mt-12 md:mt-16 max-w-2xl mx-auto">
             <ChristmasGiftCard
               shirtNumber={Number(number)}
               firstName={firstName}
               year={CHRISTMAS.year}
-              kidCount={CHRISTMAS.kidCount}
-              giftLong={CHRISTMAS.giftLong}
               amounts={CHRISTMAS.amounts}
               perKidCost={CHRISTMAS.perKidCost}
+              raised={christmasRaisedNow}
+              goal={CHRISTMAS.goal}
               closesOnLabel={christmasClosesLabel()}
-              overflowNote={CHRISTMAS.overflowNote}
+              designation={CHRISTMAS.designation}
             />
           </div>
         )}

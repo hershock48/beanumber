@@ -4,18 +4,23 @@ import { BANNavigation } from '@/components/BANNavigation';
 import { BANFooter } from '@/components/BANFooter';
 import { ChristmasGiftCard } from '../children/[number]/ChristmasGiftCard';
 import { CHRISTMAS, christmasClosesLabel, christmasIsOpen } from '@/lib/christmas';
+import { christmasRaised } from '@/lib/christmas-progress';
 
 export const metadata: Metadata = {
   title: 'Christmas at the campus',
   description:
-    'One fund, the same gift for every kid at Hope Bridge, and a photo of each kid with theirs.',
+    'This Christmas every gift goes to a new classroom at Hope Bridge, so the kids who graduated can keep learning.',
 };
 
-// The campaign landing page. Linked from the newsletter and anywhere
-// there is no kid in view (/news, social). Sponsors reading on their
+// Live total for the progress bar.
+export const dynamic = 'force-dynamic';
+
+// The campaign landing page. Linked from the newsletter and social,
+// and anywhere there is no kid in view. Sponsors reading on their
 // kid's page already have the card there, with the kid's name on it.
-export default function ChristmasPage() {
+export default async function ChristmasPage() {
   const open = christmasIsOpen();
+  const raised = open ? await christmasRaised() : 0;
 
   return (
     <div className="min-h-screen bg-[#FFF8F0]">
@@ -30,29 +35,29 @@ export default function ChristmasPage() {
             className="text-4xl md:text-5xl text-[#0d0d0d] mb-5 leading-tight"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
-            Buy Christmas for the whole campus.
+            This Christmas we&rsquo;re building a classroom.
           </h1>
           <p className="text-lg text-[#555] leading-relaxed">
-            {CHRISTMAS.kidCount} kids at Hope Bridge, one gift each, all the same. Simon&rsquo;s
-            team buys them in town and hands them out before school closes for the holidays.
+            Hope Bridge has {CHRISTMAS.kidCount} kids and not enough rooms for all of them to keep
+            going next year. Every Christmas gift goes to a new classroom block.
           </p>
         </div>
 
         {open ? (
           <ChristmasGiftCard
             year={CHRISTMAS.year}
-            kidCount={CHRISTMAS.kidCount}
-            giftLong={CHRISTMAS.giftLong}
             amounts={CHRISTMAS.amounts}
             perKidCost={CHRISTMAS.perKidCost}
+            raised={raised}
+            goal={CHRISTMAS.goal}
             closesOnLabel={christmasClosesLabel()}
-            overflowNote={CHRISTMAS.overflowNote}
+            designation={CHRISTMAS.designation}
           />
         ) : (
           <div className="bg-white border border-[#e8e0d4] p-7 md:p-8 text-center">
             <p className="text-[#555] leading-relaxed mb-5">
-              Christmas gifts closed on {christmasClosesLabel()}. The photos of the kids with
-              their gifts go up on their pages after Christmas.
+              Christmas gifts closed on {christmasClosesLabel()}. Photos of the classroom going up
+              will be on every kid&rsquo;s page.
             </p>
             <Link
               href="/news"
@@ -68,19 +73,22 @@ export default function ChristmasPage() {
             className="text-lg text-[#0d0d0d] mb-4"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
-            Why one fund and not a gift per number
+            Why a classroom and not presents
           </h2>
           <div className="space-y-3 text-[#555] text-sm leading-relaxed">
             <p>
-              Some numbers have three sponsors and some have none yet. If gifts followed the
-              numbers, one kid would open three presents while the kid at the next desk opened
-              nothing. So every dollar goes into one fund and every kid gets the same thing.
+              We asked Simon, who runs the campus, what the kids need most this Christmas. He said
+              a classroom. Hope Bridge graduated its first top class in November, and without
+              another room some of those kids have nowhere to go next year.
             </p>
             <p>
-              If you have a kid, you will still see yours. Simon&rsquo;s team photographs each
-              kid with their gift and the picture goes on that kid&rsquo;s page.
+              The kids need shoes and clothes too. If we raise more than the classroom costs, the
+              rest buys them.
             </p>
-            <p>{CHRISTMAS.overflowNote}</p>
+            <p>
+              We&rsquo;re on the campus over New Year. Photos of the site, and then of the
+              classroom going up, go on every kid&rsquo;s page.
+            </p>
           </div>
         </div>
       </main>
