@@ -24,6 +24,7 @@ import { and, isNotNull, lte, sql } from 'drizzle-orm';
 import { sendEmail } from '@/lib/email';
 import { db } from '@/lib/db/client';
 import { donors as donorsTable } from '@/lib/db/schema';
+import { getEmailConfig } from '@/lib/env';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -640,7 +641,7 @@ export async function GET(request: NextRequest) {
     status: string;
   }> = [];
 
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
 
   for (const donor of donors) {
     const config = PIPELINE_CONFIGS[donor.pipeline];

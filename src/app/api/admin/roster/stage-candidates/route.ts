@@ -30,6 +30,7 @@ import { makeRecoveryToken } from '@/lib/recovery-tokens';
 import { db } from '@/lib/db/client';
 import { children, sponsorships } from '@/lib/db/schema';
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { getEmailConfig } from '@/lib/env';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
 
@@ -261,7 +262,7 @@ export async function POST(request: NextRequest) {
           </body>
         </html>
       `;
-      const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+      const fromEmail = getEmailConfig().fromEmail;
       const result = await sendEmail({
         to: { email: s.sponsorEmail, name: s.sponsorName || '' },
         from: { email: fromEmail, name: 'Be A Number' },

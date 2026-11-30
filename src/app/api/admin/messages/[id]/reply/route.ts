@@ -56,11 +56,12 @@ import { getAdminRole } from '@/lib/admin-session';
 import { sendEmail, sendKevinReplyAlert } from '@/lib/email';
 import { sendPush, resolveMobileUserIdForEmail } from '@/lib/push/send';
 import { stampHolderFirstLetterCycle } from '@/lib/penpal-cycle';
+import { getEmailConfig } from '@/lib/env';
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
 const FROM_EMAIL =
-  process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  getEmailConfig().fromEmail;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MIN_REPLY = 3;

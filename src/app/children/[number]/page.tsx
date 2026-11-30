@@ -87,7 +87,7 @@ import {
   type Child,
   type Sponsorship,
 } from '@/lib/db/schema';
-import { and, desc, eq, ilike, isNotNull, or, sql as drizzleSql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, or, sql as drizzleSql } from 'drizzle-orm';
 
 // Never statically optimize or cache this page. Sponsorship status and child
 // data changes over time, and a stale empty cache entry would manifest as a
@@ -373,7 +373,10 @@ async function findSponsorshipByEmailForChild(
       .from(sponsorshipsTable)
       .where(
         and(
-          ilike(sponsorshipsTable.sponsorEmail, email),
+          // Exact, case-folded match. ILIKE is a pattern match: an
+          // underscore in an address matches any character, and it
+          // skips the lower(sponsor_email) index on the hottest page.
+          drizzleSql`lower(${sponsorshipsTable.sponsorEmail}) = ${email.toLowerCase()}`,
           or(
             eq(sponsorshipsTable.status, 'Active'),
             eq(sponsorshipsTable.status, 'Holder')
@@ -594,7 +597,7 @@ async function donorHasActiveSponsorship(donorRecordId: string): Promise<boolean
       .from(sponsorshipsTable)
       .where(
         and(
-          ilike(sponsorshipsTable.sponsorEmail, email),
+          drizzleSql`lower(${sponsorshipsTable.sponsorEmail}) = ${email.toLowerCase()}`,
           eq(sponsorshipsTable.status, 'Active')
         )
       )
@@ -989,10 +992,15 @@ const getChildByShirtNumber = cache(async function getChildByShirtNumber(shirtNu
           matchedStatus === 'Active'
       );
 
-    // If recognition came via the email path, use THAT sponsorship's
-    // details for the rest of the render — sponsor code, kid display
-    // name, monthly amount, sub start date, reveal timestamp.
-    if (emailMatchedSponsorship && !sponsorship) {
+    // If the signed-in email owns a sponsorship of this kid, THAT row
+    // drives the rest of the render: sponsor code, kid display name,
+    // monthly amount, sub start date, reveal timestamp. The
+    // `sponsorship` loaded above is the kid's newest row regardless of
+    // email, so on a kid with two sponsors it is often the other
+    // person's. Before this the viewer's own row only won when the
+    // kid had no row at all, and the page showed the other sponsor's
+    // start date, amount and reassign-reveal state as the viewer's.
+    if (emailMatchedSponsorship) {
       sponsorship = emailMatchedSponsorship;
     }
 

@@ -35,6 +35,7 @@ import { children, sponsorships } from '@/lib/db/schema';
 import { audit } from '@/lib/db/mutations';
 import { and, eq, or } from 'drizzle-orm';
 import { uploadAttachment } from '@/lib/storage';
+import { getEmailConfig } from '@/lib/env';
 
 const MAX_BASE64_BYTES = 5 * 1024 * 1024;
 
@@ -262,7 +263,7 @@ async function notifySponsorsOfDocument(opts: {
     kind === 'report_card'
       ? `${childFirstName}'s report card is up`
       : `A letter from ${childFirstName}`;
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
 
   let sent = 0;
   let failed = 0;

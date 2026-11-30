@@ -27,6 +27,7 @@ import { legacyIdForShirtNumber } from '@/lib/claim-resolve';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
+import { getEmailConfig } from '@/lib/env';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -495,7 +496,7 @@ async function sendThankYouEmail(donationData: {
     return;
   }
 
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
   const firstName = donationData.name.split(' ')[0];
   const amountStr = `$${donationData.amount.toFixed(2)}`;
   const dateStr = new Date(donationData.donationDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
@@ -679,7 +680,7 @@ async function sendShirtConfirmationEmail(orderData: {
     return;
   }
 
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
   const firstName = orderData.name.split(' ')[0];
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
 
@@ -796,7 +797,7 @@ async function sendMerchConfirmationEmail(orderData: {
     console.log('[Webhook] No buyer email, skipping merch confirmation');
     return;
   }
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
   const firstName = orderData.name.split(' ')[0] || 'Friend';
   const childLine = orderData.childDisplayName
     ? ` Same number as ${orderData.childDisplayName}'s shirt.`
@@ -860,7 +861,7 @@ async function sendChristmasGiftEmail(data: {
     console.log('[Webhook] No giver email, skipping christmas receipt');
     return;
   }
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
   const firstName = data.name.split(' ')[0] || 'Friend';
   const kidsLine = data.kidsCovered && data.kidsCovered !== '1'
     ? `That is Christmas for ${data.kidsCovered} kids.`
@@ -926,7 +927,7 @@ async function sendGiftCardEmail(data: {
   shirtNumber: number;
   childDisplayName: string; // for internal-only context; NOT shown in email
 }): Promise<void> {
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
   const recipientFirst = data.recipientName.trim().split(/\s+/)[0] || 'friend';
   const fromLineRaw = data.gifterName.trim() || 'Someone who knows you';
@@ -1049,7 +1050,7 @@ async function sendGifterConfirmationEmail(data: {
   recipientEmail: string;
   amount: number;
 }): Promise<void> {
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
   const firstName = (data.gifterName || 'friend').trim().split(/\s+/)[0] || 'friend';
   const subject = `Your gift is on its way to ${data.recipientName}.`;
 
@@ -1250,7 +1251,7 @@ async function sendSponsorWelcomeEmail(data: {
     return;
   }
 
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
   const firstName = data.name.split(' ')[0] || 'Friend';
   // The kid is referred to by first name in the Surface 13 paragraph below;
   // "Aaron Ouma Joseph's classroom" reads stiff, "Aaron's classroom" reads
@@ -1347,7 +1348,7 @@ async function sendAdminOrderNotification(data: {
   // For building the inspector link
   stripeSessionId?: string;
 }): Promise<void> {
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  const fromEmail = getEmailConfig().fromEmail;
   const adminEmail = process.env.ADMIN_NOTIFY_EMAIL || 'kevin@beanumber.org';
   const amountStr = `$${data.amount.toFixed(2)}`;
   const recurringTag = data.isRecurring ? '/mo' : '';
@@ -2752,7 +2753,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // Step 6: Admin email — what Kevin needs to fulfill the order.
       console.log('[WH] S6: admin notify (merch)');
       try {
-        const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+        const fromEmail = getEmailConfig().fromEmail;
         const adminEmail = process.env.ADMIN_NOTIFY_EMAIL || 'kevin@beanumber.org';
         const shipAddr = address
           ? `${address.line1 || ''}${address.line2 ? `, ${address.line2}` : ''}, ${address.city || ''}, ${address.state || ''} ${address.postal_code || ''}`.replace(/^,\s*/, '')
@@ -2839,7 +2840,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
 
       console.log('[WH] S5: admin notify (christmas)');
       try {
-        const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+        const fromEmail = getEmailConfig().fromEmail;
         const adminEmail = process.env.ADMIN_NOTIFY_EMAIL || 'kevin@beanumber.org';
         await sendEmail({
           to: { email: adminEmail, name: 'Kevin' },

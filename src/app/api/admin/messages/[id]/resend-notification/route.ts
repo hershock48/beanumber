@@ -31,11 +31,12 @@ import { db } from '@/lib/db/client';
 import { kidMessages, children } from '@/lib/db/schema';
 import { getAdminRole } from '@/lib/admin-session';
 import { sendEmail } from '@/lib/email';
+import { getEmailConfig } from '@/lib/env';
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
 const FROM_EMAIL =
-  process.env.SENDGRID_FROM_EMAIL || 'Kevin@beanumber.org';
+  getEmailConfig().fromEmail;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
