@@ -19,7 +19,7 @@ Video files are in `C:\Users\hersh\OneDrive\Desktop\be a number\` and are listed
 
 ---
 
-## Post 1, Monday 30 November, 6:00 PM
+## Post 1, Monday 30 November. POSTED 2026-11-30 by Kevin with the confetti clip only
 
 **Media:** the 34-second confetti clip (1.21.01 PM (2)), then the photo of the graduates in caps and gowns with the trombone behind them.
 
@@ -35,7 +35,7 @@ Video files are in `C:\Users\hersh\OneDrive\Desktop\be a number\` and are listed
 
 ---
 
-## Post 2, Wednesday 2 December, 9:00 AM
+## Post 2, Wednesday 2 December, 9:00 PM. SCHEDULED in the Page Planner 2026-11-30 (photo + trimmed clip)
 
 **Media:** the blackboard photo (graduate writing "My name is... I am in top class. My school is Hope Bridge"), then the seated-graduates clip (1.21.01 PM, trim to the first 45 seconds or so, the part where the kid is at the board).
 
@@ -51,7 +51,7 @@ Video files are in `C:\Users\hersh\OneDrive\Desktop\be a number\` and are listed
 
 ---
 
-## Post 3, Friday 4 December, 6:00 PM
+## Post 3, Friday 4 December, 6:00 PM. SCHEDULED in the Page Planner 2026-11-30 (photo + procession clip)
 
 **Media:** the procession clip behind the banner (1.21.01 PM (1)), then the photo of the graduates walking the red dirt road.
 
