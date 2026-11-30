@@ -6,8 +6,8 @@ import { ConfettiBurst } from '@/components/ConfettiBurst';
 import { CHRISTMAS, christmasClosesLabel } from '@/lib/christmas';
 
 export const metadata: Metadata = {
-  title: 'Christmas is on its way',
-  description: 'Your gift goes toward the same Christmas present for every kid at the campus.',
+  title: 'Thank you for the classroom',
+  description: 'Your Christmas gift goes to the new classroom block at Hope Bridge.',
 };
 
 export default async function ChristmasSuccess({
@@ -33,11 +33,11 @@ export default async function ChristmasSuccess({
               className="text-4xl md:text-5xl text-[#0d0d0d] mb-6 leading-tight"
               style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
             >
-              That&rsquo;s Christmas for the campus.
+              Thank you. That&rsquo;s a share of the new classroom.
             </h1>
             <p className="text-lg text-[#555] leading-relaxed mb-6">
-              Your gift goes into one fund, and Simon&rsquo;s team buys the same thing for every one of
-              the {CHRISTMAS.kidCount} kids at Hope Bridge: {CHRISTMAS.giftLong}.
+              Every Christmas gift this year goes to a new classroom block at Hope Bridge, so the kids
+              who just graduated top class have somewhere to keep learning.
             </p>
             <p className="text-[#777] leading-relaxed">
               A tax-deductible receipt is on its way to your inbox.
@@ -58,15 +58,15 @@ export default async function ChristmasSuccess({
               </div>
               <div className="flex gap-3 items-start">
                 <span className="text-[#D4A843] font-bold flex-shrink-0 mt-0.5">&middot;</span>
-                <span>The team buys the gifts in town and hands them out before school closes for the holidays.</span>
+                <span>We&rsquo;re on the campus over New Year. Photos of the site go up on every kid&rsquo;s page.</span>
               </div>
               <div className="flex gap-3 items-start">
                 <span className="text-[#D4A843] font-bold flex-shrink-0 mt-0.5">&middot;</span>
-                <span>Every kid gets photographed with theirs, and each photo lands on that kid&rsquo;s page.</span>
+                <span>Simon&rsquo;s team builds it, and the photos of it going up land on the kids&rsquo; pages too.</span>
               </div>
               <div className="flex gap-3 items-start">
                 <span className="text-[#D4A843] font-bold flex-shrink-0 mt-0.5">&middot;</span>
-                <span>{CHRISTMAS.overflowNote}</span>
+                <span>{CHRISTMAS.designation}</span>
               </div>
             </div>
           </div>

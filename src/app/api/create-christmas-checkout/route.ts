@@ -1,11 +1,12 @@
 /**
  * Christmas gift checkout.
  *
- * One-time payment into the pooled Christmas fund (src/lib/christmas.ts).
- * The kid whose page the giver was on rides along in metadata so the
- * receipt and Kevin's notification can say "from #14's page", but the
- * money is not restricted to that kid. The webhook records it as a
- * plain one-time donation with source 'Christmas {year}'.
+ * One-time payment into the Christmas fund (src/lib/christmas.ts), which
+ * in 2026 is designated for the new classroom block: a restricted gift,
+ * named on the line item and the receipt. The kid whose page the giver
+ * was on rides along in metadata so the receipt and Kevin's notification
+ * can say "from #14's page", but the money is not restricted to that kid.
+ * The webhook records it with source 'Christmas {year}'.
  *
  * Amount is one of CHRISTMAS.amounts, picked server-side from the
  * client's choice, so nobody can post their own price.
@@ -71,11 +72,10 @@ export async function POST(request: NextRequest) {
           price_data: {
             currency: 'usd',
             product_data: {
-              name: `Christmas at the campus ${CHRISTMAS.year}`,
+              name: `Christmas ${CHRISTMAS.year}: a new classroom at Hope Bridge`,
               description:
                 `One-time $${amount} gift to Be A Number, International. ` +
-                `Goes toward ${CHRISTMAS.giftShort} for every one of the ${CHRISTMAS.kidCount} kids at the campus in Northern Uganda. ` +
-                `${CHRISTMAS.overflowNote}`,
+                `${CHRISTMAS.designation}`,
             },
             unit_amount: amount * 100,
           },

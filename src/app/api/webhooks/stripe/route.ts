@@ -28,6 +28,7 @@ import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
 import { getEmailConfig } from '@/lib/env';
+import { CHRISTMAS } from '@/lib/christmas';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -844,9 +845,10 @@ async function sendMerchConfirmationEmail(orderData: {
 }
 
 /**
- * Receipt for a Christmas at the campus gift. One pooled fund, same gift
- * for every kid; the kid's number only tells the giver which page they
- * gave from.
+ * Receipt for a Christmas gift. In 2026 the whole fund is designated for
+ * the new classroom block, so this is a restricted-gift receipt and names
+ * the designation (CHRISTMAS.designation). The kid's number only tells
+ * the giver which page they gave from.
  */
 async function sendChristmasGiftEmail(data: {
   email: string;
@@ -864,10 +866,10 @@ async function sendChristmasGiftEmail(data: {
   const fromEmail = getEmailConfig().fromEmail;
   const firstName = data.name.split(' ')[0] || 'Friend';
   const kidsLine = data.kidsCovered && data.kidsCovered !== '1'
-    ? `That is Christmas for ${data.kidsCovered} kids.`
-    : 'That is Christmas for one kid.';
+    ? `That is ${data.kidsCovered} kids&rsquo; shares of the new classroom at Hope Bridge.`
+    : 'That is one kid&rsquo;s share of the new classroom at Hope Bridge.';
   const pageLine = data.shirtNumber
-    ? ` Since you gave from #${data.shirtNumber}${data.childFirstName ? ` (${data.childFirstName})` : ''}'s page, that is where the photo will land.`
+    ? ` You gave from #${data.shirtNumber}${data.childFirstName ? ` (${data.childFirstName})` : ''}&rsquo;s page, so that is a good place to watch for them.`
     : '';
   const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -880,12 +882,12 @@ async function sendChristmasGiftEmail(data: {
       </head>
       <body style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
         <p style="margin-top: 0;">Hey ${firstName},</p>
-        <p>${kidsLine} Every kid at Hope Bridge gets the same gift this year, bought in town by Simon&rsquo;s team and handed out before school closes for the holidays. The team photographs each kid with theirs and the pictures go up on the kids&rsquo; pages.${pageLine}</p>
+        <p>${kidsLine} Some of the kids who graduated top class in November have no room to keep learning next year, and every Christmas gift goes to building one. We&rsquo;re on the campus over New Year and the photos of the site go up on the kids&rsquo; pages.${pageLine}</p>
         <div style="background: #f5f0e8; border: 1px solid #e8e0d4; padding: 16px 20px; margin: 24px 0;">
           <p style="margin: 0; font-size: 22px; font-weight: bold; color: #0d0d0d;">$${data.amount.toFixed(2)}</p>
-          <p style="margin: 4px 0 0 0; font-size: 14px; color: #555;">Christmas at the campus ${data.campaignYear} &middot; ${dateStr}</p>
+          <p style="margin: 4px 0 0 0; font-size: 14px; color: #555;">Christmas ${data.campaignYear}, new classroom &middot; ${dateStr}</p>
         </div>
-        <p style="font-size: 14px; color: #555;">This is your receipt. Be A Number, International is a 501(c)(3) public charity (EIN 93-1948872). No goods or services were provided in exchange for this gift. If the fund comes in higher than the gifts cost, the rest goes to the campus budget.</p>
+        <p style="font-size: 14px; color: #555;">This is your receipt. Be A Number, International is a 501(c)(3) public charity (EIN 93-1948872). No goods or services were provided in exchange for this gift. ${CHRISTMAS.designation}</p>
         <p>Thank you for this,<br><strong>Kevin</strong></p>
         <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
         <p style="font-size: 12px; color: #999; line-height: 1.5;">
@@ -899,7 +901,7 @@ async function sendChristmasGiftEmail(data: {
   const result = await sendEmail({
     to: { email: data.email, name: data.name },
     from: { email: fromEmail, name: 'Kevin at Be A Number' },
-    subject: `That's Christmas for the campus.`,
+    subject: `Thank you for the classroom.`,
     html,
   });
   if (!result.success) {
@@ -1671,10 +1673,11 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
     // changes, no drip enrollment, no Fulfillment row — Kevin makes the
     // item by hand from the admin notification email and ships it.
     const isMerchPurchase = session.metadata?.order_type === 'merch_purchase';
-    // Christmas at the campus: one-time gift into the pooled Christmas
-    // fund (src/lib/christmas.ts). The kid's number in metadata is for
-    // the receipt and Kevin's email only; the money is not restricted
-    // to that kid. No sponsorship change, no drip.
+    // Christmas at the campus: one-time gift into the Christmas fund
+    // (src/lib/christmas.ts), which in 2026 is restricted to the new
+    // classroom block. The kid's number in metadata is for the receipt
+    // and Kevin's email only; the money is not restricted to that kid.
+    // No sponsorship change, no drip.
     const isChristmasGift = session.metadata?.order_type === 'christmas_gift';
 
     const donorArgs = {
@@ -2807,7 +2810,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
         organization: organization || undefined,
         address,
         donationSource: `Christmas ${campaignYear}`,
-        notes: `Christmas at the campus ${campaignYear}${kidsCovered ? `, ${kidsCovered} gift${kidsCovered === '1' ? '' : 's'}` : ''}${shirtNumber ? `, given from #${shirtNumber}${childFirstName ? ` (${childFirstName})` : ''}'s page` : ''}. Pooled, unrestricted.`,
+        notes: `Christmas ${campaignYear} classroom${kidsCovered ? `, ${kidsCovered} share${kidsCovered === '1' ? '' : 's'}` : ''}${shirtNumber ? `, given from #${shirtNumber}${childFirstName ? ` (${childFirstName})` : ''}'s page` : ''}. Restricted: new classroom block at Hope Bridge; overflow to shoes and clothes.`,
       });
 
       let emailStatus = 'Sent';
@@ -2829,7 +2832,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       try {
         await createCommunicationRecord({
           email,
-          subject: `That's Christmas for the campus.`,
+          subject: `Thank you for the classroom.`,
           body: `Christmas ${campaignYear} gift of $${amount.toFixed(2)}${shirtNumber ? ` from #${shirtNumber}'s page` : ''}.`,
           status: emailStatus,
           stripePaymentIntentId: paymentIntentId,
@@ -2845,9 +2848,9 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
         await sendEmail({
           to: { email: adminEmail, name: 'Kevin' },
           from: { email: fromEmail, name: 'BAN Orders' },
-          subject: `Christmas gift: $${amount.toFixed(2)}${shirtNumber ? ` from #${shirtNumber}` : ''}`,
+          subject: `Christmas classroom gift: $${amount.toFixed(2)}${shirtNumber ? ` from #${shirtNumber}` : ''}`,
           html: `
-            <p><strong>${name || 'unknown giver'}</strong> gave <strong>$${amount.toFixed(2)}</strong> to Christmas at the campus ${campaignYear}${kidsCovered ? ` (${kidsCovered} gift${kidsCovered === '1' ? '' : 's'})` : ''}.</p>
+            <p><strong>${name || 'unknown giver'}</strong> gave <strong>$${amount.toFixed(2)}</strong> to the Christmas ${campaignYear} classroom fund${kidsCovered ? ` (${kidsCovered} share${kidsCovered === '1' ? '' : 's'})` : ''}.</p>
             <p>${shirtNumber ? `Given from #${shirtNumber}${childFirstName ? ` (${childFirstName})` : ''}'s page.` : 'Given from the donate page.'}</p>
             <p><strong>Email:</strong> ${email}<br><strong>Stripe session:</strong> ${session.id}</p>
           `,

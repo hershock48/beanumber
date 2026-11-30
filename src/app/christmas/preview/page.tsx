@@ -13,12 +13,12 @@ export default function ChristmasPreview() {
           shirtNumber={14}
           firstName="Grace"
           year={CHRISTMAS.year}
-          kidCount={CHRISTMAS.kidCount}
-          giftLong={CHRISTMAS.giftLong}
           amounts={CHRISTMAS.amounts}
           perKidCost={CHRISTMAS.perKidCost}
+          raised={105}
+          goal={CHRISTMAS.goal}
           closesOnLabel={christmasClosesLabel()}
-          overflowNote={CHRISTMAS.overflowNote}
+          designation={CHRISTMAS.designation}
         />
       </div>
     </div>
