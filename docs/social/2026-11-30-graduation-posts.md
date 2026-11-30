@@ -78,11 +78,11 @@ Video files are in `C:\Users\hersh\OneDrive\Desktop\be a number\` and are listed
 
 **Media:** the brass band clip (1.21.00 PM (1), 2:19), also saved as `graduation-brass-band.mp4`.
 
-> Sound on.
+> Turn your sound on for this one.
 >
-> The brass band at Hope Bridge on graduation day, marching the top class across the field.
+> This is the band that played the top class across the field on graduation day.
 >
-> The school does not own an instrument yet. Instruments are on Simon's list for next year, right after water and classrooms.
+> Hope Bridge doesn't have its own instruments yet. That's on the list for next year, along with the water and the classrooms.
 >
 > #BeANumber #HopeBridge #Uganda
 
@@ -92,11 +92,9 @@ Video files are in `C:\Users\hersh\OneDrive\Desktop\be a number\` and are listed
 
 **Media:** the traditional dance clip (1.21.02 PM, 40 s), also saved as `graduation-dance.mp4`. Acholi dance troupe in feathered headdresses and raffia; the specific dance is not named because Simon has not confirmed it.
 
-> Graduation day ended the way every big day in Omoro ends.
+> The dancers who came out for graduation.
 >
-> This is the dance troupe that came out for the top class. Feathers, beads, drums, forty seconds of it.
->
-> Sound on.
+> I can't really describe it, so here's 40 seconds. Sound on.
 >
 > #BeANumber #HopeBridge #Uganda
 
