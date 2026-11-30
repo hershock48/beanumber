@@ -47,8 +47,19 @@ export const CHRISTMAS = {
   // arrives and the progress bar follows.
   goal: 2700,
 
-  // The buttons on the card: one, two and five kids' shares.
-  amounts: [30, 60, 150] as const,
+  // The buttons on the card: one, two, five and ten kids' shares.
+  amounts: [30, 60, 150, 300] as const,
+
+  // The "other amount" box, in whole dollars. The ceiling matches the
+  // general donate form; anything bigger is a phone call.
+  customMin: 5,
+  customMax: 10000,
+
+  // What we know about the classroom, one short line each, shown on
+  // /christmas under "The classroom". Empty until Simon sends the
+  // details (size, how many kids, when it opens); add lines here and
+  // the section appears.
+  classroomFacts: [] as readonly string[],
 
   // The restriction and its overflow rule, word for word on the card,
   // the checkout, the receipt and the success page.
@@ -72,6 +83,19 @@ export function christmasClosesLabel(): string {
   });
 }
 
+// Whole kids' shares an amount covers. Zero for a custom gift under
+// $30; callers word that as "a gift toward the classroom".
 export function kidsForAmount(amount: number): number {
-  return Math.max(1, Math.floor(amount / CHRISTMAS.perKidCost));
+  return Math.max(0, Math.floor(amount / CHRISTMAS.perKidCost));
+}
+
+// An amount the checkout will take: a button amount, or a whole-dollar
+// custom amount inside the box's range.
+export function isAllowedChristmasAmount(amount: number): boolean {
+  if ((CHRISTMAS.amounts as readonly number[]).includes(amount)) return true;
+  return (
+    Number.isInteger(amount) &&
+    amount >= CHRISTMAS.customMin &&
+    amount <= CHRISTMAS.customMax
+  );
 }

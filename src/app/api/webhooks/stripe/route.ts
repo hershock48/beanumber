@@ -865,9 +865,12 @@ async function sendChristmasGiftEmail(data: {
   }
   const fromEmail = getEmailConfig().fromEmail;
   const firstName = data.name.split(' ')[0] || 'Friend';
-  const kidsLine = data.kidsCovered && data.kidsCovered !== '1'
-    ? `That is ${data.kidsCovered} kids&rsquo; shares of the new classroom at Hope Bridge.`
-    : 'That is one kid&rsquo;s share of the new classroom at Hope Bridge.';
+  // kids_covered is empty for a custom gift under one $30 share.
+  const kidsLine = !data.kidsCovered
+    ? 'That goes toward the new classroom at Hope Bridge.'
+    : data.kidsCovered === '1'
+      ? 'That is one kid&rsquo;s share of the new classroom at Hope Bridge.'
+      : `That is ${data.kidsCovered} kids&rsquo; shares of the new classroom at Hope Bridge.`;
   const pageLine = data.shirtNumber
     ? ` You gave from #${data.shirtNumber}${data.childFirstName ? ` (${data.childFirstName})` : ''}&rsquo;s page, so that is a good place to watch for them.`
     : '';
