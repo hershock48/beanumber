@@ -35,17 +35,18 @@ export const CHRISTMAS = {
   // this is the end of the giving year (gifts count for 2026 taxes).
   closesOn: '2026-12-31',
 
-  // How many kids are at the campus right now (YDO Q3 report: 90
-  // learners after Term III opened on 14 September 2026).
-  kidCount: 90,
+  // How many kids' shares the classroom is counted in. YDO's Q3 report
+  // had 90 learners after Term III opened; Kevin set 100 on 2026-11-30
+  // to cover next year's enrollment and make the goal an even $3,000.
+  kidCount: 100,
 
   // One kid's share of the classroom, in dollars.
   perKidCost: 30,
 
-  // What the classroom costs. Kevin's working figure on 2026-11-30 is
-  // $30 a kid for 90 kids; replace with Simon's real number when it
-  // arrives and the progress bar follows.
-  goal: 2700,
+  // What the classroom costs: $30 a kid for 100 kids, Kevin's figure
+  // on 2026-11-30. Replace with Simon's real number when it arrives and
+  // the progress bar follows.
+  goal: 3000,
 
   // The buttons on the card: one, two, five and ten kids' shares.
   amounts: [30, 60, 150, 300] as const,
