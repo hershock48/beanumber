@@ -15,8 +15,11 @@ export default function ChristmasPreview() {
           year={CHRISTMAS.year}
           amounts={CHRISTMAS.amounts}
           perKidCost={CHRISTMAS.perKidCost}
+          kidCount={CHRISTMAS.kidCount}
           raised={105}
           goal={CHRISTMAS.goal}
+          customMin={CHRISTMAS.customMin}
+          customMax={CHRISTMAS.customMax}
           closesOnLabel={christmasClosesLabel()}
           designation={CHRISTMAS.designation}
         />

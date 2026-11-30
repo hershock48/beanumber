@@ -2389,8 +2389,11 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               year={CHRISTMAS.year}
               amounts={CHRISTMAS.amounts}
               perKidCost={CHRISTMAS.perKidCost}
+              kidCount={CHRISTMAS.kidCount}
               raised={christmasRaisedNow}
               goal={CHRISTMAS.goal}
+              customMin={CHRISTMAS.customMin}
+              customMax={CHRISTMAS.customMax}
               closesOnLabel={christmasClosesLabel()}
               designation={CHRISTMAS.designation}
             />

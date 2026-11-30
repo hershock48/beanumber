@@ -8,13 +8,14 @@
  * can say "from #14's page", but the money is not restricted to that kid.
  * The webhook records it with source 'Christmas {year}'.
  *
- * Amount is one of CHRISTMAS.amounts, picked server-side from the
- * client's choice, so nobody can post their own price.
+ * Amount is one of CHRISTMAS.amounts or a whole-dollar "other amount"
+ * inside CHRISTMAS.customMin..customMax, checked here, not trusted from
+ * the client.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { z } from 'zod';
-import { CHRISTMAS, christmasIsOpen, kidsForAmount } from '@/lib/christmas';
+import { CHRISTMAS, christmasIsOpen, isAllowedChristmasAmount, kidsForAmount } from '@/lib/christmas';
 
 async function getStripe() {
   const StripeModule = (await import('stripe')).default;
@@ -47,8 +48,13 @@ export async function POST(request: NextRequest) {
     }
     const { amount, shirtNumber, childFirstName } = parsed.data;
 
-    if (!(CHRISTMAS.amounts as readonly number[]).includes(amount)) {
-      return NextResponse.json({ error: 'Pick one of the gift amounts.' }, { status: 400 });
+    if (!isAllowedChristmasAmount(amount)) {
+      return NextResponse.json(
+        {
+          error: `Pick one of the gift amounts, or a whole-dollar amount from $${CHRISTMAS.customMin} to $${CHRISTMAS.customMax.toLocaleString('en-US')}.`,
+        },
+        { status: 400 }
+      );
     }
 
     const stripe = await getStripe();
@@ -60,7 +66,9 @@ export async function POST(request: NextRequest) {
       campaign_year: String(CHRISTMAS.year),
       shirt_number: shirtNumber ? String(shirtNumber) : '',
       child_first_name: childFirstName || '',
-      kids_covered: String(kids),
+      // Empty for a custom gift under one share; the receipt then says
+      // "a gift toward the new classroom" instead of a share count.
+      kids_covered: kids > 0 ? String(kids) : '',
     };
 
     const cancelPath = shirtNumber ? `/children/${shirtNumber}` : '/donate';
