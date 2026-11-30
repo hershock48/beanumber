@@ -39,13 +39,13 @@ Video files are in `C:\Users\hersh\OneDrive\Desktop\be a number\` and are listed
 
 **Media:** the blackboard photo (graduate writing "My name is... I am in top class. My school is Hope Bridge"), then the seated-graduates clip (1.21.01 PM, trim to the first 45 seconds or so, the part where the kid is at the board).
 
-> Part of graduation day at Hope Bridge is the kids showing the parents what they learned.
+> On graduation day the kids show the parents what they learned this year.
 >
-> This one walked up to the board in his gown and wrote it out: My name is. I am in top class. My school is Hope Bridge. Then the day's lesson under it, things at home: bed, broom, cup, pot.
+> This one got up in his gown and wrote his name, his class and the name of the school on the board, then the lesson they'd done that day.
 >
-> These are four and five year olds, reading back what they wrote, in front of everyone.
+> He's in top class, the last year of nursery. He read the whole thing back to the crowd.
 >
-> If you hold a number, that kid's page has their latest from the campus. beanumber.org
+> If you have one of our shirts, your kid's page has their latest from the campus. beanumber.org
 >
 > #BeANumber #HopeBridge #Uganda
 
@@ -55,11 +55,11 @@ Video files are in `C:\Users\hersh\OneDrive\Desktop\be a number\` and are listed
 
 **Media:** the procession clip behind the banner (1.21.01 PM (1)), then the photo of the graduates walking the red dirt road.
 
-> The graduates walked to their own ceremony. Down the red road, behind the school banner, band in front, parents following.
+> The graduates walked to their own ceremony. Down the red> The kids walked to their own graduation. Down the dirt road from the school, band playing, parents walking behind them.
 >
-> Next year there will be more of them. Hope Bridge opened Term III with 90 kids and every one of these graduates moves up a class in the new year.
+> There are 90 kids at Hope Bridge now and every one of these graduates moves up a class in the new year.
 >
-> Christmas at the campus closes Monday. Same gift for all 90 kids, and you get a photo of yours holding theirs. One gift is $15. beanumber.org/christmas
+> Christmas at the campus closes Monday. One gift, the same for all 90 kids, and you get a photo of your kid with theirs. $15 is one gift. beanumber.org/christmas
 >
 > #BeANumber #HopeBridge #Uganda
 
