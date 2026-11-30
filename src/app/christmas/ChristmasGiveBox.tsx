@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { christmasProgress } from '@/lib/christmas';
 
 /**
  * The giving part of the Christmas classroom ask: progress in kids'
@@ -10,7 +11,9 @@ import { useEffect, useState } from 'react';
  *
  * The bar counts kids' shares (raised / $30) against the number of
  * kids, which reads as people joining in even while the dollar total
- * is small. The dollar figures sit underneath.
+ * is small. The dollar figures sit underneath. Past the goal the
+ * classroom bar turns green and stays, and a second bar counts kids
+ * getting shoes and clothes ($30 each); the button labels follow.
  */
 export function ChristmasGiveBox({
   shirtNumber,
@@ -44,9 +47,12 @@ export function ChristmasGiveBox({
   const [other, setOther] = useState('');
   const hasKid = Boolean(shirtNumber && firstName);
 
-  const shares = Math.min(kidCount, Math.floor(raised / perKidCost));
-  const funded = raised >= goal;
-  const pct = goal > 0 ? Math.min(100, Math.max(raised > 0 ? 2 : 0, (raised / goal) * 100)) : 0;
+  const { shares, kidsDressed, phase, shoesGoal } = christmasProgress(raised);
+  const classroomPct =
+    goal > 0 ? Math.min(100, Math.max(raised > 0 ? 2 : 0, (raised / goal) * 100)) : 0;
+  const shoesRaised = Math.max(0, raised - goal);
+  const shoesPct =
+    shoesGoal > 0 ? Math.min(100, Math.max(shoesRaised > 0 ? 2 : 0, (shoesRaised / shoesGoal) * 100)) : 0;
 
   // Coming back from Stripe via the browser's back button restores
   // this component from bfcache with the buttons still disabled.
@@ -105,26 +111,59 @@ export function ChristmasGiveBox({
 
   return (
     <div>
-      <div className="mb-5">
-        <p className={`text-base font-bold ${strong} mb-2`}>
-          {funded
-            ? 'The classroom is funded. Gifts now go to shoes and clothes.'
-            : `${shares} of ${kidCount} kids’ shares given`}
-        </p>
-        <div
-          className={`h-2.5 ${track} overflow-hidden`}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={goal}
-          aria-valuenow={raised}
-          aria-label="Raised toward the classroom"
-        >
-          <div className="h-full bg-[#D4A843]" style={{ width: `${pct}%` }} />
+      {phase === 'classroom' ? (
+        <div className="mb-5">
+          <p className={`text-base font-bold ${strong} mb-2`}>
+            {shares} of {kidCount} kids&rsquo; shares given
+          </p>
+          <div
+            className={`h-2.5 ${track} overflow-hidden`}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={goal}
+            aria-valuenow={raised}
+            aria-label="Raised toward the classroom"
+          >
+            <div className="h-full bg-[#D4A843]" style={{ width: `${classroomPct}%` }} />
+          </div>
+          <p className={`text-sm ${soft} mt-2`}>
+            ${raised.toLocaleString('en-US')} of ${goal.toLocaleString('en-US')}
+          </p>
         </div>
-        <p className={`text-sm ${soft} mt-2`}>
-          ${raised.toLocaleString('en-US')} of ${goal.toLocaleString('en-US')}
-        </p>
-      </div>
+      ) : (
+        <div className="mb-5">
+          {/* The classroom bar stays, full and green, so the win stays visible. */}
+          <p className={`text-sm font-bold ${dark ? 'text-[#8fd19e]' : 'text-[#2f7d46]'} mb-1.5`}>
+            &#10003; The classroom is funded
+          </p>
+          <div className={`h-1.5 ${track} overflow-hidden mb-5`} aria-hidden="true">
+            <div className="h-full w-full bg-[#3fa45b]" />
+          </div>
+
+          <p className={`text-base font-bold ${strong} mb-2`}>
+            {phase === 'done'
+              ? `All ${kidCount} kids have new shoes and clothes`
+              : `${kidsDressed} of ${kidCount} kids have new shoes and clothes`}
+          </p>
+          <div
+            className={`h-2.5 ${track} overflow-hidden`}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={shoesGoal}
+            aria-valuenow={Math.min(shoesRaised, shoesGoal)}
+            aria-label="Raised toward shoes and clothes"
+          >
+            <div
+              className={`h-full ${phase === 'done' ? 'bg-[#3fa45b]' : 'bg-[#D4A843]'}`}
+              style={{ width: `${shoesPct}%` }}
+            />
+          </div>
+          <p className={`text-sm ${soft} mt-2`}>
+            ${raised.toLocaleString('en-US')} raised. ${perKidCost} buys one kid a pair of shoes and
+            a set of clothes.
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 mb-3">
         {amounts.map(amount => {
@@ -139,7 +178,17 @@ export function ChristmasGiveBox({
             >
               <span className="block text-lg font-bold">${amount}</span>
               <span className={`block text-xs uppercase tracking-wider ${buttonSub}`}>
-                {busy === amount ? 'One moment' : kids === 1 ? "One kid’s share" : `${kids} kids’ shares`}
+                {busy === amount
+                  ? 'One moment'
+                  : phase === 'classroom'
+                    ? kids === 1
+                      ? 'One kid’s share'
+                      : `${kids} kids’ shares`
+                    : phase === 'done'
+                      ? 'Shoes and clothes'
+                      : kids === 1
+                        ? 'Dresses one kid'
+                        : `Dresses ${kids} kids`}
               </span>
             </button>
           );

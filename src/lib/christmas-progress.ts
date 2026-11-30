@@ -16,8 +16,10 @@ import { CHRISTMAS } from './christmas';
 let cache: { at: number; raised: number } | null = null;
 const TTL_MS = 60_000;
 
-export async function christmasRaised(): Promise<number> {
-  if (cache && Date.now() - cache.at < TTL_MS) return cache.raised;
+// `fresh` skips the cache; the webhook uses it to word a receipt by the
+// total as of this gift.
+export async function christmasRaised(opts?: { fresh?: boolean }): Promise<number> {
+  if (!opts?.fresh && cache && Date.now() - cache.at < TTL_MS) return cache.raised;
   try {
     const rows = await db
       .select({ total: sql<string>`coalesce(sum(${donations.donationAmount}), 0)` })

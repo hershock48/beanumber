@@ -29,6 +29,7 @@ import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
 import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
+import { christmasRaised } from '@/lib/christmas-progress';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -858,6 +859,8 @@ async function sendChristmasGiftEmail(data: {
   shirtNumber?: string;
   childFirstName?: string;
   kidsCovered?: string;
+  /** The classroom was already funded before this gift, so it buys shoes and clothes. */
+  pastGoal?: boolean;
 }): Promise<void> {
   if (!data.email) {
     console.log('[Webhook] No giver email, skipping christmas receipt');
@@ -866,11 +869,20 @@ async function sendChristmasGiftEmail(data: {
   const fromEmail = getEmailConfig().fromEmail;
   const firstName = data.name.split(' ')[0] || 'Friend';
   // kids_covered is empty for a custom gift under one $30 share.
-  const kidsLine = !data.kidsCovered
-    ? 'That goes toward the new classroom at Hope Bridge.'
-    : data.kidsCovered === '1'
-      ? 'That is one kid&rsquo;s share of the new classroom at Hope Bridge.'
-      : `That is ${data.kidsCovered} kids&rsquo; shares of the new classroom at Hope Bridge.`;
+  const kidsLine = data.pastGoal
+    ? !data.kidsCovered
+      ? 'The classroom is already funded, so your gift goes to shoes and clothes for the kids at Hope Bridge.'
+      : data.kidsCovered === '1'
+        ? 'The classroom is already funded, so your gift buys one kid a pair of shoes and a set of clothes.'
+        : `The classroom is already funded, so your gift buys ${data.kidsCovered} kids a pair of shoes and a set of clothes each.`
+    : !data.kidsCovered
+      ? 'That goes toward the new classroom at Hope Bridge.'
+      : data.kidsCovered === '1'
+        ? 'That is one kid&rsquo;s share of the new classroom at Hope Bridge.'
+        : `That is ${data.kidsCovered} kids&rsquo; shares of the new classroom at Hope Bridge.`;
+  const storyLine = data.pastGoal
+    ? 'Some of the kids who graduated top class in November had no room to keep learning next year. Christmas gifts built them one, and now they are buying shoes and clothes.'
+    : 'Some of the kids who graduated top class in November have no room to keep learning next year, and every Christmas gift goes to building one.';
   const pageLine = data.shirtNumber
     ? ` You gave from #${data.shirtNumber}${data.childFirstName ? ` (${data.childFirstName})` : ''}&rsquo;s page, so that is a good place to watch for them.`
     : '';
@@ -885,7 +897,7 @@ async function sendChristmasGiftEmail(data: {
       </head>
       <body style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
         <p style="margin-top: 0;">Hey ${firstName},</p>
-        <p>${kidsLine} Some of the kids who graduated top class in November have no room to keep learning next year, and every Christmas gift goes to building one. We&rsquo;re on the campus over New Year and the photos of the site go up on the kids&rsquo; pages.${pageLine}</p>
+        <p>${kidsLine} ${storyLine} We&rsquo;re on the campus over New Year and the photos of the site go up on the kids&rsquo; pages.${pageLine}</p>
         <div style="background: #f5f0e8; border: 1px solid #e8e0d4; padding: 16px 20px; margin: 24px 0;">
           <p style="margin: 0; font-size: 22px; font-weight: bold; color: #0d0d0d;">$${data.amount.toFixed(2)}</p>
           <p style="margin: 4px 0 0 0; font-size: 14px; color: #555;">Christmas ${data.campaignYear}, new classroom &middot; ${dateStr}</p>
@@ -2816,6 +2828,15 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
         notes: `Christmas ${campaignYear} classroom${kidsCovered ? `, ${kidsCovered} share${kidsCovered === '1' ? '' : 's'}` : ''}${shirtNumber ? `, given from #${shirtNumber}${childFirstName ? ` (${childFirstName})` : ''}'s page` : ''}. Restricted: new classroom block at Hope Bridge; overflow to shoes and clothes.`,
       });
 
+      // Word the receipt by where the fund stood before this gift. The
+      // donation above is already counted, so subtract it back out.
+      let pastGoal = false;
+      try {
+        pastGoal = (await christmasRaised({ fresh: true })) - amount >= CHRISTMAS.goal;
+      } catch {
+        // Classroom wording is the safe default.
+      }
+
       let emailStatus = 'Sent';
       try {
         await sendChristmasGiftEmail({
@@ -2826,6 +2847,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           shirtNumber,
           childFirstName,
           kidsCovered,
+          pastGoal,
         });
       } catch (err) {
         console.error('[WH] Failed to send christmas gift email:', err);

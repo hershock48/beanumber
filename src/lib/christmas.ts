@@ -48,6 +48,11 @@ export const CHRISTMAS = {
   // the progress bar follows.
   goal: 3000,
 
+  // Once the classroom is funded, every $30 buys one kid a pair of
+  // shoes and a set of clothes (Kevin, 2026-11-30). The bar switches to
+  // counting kids covered, up to kidCount.
+  shoesPerKid: 30,
+
   // The buttons on the card: one, two, five and ten kids' shares.
   amounts: [30, 60, 150, 300] as const,
 
@@ -82,6 +87,21 @@ export function christmasClosesLabel(): string {
     day: 'numeric',
     timeZone: 'UTC',
   });
+}
+
+// Where the fund stands, for the bar and the receipt. 'classroom'
+// until the goal is met, then 'shoes' (each $30 dresses one kid) until
+// every kid is covered, then 'done'.
+export type ChristmasPhase = 'classroom' | 'shoes' | 'done';
+
+export function christmasProgress(raised: number) {
+  const { goal, kidCount, perKidCost, shoesPerKid } = CHRISTMAS;
+  const shares = Math.min(kidCount, Math.floor(raised / perKidCost));
+  const overflow = Math.max(0, raised - goal);
+  const kidsDressed = Math.min(kidCount, Math.floor(overflow / shoesPerKid));
+  const phase: ChristmasPhase =
+    raised < goal ? 'classroom' : kidsDressed < kidCount ? 'shoes' : 'done';
+  return { shares, kidsDressed, phase, shoesGoal: kidCount * shoesPerKid };
 }
 
 // Whole kids' shares an amount covers. Zero for a custom gift under
