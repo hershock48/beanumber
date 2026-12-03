@@ -1815,6 +1815,31 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
           // moment on first visit per the number-is-identity model.
           skipReveal={!!child.viewer_is_sponsor || !!child.viewer_is_holder}
         >
+        {/* ── Christmas ask, above the photo ──
+            Kevin, 2026-12-03: the present ask goes at the top, with a
+            string of lights. It sits INSIDE the reveal gate on purpose:
+            it says the kid's name, and a first-time visitor must not
+            see the name before Hold-to-Meet. The write-a-card box stays
+            lower on the page (part="card"). */}
+        {!child.departed_at && christmasIsOpen() && (
+          <div className="max-w-xl mx-auto mb-10 md:mb-12">
+            <ChristmasGiftCard
+              part="ask"
+              shirtNumber={Number(number)}
+              firstName={firstName}
+              year={CHRISTMAS.year}
+              amounts={CHRISTMAS.amounts}
+              perKidCost={CHRISTMAS.perKidCost}
+              customMin={CHRISTMAS.customMin}
+              customMax={CHRISTMAS.customMax}
+              closesOnLabel={christmasClosesLabel()}
+              designation={CHRISTMAS.designation}
+              cardState={christmasCardState}
+              childRecordId={child.correspondence_record_id}
+              childIdLegacy={child.child_id ?? null}
+            />
+          </div>
+        )}
         {/* Centered hero: photo on top, everything (name, meaning, globe,
             location, age/grade) stacked centered below. Pulls the eye
             into a single reading lane instead of zigzagging between
@@ -2390,14 +2415,15 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               />
             </div>
           )}
-        {/* ── Christmas at the campus ──
-            Seasonal. $30 buys this kid (and friends) a present from one pooled
-            fund, plus a Christmas card box for the number's holder or sponsors.
-            Shown to every viewer state while the
-            campaign is open (src/lib/christmas.ts); memorial pages skip it. */}
-        {!child.departed_at && christmasIsOpen() && (
+        {/* ── Christmas card box ──
+            Seasonal. The Christmas card box for the number's holder or
+            sponsors (the $30 present ask is above the photo). Shown while the
+            campaign is open (src/lib/christmas.ts); memorial pages skip it;
+            renders nothing for viewers with no card to write. */}
+        {!child.departed_at && christmasIsOpen() && christmasCardState !== 'none' && (
           <div className="mt-12 md:mt-16 max-w-2xl mx-auto">
             <ChristmasGiftCard
+              part="card"
               shirtNumber={Number(number)}
               firstName={firstName}
               year={CHRISTMAS.year}
