@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ChristmasGiveBox } from '../../christmas/ChristmasGiveBox';
 import { SendNoteComposer } from './SendNoteComposer';
+import { ChristmasLights } from './ChristmasLights';
 
 /**
  * Christmas at the campus: the seasonal card on /[N].
@@ -44,7 +45,11 @@ export function ChristmasGiftCard({
   cardState,
   childRecordId,
   childIdLegacy,
+  part = 'all',
 }: {
+  /** 'ask' is the present ask with the lights, shown above the photo;
+   *  'card' is the write-a-Christmas-card box, shown lower down. */
+  part?: 'ask' | 'card' | 'all';
   shirtNumber: number;
   firstName: string;
   year: number;
@@ -58,8 +63,14 @@ export function ChristmasGiftCard({
   childRecordId: string;
   childIdLegacy: string | null;
 }) {
+  const showAsk = part !== 'card';
+  const showCard = part !== 'ask' && cardState !== 'none';
+  if (!showAsk && !showCard) return null;
   return (
     <section className="bg-[#1a1208] text-white p-7 md:p-8">
+      {showAsk && (
+        <>
+      <ChristmasLights />
       <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#D4A843] mb-3">
         Christmas {year}
       </p>
@@ -89,9 +100,14 @@ export function ChristmasGiftCard({
         designation={`${designation} Gifts close ${closesOnLabel}.`}
         tone="dark"
       />
+        </>
+      )}
 
-      {cardState !== 'none' && (
-        <div id="christmas-card" className="mt-7 pt-6 border-t border-[#3a2e1f] scroll-mt-24">
+      {showCard && (
+        <div
+          id="christmas-card"
+          className={showAsk ? 'mt-7 pt-6 border-t border-[#3a2e1f] scroll-mt-24' : 'scroll-mt-24'}
+        >
           <h3
             className="text-xl mb-2 leading-snug"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
