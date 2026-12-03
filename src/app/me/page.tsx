@@ -10,7 +10,7 @@
  * sign-in lives in the top nav of every page — they tap that.
  */
 
-import { cookies } from 'next/headers';
+import { getViewerEmail } from '@/lib/sponsor-session';
 import Link from 'next/link';
 import Image from 'next/image';
 import { BANNavigation } from '@/components/BANNavigation';
@@ -22,7 +22,6 @@ import { MeContextualCTA, type MeCTAState } from '@/components/MeContextualCTA';
 import { PreviewMyCampus } from './PreviewMyCampus';
 import { CampusAtmosphere } from '@/components/CampusAtmosphere';
 import { MilestoneBanner } from '@/components/MilestoneBanner';
-import { SESSION } from '@/lib/constants';
 import { getRecentCampusNewsletters } from '@/lib/newsletter-feed';
 import {
   getViewerSponsorships,
@@ -111,20 +110,6 @@ interface ChildUpdateSnapshot {
   title: string;
   publishedAt: string;
   photoUrl?: string;
-}
-
-async function getViewerEmail(): Promise<string | null> {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return null;
-    const session = JSON.parse(raw.value);
-    if (new Date(session.expires) < new Date()) return null;
-    const email = (session.email as string | undefined)?.trim().toLowerCase();
-    return email && email.length > 0 ? email : null;
-  } catch {
-    return null;
-  }
 }
 
 /**

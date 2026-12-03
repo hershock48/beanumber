@@ -30,7 +30,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import { SESSION, SPONSORSHIP_STATUS, AUTH_STATUS } from '@/lib/constants';
+import { SPONSORSHIP_STATUS, AUTH_STATUS } from '@/lib/constants';
+import { setSponsorSessionCookie } from '@/lib/sponsor-session';
 import { sendSponsorWelcomeEmail } from '@/lib/email';
 import {
   findSponsorshipForEmailAndChild,
@@ -87,32 +88,6 @@ async function resolveSubscriptionId(
     console.warn('[ClaimMatch] Stripe session retrieve failed:', err);
     return null;
   }
-}
-
-/**
- * Drop the sponsor_session cookie so the next /[number] render sees the
- * viewer as the verified sponsor. Same shape as /api/sponsor/verify so
- * the existing portal auth path continues to recognize it.
- */
-async function setSponsorSessionCookie(
-  cookieStore: Awaited<ReturnType<typeof cookies>>,
-  email: string,
-  sponsorCode: string
-) {
-  const expires = new Date();
-  expires.setDate(expires.getDate() + SESSION.MAX_AGE_DAYS);
-  const value = JSON.stringify({
-    email,
-    sponsorCode,
-    expires: expires.toISOString(),
-  });
-  cookieStore.set(SESSION.COOKIE_NAME, value, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    expires,
-    path: '/',
-  });
 }
 
 export async function POST(request: NextRequest) {
@@ -229,7 +204,7 @@ export async function POST(request: NextRequest) {
     if (subscriptionId) {
       const existing = await getSponsorshipByStripeSubscriptionId(subscriptionId);
       if (existing) {
-        await setSponsorSessionCookie(cookieStore, sponsorEmail, existing.sponsorCode);
+        await setSponsorSessionCookie(sponsorEmail, existing.sponsorCode);
         return NextResponse.json({
           success: true,
           alreadyClaimed: true,
@@ -252,7 +227,7 @@ export async function POST(request: NextRequest) {
           childId: childLegacyId,
         }));
       if (existing) {
-        await setSponsorSessionCookie(cookieStore, sponsorEmail, existing.sponsorCode);
+        await setSponsorSessionCookie(sponsorEmail, existing.sponsorCode);
         return NextResponse.json({
           success: true,
           alreadyClaimed: true,
@@ -348,7 +323,7 @@ export async function POST(request: NextRequest) {
 
     // 12. Set sponsor_session cookie so the page reload renders the
     // authenticated view.
-    await setSponsorSessionCookie(cookieStore, sponsorEmail, sponsorCode);
+    await setSponsorSessionCookie(sponsorEmail, sponsorCode);
 
     return NextResponse.json({
       success: true,

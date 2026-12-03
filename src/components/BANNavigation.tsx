@@ -29,8 +29,7 @@
  * └─────────────────────────────────────────────────────────────┘
  */
 
-import { cookies } from 'next/headers';
-import { SESSION } from '@/lib/constants';
+import { readSponsorSession } from '@/lib/sponsor-session';
 import { BANNavigationClient } from './BANNavigationClient';
 
 interface BANNavigationProps {
@@ -39,17 +38,7 @@ interface BANNavigationProps {
 }
 
 async function readSignedIn(): Promise<boolean> {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return false;
-    const session = JSON.parse(raw.value);
-    if (!session?.email) return false;
-    if (new Date(session.expires) < new Date()) return false;
-    return true;
-  } catch {
-    return false;
-  }
+  return (await readSponsorSession()) !== null;
 }
 
 export async function BANNavigation(props: BANNavigationProps) {

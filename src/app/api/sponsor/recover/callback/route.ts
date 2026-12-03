@@ -12,8 +12,7 @@
  * link still has a clear way back in.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { SESSION } from '@/lib/constants';
+import { setSponsorSessionCookie } from '@/lib/sponsor-session';
 import { verifyRecoveryToken } from '@/lib/recovery-tokens';
 import { getSponsorshipEmailByCode } from '@/lib/db/queries';
 import { advanceDripOnClaim } from '@/lib/db/mutations';
@@ -38,26 +37,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${SITE_URL}/signin?error=unavailable`);
   }
 
-  // Drop the sponsor_session cookie in the same JSON shape that
-  // /api/sponsor/verify uses, so all existing reads continue to work.
-  const cookieStore = await cookies();
-  const expires = new Date();
-  expires.setDate(expires.getDate() + SESSION.MAX_AGE_DAYS);
-  cookieStore.set(
-    SESSION.COOKIE_NAME,
-    JSON.stringify({
-      email,
-      sponsorCode,
-      expires: expires.toISOString(),
-    }),
-    {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'lax',
-      expires,
-      path: '/',
-    }
-  );
+  // Drop the signed sponsor_session cookie (src/lib/sponsor-session.ts).
+  await setSponsorSessionCookie(email, sponsorCode);
 
   // Re-stage the donor's drip pipeline now that they've engaged.
   // Awaited: on Vercel the lambda freezes the moment the redirect is

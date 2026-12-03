@@ -12,23 +12,11 @@
  */
 
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { SESSION } from '@/lib/constants';
+import { readSponsorSession } from '@/lib/sponsor-session';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return NextResponse.json({ signedIn: false });
-    const session = JSON.parse(raw.value);
-    if (!session?.email) return NextResponse.json({ signedIn: false });
-    if (new Date(session.expires) < new Date()) {
-      return NextResponse.json({ signedIn: false });
-    }
-    return NextResponse.json({ signedIn: true });
-  } catch {
-    return NextResponse.json({ signedIn: false });
-  }
+  const session = await readSponsorSession();
+  return NextResponse.json({ signedIn: session !== null });
 }

@@ -25,29 +25,9 @@
  * is idempotent &mdash; safe to call repeatedly from the beacon.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { readSponsorSession } from '@/lib/sponsor-session';
 import { getSponsorshipWithChildBySponsorCode } from '@/lib/db/queries';
 import { revealChildToSponsor } from '@/lib/db/mutations';
-
-interface SponsorSession {
-  sponsorCode: string;
-  email: string;
-  expires: string;
-}
-
-async function readSession(): Promise<SponsorSession | null> {
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get('sponsor_session');
-  if (!sessionCookie) return null;
-
-  try {
-    const session = JSON.parse(sessionCookie.value) as SponsorSession;
-    if (new Date(session.expires) < new Date()) return null;
-    return session;
-  } catch {
-    return null;
-  }
-}
 
 export async function POST(request: NextRequest) {
   // ------------------------------------------------------------------
@@ -56,7 +36,7 @@ export async function POST(request: NextRequest) {
   // than 401 because the beacon on /children/[n] fires for every visitor
   // and we don't want to pollute logs or alarm clients.
   // ------------------------------------------------------------------
-  const session = await readSession();
+  const session = await readSponsorSession();
   if (!session) {
     return NextResponse.json(
       { revealed: false, reason: 'no_session' },

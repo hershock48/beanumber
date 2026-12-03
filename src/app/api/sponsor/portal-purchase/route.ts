@@ -19,9 +19,8 @@
  * is purely a checkout-session factory.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { readSponsorSession } from '@/lib/sponsor-session';
 import { z } from 'zod';
-import { SESSION } from '@/lib/constants';
 import {
   getChildByChildId,
   getChildByRecordId,
@@ -55,16 +54,8 @@ const purchaseSchema = z.object({
 });
 
 async function verifySession(sponsorCode: string): Promise<boolean> {
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get(SESSION.COOKIE_NAME);
-  if (!sessionCookie) return false;
-  try {
-    const session = JSON.parse(sessionCookie.value);
-    if (new Date(session.expires) < new Date()) return false;
-    return session.sponsorCode === sponsorCode;
-  } catch {
-    return false;
-  }
+  const session = await readSponsorSession();
+  return session !== null && session.sponsorCode === sponsorCode;
 }
 
 async function getStripe() {

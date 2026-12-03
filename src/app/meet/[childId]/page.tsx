@@ -31,10 +31,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { MeetSponsorButton } from './MeetSponsorButton';
 import { YourKidsStrip } from '@/components/YourKidsStrip';
-import {
-  getViewerEmail,
-  getViewerSponsorshipForChild,
-} from '@/lib/sponsor-relationship';
+import { getViewerEmail } from '@/lib/sponsor-session';
+import { getViewerSponsorshipForChild } from '@/lib/sponsor-relationship';
 import { BANNavigation } from '@/components/BANNavigation';
 import { BANFooter } from '@/components/BANFooter';
 import { RecentKidsStrip } from '@/components/RecentKidsStrip';

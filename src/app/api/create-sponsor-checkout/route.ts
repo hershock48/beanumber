@@ -1,33 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import type Stripe from 'stripe';
 import { z } from 'zod';
-import { SESSION } from '@/lib/constants';
-import { getViewerEmail } from '@/lib/sponsor-relationship';
+import { getViewerEmail } from '@/lib/sponsor-session';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 
-/**
+/*
  * Gate per the Number-is-identity model: every sponsorship must
  * trace back to a Number. The caller is either (a) a signed-in
- * sponsor (sponsor_session cookie present and valid), or
- * (b) a freshly-finished shirt buyer in the §2 one-tap conversion
- * window (existingCustomerId + buyerEmail handed across by the
- * /[N] page). Cold-direct sponsorship without a Number is no
- * longer supported — see core_model.md §0b.
+ * sponsor (signed sponsor_session cookie, read via getViewerEmail()
+ * in POST below), or (b) a freshly-finished shirt buyer in the §2
+ * one-tap conversion window (existingCustomerId + buyerEmail handed
+ * across by the /[N] page). Cold-direct sponsorship without a Number
+ * is no longer supported — see core_model.md §0b.
  */
-async function hasSponsorSession(): Promise<boolean> {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return false;
-    const session = JSON.parse(raw.value);
-    if (!session?.email) return false;
-    if (new Date(session.expires) < new Date()) return false;
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 async function getStripe() {
   const StripeModule = (await import('stripe')).default;

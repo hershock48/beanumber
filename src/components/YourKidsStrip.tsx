@@ -29,10 +29,9 @@
  * version; do not confuse the two surfaces.
  */
 
-import { cookies } from 'next/headers';
+import { getViewerEmail } from '@/lib/sponsor-session';
 import Link from 'next/link';
 import Image from 'next/image';
-import { SESSION } from '@/lib/constants';
 import { YourKidsStripSticky } from './YourKidsStripSticky';
 import { YourKidsCoachmark } from './YourKidsCoachmark';
 import { getViewerSponsorships } from '@/lib/db/queries';
@@ -54,20 +53,6 @@ interface KidLink {
    *   kid; the number belongs to someone else's shirt).
    */
   ownsNumber: boolean;
-}
-
-async function getViewerEmail(): Promise<string | null> {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return null;
-    const session = JSON.parse(raw.value);
-    if (new Date(session.expires) < new Date()) return null;
-    const email = (session.email as string | undefined)?.trim().toLowerCase();
-    return email && email.length > 0 ? email : null;
-  } catch {
-    return null;
-  }
 }
 
 async function fetchKidsForEmail(email: string): Promise<KidLink[]> {
