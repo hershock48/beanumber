@@ -13,10 +13,18 @@ export const metadata: Metadata = {
 export default async function ChristmasSuccess({
   searchParams,
 }: {
-  searchParams: Promise<{ n?: string }>;
+  searchParams: Promise<{ n?: string; k?: string }>;
 }) {
-  const { n } = await searchParams;
+  const { n, k } = await searchParams;
   const shirtNumber = n && /^\d+$/.test(n) ? Number(n) : null;
+  // The kid's first name, passed back from checkout. Name characters
+  // only; anything else falls back to the number.
+  const kidName =
+    k && /^[\p{L}' .-]{1,40}$/u.test(k.trim())
+      ? k.trim()
+      : shirtNumber
+        ? `#${shirtNumber}`
+        : null;
 
   return (
     <div className="min-h-screen bg-[#FFF8F0]">
@@ -43,6 +51,27 @@ export default async function ChristmasSuccess({
               A tax-deductible receipt is on its way to your inbox.
             </p>
           </div>
+
+          {shirtNumber && kidName && (
+            <div className="bg-[#1a1208] text-white p-7 md:p-8 mb-8">
+              <h2
+                className="text-2xl mb-3 leading-tight"
+                style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
+              >
+                Now send {kidName} a Christmas card.
+              </h2>
+              <p className="text-[#d8cfc1] leading-relaxed mb-5">
+                Type a note, or write a card by hand and upload a photo. The team at the campus hands
+                it to {kidName}, and {kidName} writes back.
+              </p>
+              <Link
+                href={`/children/${shirtNumber}#christmas-card`}
+                className="inline-block bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider py-4 px-8 hover:bg-[#c49a3a] transition-colors"
+              >
+                Write {kidName} a card
+              </Link>
+            </div>
+          )}
 
           <div className="bg-white border border-[#e8e0d4] p-7 md:p-8 mb-8">
             <h3
@@ -71,7 +100,7 @@ export default async function ChristmasSuccess({
             {shirtNumber ? (
               <Link
                 href={`/children/${shirtNumber}`}
-                className="inline-block bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider py-4 px-10 hover:bg-[#c49a3a] transition-colors"
+                className="text-sm text-[#555] underline underline-offset-4 hover:text-[#0d0d0d]"
               >
                 Back to #{shirtNumber}
               </Link>

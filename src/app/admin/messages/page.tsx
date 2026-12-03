@@ -72,6 +72,7 @@ export default async function AdminMessagesPage() {
         // handwriting directly — no translation step. Renders as
         // the primary body of the card in place of a text pull-quote.
         letterImageUrl: kidMessages.letterImageUrl,
+        kind: kidMessages.kind,
         // Kevin's personalized decline note (2026-07-10). Rendered
         // on declined cards so Kevin can see what he told the
         // sponsor. Null on legacy Simon-declined rows.
@@ -198,6 +199,7 @@ export default async function AdminMessagesPage() {
     declinedAt: r.declinedAt ? new Date(r.declinedAt).toISOString() : null,
     attachments: normalizeAttachments(r.attachments),
     letterImageUrl: r.letterImageUrl ?? null,
+    christmasCard: r.kind === 'christmas_card',
     kevinDeclineNote: r.kevinDeclineNote ?? null,
     kid: {
       recordId: r.kidRecordId,

@@ -56,6 +56,13 @@ import {
 } from '@/lib/db/schema';
 
 /**
+ * Leaves Christmas cards out of a kid_messages query. A Christmas card
+ * (kind = 'christmas_card', migration 0021) never spends a holder's
+ * included letter, so every included-letter check adds this.
+ */
+export const notChristmasCard = sql`${kidMessages.kind} IS DISTINCT FROM 'christmas_card'`;
+
+/**
  * Returns the sponsor's status against this kid, for gating:
  *   - 'monthly' — monthly sponsor of this kid (unlimited writing)
  *   - 'holder_available' — shirt-holder, has zero non-declined
@@ -136,7 +143,8 @@ export async function getViewerWriteStatus(args: {
         sql`lower(${kidMessages.sponsorEmail}) = ${email}`,
         eq(kidMessages.childId, args.childRecordId),
         eq(kidMessages.direction, 'sponsor_to_kid'),
-        ne(kidMessages.status, 'declined')
+        ne(kidMessages.status, 'declined'),
+        notChristmasCard
       )
     )
     .limit(1);
@@ -227,4 +235,31 @@ export async function stampHolderFirstLetterCycle(args: {
       err instanceof Error ? err.message : String(err)
     );
   }
+}
+
+/**
+ * True when this email has already sent this kid a Christmas card in
+ * the given year (any status but declined). The kid page uses it to
+ * swap the card composer for a "your card is on its way" line; the
+ * notes POST runs the same check before it writes.
+ */
+export async function hasSentChristmasCard(args: {
+  sponsorEmail: string;
+  childRecordId: string;
+  year: number;
+}): Promise<boolean> {
+  const rows = await db
+    .select({ id: kidMessages.id })
+    .from(kidMessages)
+    .where(
+      and(
+        sql`lower(${kidMessages.sponsorEmail}) = ${args.sponsorEmail.toLowerCase()}`,
+        eq(kidMessages.childId, args.childRecordId),
+        eq(kidMessages.kind, 'christmas_card'),
+        ne(kidMessages.status, 'declined'),
+        sql`${kidMessages.createdAt} >= ${new Date(Date.UTC(args.year, 0, 1)).toISOString()}`
+      )
+    )
+    .limit(1);
+  return rows.length > 0;
 }

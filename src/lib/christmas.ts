@@ -81,18 +81,6 @@ export function christmasClosesLabel(): string {
   });
 }
 
-// Where the fund stands, for the bar and the receipt: 'presents' until
-// every kid is covered, then 'done' (more gifts go where the campus
-// needs it most).
-export type ChristmasPhase = 'presents' | 'done';
-
-export function christmasProgress(raised: number) {
-  const { goal, kidCount, perKidCost } = CHRISTMAS;
-  const kidsCovered = Math.min(kidCount, Math.floor(raised / perKidCost));
-  const phase: ChristmasPhase = raised < goal ? 'presents' : 'done';
-  return { kidsCovered, phase };
-}
-
 // Whole kids' presents an amount covers. Zero for a custom gift under
 // $30; callers word that as "a gift toward the kids' clothes and shoes".
 export function kidsForAmount(amount: number): number {

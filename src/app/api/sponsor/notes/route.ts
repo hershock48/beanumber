@@ -34,13 +34,15 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { and, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { kidMessages, sponsorships, children } from '@/lib/db/schema';
 import { sendKevinNoteAlert } from '@/lib/email';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { notChristmasCard } from '@/lib/penpal-cycle';
+import { CHRISTMAS, christmasIsOpen } from '@/lib/christmas';
 
 const MIN_BODY = 10;
 const MAX_BODY = 1000;
@@ -77,6 +79,13 @@ export async function POST(request: NextRequest) {
      * letter template we ship in the shirt bag and upload here.
      */
     letterImageUrl?: string;
+    /**
+     * Christmas card from the kid page's Christmas box (2026-12-03).
+     * Open to anyone who holds or sponsors the number, monthly or not,
+     * while Christmas is open. One per writer, kid and year. Does not
+     * spend a holder's included letter. Stored as kind='christmas_card'.
+     */
+    christmasCard?: boolean;
   };
   try {
     body = await request.json();
@@ -317,8 +326,49 @@ export async function POST(request: NextRequest) {
     r => Number(r.monthlyAmount ?? 0) > 0
   );
   const holderRow = relatedSponsorships.find(r => !!r.childRevealedAt);
+  const christmasCard = body.christmasCard === true;
+  const kidName = childRow.firstName ?? 'this kid';
 
-  if (!monthlyRow) {
+  if (christmasCard) {
+    // Christmas card: anyone who holds or sponsors this number, gave
+    // to the Christmas fund or not. No included-letter cycle, no wait
+    // behind a letter already in the queue; one card per year.
+    if (!christmasIsOpen()) {
+      return NextResponse.json(
+        { error: 'Christmas cards are closed for this year.' },
+        { status: 400 }
+      );
+    }
+    if (relatedSponsorships.length === 0) {
+      return NextResponse.json(
+        {
+          error: `Christmas cards to ${kidName} come from whoever holds or sponsors this number. If that's you, sign in with the email you used for the shirt.`,
+        },
+        { status: 403 }
+      );
+    }
+    const priorCard = await db
+      .select({ id: kidMessages.id })
+      .from(kidMessages)
+      .where(
+        and(
+          sql`lower(${kidMessages.sponsorEmail}) = ${email}`,
+          eq(kidMessages.childId, childRow.id),
+          eq(kidMessages.kind, 'christmas_card'),
+          ne(kidMessages.status, 'declined'),
+          gte(kidMessages.createdAt, new Date(Date.UTC(CHRISTMAS.year, 0, 1)))
+        )
+      )
+      .limit(1);
+    if (priorCard.length > 0) {
+      return NextResponse.json(
+        {
+          error: `You've already sent ${kidName} a Christmas card this year. We'll email you when ${kidName} writes back.`,
+        },
+        { status: 409 }
+      );
+    }
+  } else if (!monthlyRow) {
     // No monthly. Check for holder-with-available-cycle.
     if (!holderRow) {
       return NextResponse.json(
@@ -353,7 +403,8 @@ export async function POST(request: NextRequest) {
           sql`lower(${kidMessages.sponsorEmail}) = ${email}`,
           eq(kidMessages.childId, childRow.id),
           eq(kidMessages.direction, 'sponsor_to_kid'),
-          ne(kidMessages.status, 'declined')
+          ne(kidMessages.status, 'declined'),
+          notChristmasCard
         )
       )
       .limit(1);
@@ -369,8 +420,9 @@ export async function POST(request: NextRequest) {
   }
 
   // Rate limit — one pending-or-translated note per (sponsor, kid).
-  // Delivered / declined notes don't count against the cap.
-  const existingActive = await db
+  // Delivered / declined notes don't count against the cap. Christmas
+  // cards sit outside it both ways (checked above, once a year).
+  const existingActive = christmasCard ? [] : await db
     .select({ id: kidMessages.id, status: kidMessages.status })
     .from(kidMessages)
     .where(
@@ -382,7 +434,8 @@ export async function POST(request: NextRequest) {
         // Kevin's approve/decline. The message-based cycle gate above
         // already rejects a second free letter for holders, but this
         // rate limit applies to monthly sponsors too.
-        inArray(kidMessages.status, ['awaiting_kevin', 'pending', 'translated'])
+        inArray(kidMessages.status, ['awaiting_kevin', 'pending', 'translated']),
+        notChristmasCard
       )
     )
     .limit(1);
@@ -422,6 +475,7 @@ export async function POST(request: NextRequest) {
         // delivers it directly — no translation step needed.
         letterImageUrl,
         letterImageUploadedAt: letterImageUrl ? new Date() : null,
+        kind: christmasCard ? 'christmas_card' : null,
       })
       .returning({ id: kidMessages.id, status: kidMessages.status });
 
@@ -445,6 +499,7 @@ export async function POST(request: NextRequest) {
         // included-letter rule a holder-first-letter writer has no
         // monthly row yet but is still the shirt-holder, and the tag
         // should still say "Holds #N" for Kevin's inbox context.
+        christmasCard,
         sponsorHoldsShirt: !!(
           monthlyRow?.childRevealedAt || holderRow?.childRevealedAt
         ),

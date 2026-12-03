@@ -1,28 +1,26 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { christmasProgress } from '@/lib/christmas';
 
 /**
- * The giving part of the Christmas ask: progress in kids with a
- * present, the amount buttons, an "other amount" box and the
- * designation line. Used inside the kid-page card and on /christmas,
- * so both start the same checkout.
+ * The giving part of the Christmas ask: the amount buttons, an "other
+ * amount" box and the designation line. Used inside the kid-page card
+ * and on /christmas, so both start the same checkout.
  *
- * The bar counts kids covered (raised / $30, a set of clothes and a
- * pair of shoes each) against the number of kids, which reads as
- * people joining in even while the dollar total is small. The dollar
- * figures sit underneath. Once every kid is covered the bar turns
- * green and the button labels say the rest goes where it's needed.
+ * On a kid's page the buttons speak in that kid's name: $30 is
+ * "{kid}'s present", $60 is "{kid} and a friend", and so on. Every
+ * gift goes into the one pooled fund that buys every kid the same
+ * clothes and shoes, so the kid on the page does get a present and so
+ * do their friends. Someone holding two numbers can give from each
+ * page; it all lands in the same fund.
+ *
+ * No progress bar (Kevin, 2026-12-03: "the blank of 100 is lame").
  */
 export function ChristmasGiveBox({
   shirtNumber,
   firstName,
   amounts,
   perKidCost,
-  kidCount,
-  raised,
-  goal,
   customMin,
   customMax,
   designation,
@@ -32,9 +30,6 @@ export function ChristmasGiveBox({
   firstName?: string;
   amounts: readonly number[];
   perKidCost: number;
-  kidCount: number;
-  raised: number;
-  goal: number;
   customMin: number;
   customMax: number;
   designation: string;
@@ -46,9 +41,6 @@ export function ChristmasGiveBox({
   const [otherOpen, setOtherOpen] = useState(false);
   const [other, setOther] = useState('');
   const hasKid = Boolean(shirtNumber && firstName);
-
-  const { kidsCovered, phase } = christmasProgress(raised);
-  const pct = goal > 0 ? Math.min(100, Math.max(raised > 0 ? 2 : 0, (raised / goal) * 100)) : 0;
 
   // Coming back from Stripe via the browser's back button restores
   // this component from bfcache with the buttons still disabled.
@@ -96,10 +88,18 @@ export function ChristmasGiveBox({
     void give(n, 'other');
   }
 
+  function label(amount: number): string {
+    const kids = Math.max(1, Math.floor(amount / perKidCost));
+    if (hasKid) {
+      if (kids === 1) return `${firstName}’s present`;
+      if (kids === 2) return `${firstName} and a friend`;
+      return `${firstName} and ${kids - 1} friends`;
+    }
+    return kids === 1 ? 'One kid’s present' : `${kids} kids’ presents`;
+  }
+
   const dark = tone === 'dark';
-  const strong = dark ? 'text-white' : 'text-[#0d0d0d]';
   const soft = dark ? 'text-[#d8cfc1]' : 'text-[#555]';
-  const track = dark ? 'bg-[#3a2e1f]' : 'bg-[#efe6d8]';
   const button = dark
     ? 'bg-white hover:bg-[#f5f0e8] text-[#1a1208]'
     : 'bg-[#1a1208] hover:bg-[#2c2114] text-white';
@@ -107,60 +107,21 @@ export function ChristmasGiveBox({
 
   return (
     <div>
-      <div className="mb-5">
-        <p
-          className={`text-base font-bold mb-2 ${
-            phase === 'done' ? (dark ? 'text-[#8fd19e]' : 'text-[#2f7d46]') : strong
-          }`}
-        >
-          {phase === 'done'
-            ? `✓ All ${kidCount} kids have a Christmas present`
-            : `${kidsCovered} of ${kidCount} kids have a Christmas present`}
-        </p>
-        <div
-          className={`h-2.5 ${track} overflow-hidden`}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={goal}
-          aria-valuenow={Math.min(raised, goal)}
-          aria-label="Raised toward the kids’ clothes and shoes"
-        >
-          <div
-            className={`h-full ${phase === 'done' ? 'bg-[#3fa45b]' : 'bg-[#D4A843]'}`}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-        <p className={`text-sm ${soft} mt-2`}>
-          {phase === 'done'
-            ? `$${raised.toLocaleString('en-US')} raised. Anything more goes where the campus needs it most.`
-            : `$${raised.toLocaleString('en-US')} of $${goal.toLocaleString('en-US')}`}
-        </p>
-      </div>
-
       <div className="grid grid-cols-2 gap-3 mb-3">
-        {amounts.map(amount => {
-          const kids = Math.max(1, Math.floor(amount / perKidCost));
-          return (
-            <button
-              key={amount}
-              type="button"
-              onClick={() => give(amount, amount)}
-              disabled={busy !== null}
-              className={`${button} disabled:opacity-60 px-4 py-3 transition-colors text-left`}
-            >
-              <span className="block text-lg font-bold">${amount}</span>
-              <span className={`block text-xs uppercase tracking-wider ${buttonSub}`}>
-                {busy === amount
-                  ? 'One moment'
-                  : phase === 'done'
-                    ? 'Where it’s needed most'
-                    : kids === 1
-                      ? 'One kid’s present'
-                      : `${kids} kids’ presents`}
-              </span>
-            </button>
-          );
-        })}
+        {amounts.map(amount => (
+          <button
+            key={amount}
+            type="button"
+            onClick={() => give(amount, amount)}
+            disabled={busy !== null}
+            className={`${button} disabled:opacity-60 px-4 py-3 transition-colors text-left`}
+          >
+            <span className="block text-lg font-bold">${amount}</span>
+            <span className={`block text-xs uppercase tracking-wider ${buttonSub}`}>
+              {busy === amount ? 'One moment' : label(amount)}
+            </span>
+          </button>
+        ))}
       </div>
 
       {otherOpen ? (

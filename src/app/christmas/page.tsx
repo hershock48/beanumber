@@ -6,7 +6,6 @@ import { BANFooter } from '@/components/BANFooter';
 import { ChristmasGiveBox } from './ChristmasGiveBox';
 import { ShareChristmas } from './ShareChristmas';
 import { CHRISTMAS, christmasClosesLabel, christmasIsOpen } from '@/lib/christmas';
-import { christmasRaised } from '@/lib/christmas-progress';
 
 export const metadata: Metadata = {
   title: 'Christmas at the campus',
@@ -20,18 +19,17 @@ export const metadata: Metadata = {
   },
 };
 
-// Live total for the progress bar.
+// Rendered per request so the page flips to "closed" on the close date.
 export const dynamic = 'force-dynamic';
 
 const lora = { fontFamily: 'var(--font-lora), serif', fontWeight: 600 } as const;
 
 // The campaign landing page, linked from Facebook, the newsletter and
 // anywhere there is no kid in view. On a phone the photo, the line,
-// the progress and the buttons all sit on the first screen; the story
+// and the buttons all sit on the first screen; the story
 // comes after for anyone who wants it.
 export default async function ChristmasPage() {
   const open = christmasIsOpen();
-  const raised = open ? await christmasRaised() : 0;
 
   return (
     <div className="min-h-screen bg-[#FFF8F0]">
@@ -66,9 +64,6 @@ export default async function ChristmasPage() {
             <ChristmasGiveBox
               amounts={CHRISTMAS.amounts}
               perKidCost={CHRISTMAS.perKidCost}
-              kidCount={CHRISTMAS.kidCount}
-              raised={raised}
-              goal={CHRISTMAS.goal}
               customMin={CHRISTMAS.customMin}
               customMax={CHRISTMAS.customMax}
               designation={`${CHRISTMAS.designation} Gifts close ${christmasClosesLabel()}.`}

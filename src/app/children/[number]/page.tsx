@@ -28,9 +28,8 @@ import {
 // /signin) and deleted 2026-10-28; git history has it.
 import { OtherKidsAtCampus } from './OtherKidsAtCampus';
 import { ClaimThisNumberCard } from './ClaimThisNumberCard';
-import { ChristmasGiftCard } from './ChristmasGiftCard';
+import { ChristmasGiftCard, type ChristmasCardState } from './ChristmasGiftCard';
 import { CHRISTMAS, christmasClosesLabel, christmasIsOpen } from '@/lib/christmas';
-import { christmasRaised } from '@/lib/christmas-progress';
 // RelationshipCard reinstated 2026-08-02 — the component was authored
 // as "the only ask the page makes" but fell out of the render tree in
 // the 2026-07-08 restructure, leaving signed-in holders with NO
@@ -76,6 +75,7 @@ import { PenpalBox } from './PenpalBox';
 import { ReorderShirtCard } from './ReorderShirtCard';
 import {
   getViewerWriteStatus,
+  hasSentChristmasCard,
   type ViewerWriteStatus,
 } from '@/lib/penpal-cycle';
 // ShareKidCard (the "Take {firstName} with you" block) was hidden
@@ -1374,9 +1374,6 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
   // anon sponsor strip (src/lib/number-dedications.ts).
   const dedication = dedicationForNumber(Number(number));
   const photoUrl = child.photo_url || '/images/child-placeholder.jpg';
-  // Christmas card progress bar; zero (and no query) once the campaign closes.
-  const christmasRaisedNow =
-    !child.departed_at && christmasIsOpen() ? await christmasRaised() : 0;
 
   // Detect iOS/Android UA server-side so the mobile smart-open banner
   // renders with no hydration flash. Returns null on desktop and the
@@ -1423,6 +1420,27 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
   // future per-sponsor query. Resolved before Promise.all so the
   // notes fetch can be included as a fourth peer.
   const viewerEmailForThread = await getViewerEmail();
+
+  // Christmas card box (ChristmasGiftCard): the holder or a sponsor of
+  // this number writes the kid a card; signed-out visitors get a
+  // sign-in link; anyone signed in for a different number gets none.
+  let christmasCardState: ChristmasCardState = 'none';
+  if (!child.departed_at && christmasIsOpen()) {
+    if (
+      (child.viewer_is_sponsor || child.viewer_is_holder) &&
+      viewerEmailForThread &&
+      child.correspondence_record_id
+    ) {
+      const sent = await hasSentChristmasCard({
+        sponsorEmail: viewerEmailForThread,
+        childRecordId: child.correspondence_record_id,
+        year: CHRISTMAS.year,
+      }).catch(() => false);
+      christmasCardState = sent ? 'sent' : 'write';
+    } else if (!child.viewer_signed_in) {
+      christmasCardState = 'signin';
+    }
+  }
 
   const [
     buyerBundle,
@@ -2373,8 +2391,9 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             </div>
           )}
         {/* ── Christmas at the campus ──
-            Seasonal. One pooled fund for every kid's clothes and shoes, with a
-            live raised-so-far bar. Shown to every viewer state while the
+            Seasonal. $30 buys this kid (and friends) a present from one pooled
+            fund, plus a Christmas card box for the number's holder or sponsors.
+            Shown to every viewer state while the
             campaign is open (src/lib/christmas.ts); memorial pages skip it. */}
         {!child.departed_at && christmasIsOpen() && (
           <div className="mt-12 md:mt-16 max-w-2xl mx-auto">
@@ -2384,13 +2403,13 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               year={CHRISTMAS.year}
               amounts={CHRISTMAS.amounts}
               perKidCost={CHRISTMAS.perKidCost}
-              kidCount={CHRISTMAS.kidCount}
-              raised={christmasRaisedNow}
-              goal={CHRISTMAS.goal}
               customMin={CHRISTMAS.customMin}
               customMax={CHRISTMAS.customMax}
               closesOnLabel={christmasClosesLabel()}
               designation={CHRISTMAS.designation}
+              cardState={christmasCardState}
+              childRecordId={child.correspondence_record_id}
+              childIdLegacy={child.child_id ?? null}
             />
           </div>
         )}

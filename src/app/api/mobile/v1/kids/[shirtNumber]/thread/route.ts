@@ -25,6 +25,7 @@ import { requireMobileAuth } from '@/lib/auth';
 import { getViewerEmails } from '@/lib/mobile-viewer';
 import { db } from '@/lib/db/client';
 import { kidMessages, sponsorships } from '@/lib/db/schema';
+import { notChristmasCard } from '@/lib/penpal-cycle';
 import { getNoteThreadForSponsorAndChild } from '@/lib/db/queries';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 import { sendKevinNoteAlert } from '@/lib/email';
@@ -213,7 +214,8 @@ async function resolveMonthlyOrLocked(args: {
         inArray(sql`lower(${kidMessages.sponsorEmail})`, emails),
         eq(kidMessages.childId, child.id),
         eq(kidMessages.direction, 'sponsor_to_kid'),
-        ne(kidMessages.status, 'declined')
+        ne(kidMessages.status, 'declined'),
+        notChristmasCard
       )
     )
     .limit(1);
@@ -477,7 +479,9 @@ async function postHandler(
         // into the rate-limit filter so a mobile writer can't queue
         // two notes while the first is still waiting for Kevin.
         // Mirrors src/app/api/sponsor/notes/route.ts.
-        inArray(kidMessages.status, ['awaiting_kevin', 'pending', 'translated'])
+        inArray(kidMessages.status, ['awaiting_kevin', 'pending', 'translated']),
+        // A Christmas card in the queue does not hold up a letter.
+        notChristmasCard
       )
     )
     .limit(1);

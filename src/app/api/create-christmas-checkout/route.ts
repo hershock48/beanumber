@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
         setup_future_usage: 'off_session',
         metadata,
       },
-      success_url: `${origin}/christmas/success?session_id={CHECKOUT_SESSION_ID}${shirtNumber ? `&n=${shirtNumber}` : ''}`,
+      success_url: `${origin}/christmas/success?session_id={CHECKOUT_SESSION_ID}${shirtNumber ? `&n=${shirtNumber}` : ''}${shirtNumber && childFirstName ? `&k=${encodeURIComponent(childFirstName)}` : ''}`,
       cancel_url: `${origin}${cancelPath}`,
       billing_address_collection: 'required',
       custom_fields: [
