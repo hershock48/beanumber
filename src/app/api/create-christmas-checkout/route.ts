@@ -2,7 +2,7 @@
  * Christmas gift checkout.
  *
  * One-time payment into the Christmas fund (src/lib/christmas.ts), which
- * in 2026 is designated for the new classroom block: a restricted gift,
+ * in 2026 is designated for the kids' clothes and shoes: a restricted gift,
  * named on the line item and the receipt. The kid whose page the giver
  * was on rides along in metadata so the receipt and Kevin's notification
  * can say "from #14's page", but the money is not restricted to that kid.
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       shirt_number: shirtNumber ? String(shirtNumber) : '',
       child_first_name: childFirstName || '',
       // Empty for a custom gift under one share; the receipt then says
-      // "a gift toward the new classroom" instead of a share count.
+      // "a gift toward the kids' clothes and shoes" instead of a count.
       kids_covered: kids > 0 ? String(kids) : '',
     };
 
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
           price_data: {
             currency: 'usd',
             product_data: {
-              name: `Christmas ${CHRISTMAS.year}: a new classroom at Hope Bridge`,
+              name: `Christmas ${CHRISTMAS.year}: clothes and shoes for the kids at Hope Bridge`,
               description:
                 `One-time $${amount} gift to Be A Number, International. ` +
                 `${CHRISTMAS.designation}`,

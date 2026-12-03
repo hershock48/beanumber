@@ -2373,7 +2373,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             </div>
           )}
         {/* ── Christmas at the campus ──
-            Seasonal. One pooled fund for the new classroom block, with a
+            Seasonal. One pooled fund for every kid's clothes and shoes, with a
             live raised-so-far bar. Shown to every viewer state while the
             campaign is open (src/lib/christmas.ts); memorial pages skip it. */}
         {!child.departed_at && christmasIsOpen() && (

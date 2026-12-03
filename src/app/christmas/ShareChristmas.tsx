@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 const URL = 'https://www.beanumber.org/christmas';
 const TEXT =
-  "This Christmas Be A Number is building a classroom at Hope Bridge in Uganda, so the kids who just graduated can keep going to school. $30 is one kid's share.";
+  "This Christmas, $30 buys a kid at Hope Bridge in Uganda a set of clothes and a pair of shoes. Most of them come from farming families who have to choose between food and clothes.";
 
 // Phone share sheet where there is one; otherwise copies the link.
 export function ShareChristmas() {
