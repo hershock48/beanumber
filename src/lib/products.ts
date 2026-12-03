@@ -168,6 +168,17 @@ export function isValidSelection(id: string, color: string, size: string): boole
   return !!getProductColor(p, color);
 }
 
+/**
+ * True when a customer may buy this selection: it exists and the product
+ * is available. Checkout uses this, so a hidden product (the seasonal
+ * pieces before launch) cannot be bought by posting its id directly.
+ * The admin test-order route uses isValidSelection so hidden pieces can
+ * still be test-ordered.
+ */
+export function isPurchasable(id: string, color: string, size: string): boolean {
+  return isValidSelection(id, color, size) && getProduct(id)?.available === true;
+}
+
 /** Products the storefront should show right now. */
 export function availableProducts(): Product[] {
   return PRODUCTS.filter(p => p.available);
