@@ -33,30 +33,15 @@
  *     unconditionally.
  */
 
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
 import { childUpdates, kidMessages } from '@/lib/db/schema';
 import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
-import { SESSION } from '@/lib/constants';
+import { getViewerEmail } from '@/lib/sponsor-session';
 import { getViewerSponsorships } from '@/lib/db/queries';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
-
-async function getViewerEmail(): Promise<string | null> {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return null;
-    const session = JSON.parse(raw.value);
-    if (new Date(session.expires) < new Date()) return null;
-    const email = (session.email as string | undefined)?.trim().toLowerCase();
-    return email && email.length > 0 ? email : null;
-  } catch {
-    return null;
-  }
-}
 
 export async function GET() {
   const email = await getViewerEmail();

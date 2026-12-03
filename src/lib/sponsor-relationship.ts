@@ -13,8 +13,7 @@
  * cold-visitor view.
  */
 
-import { cookies } from 'next/headers';
-import { SESSION } from '@/lib/constants';
+import { getViewerEmail } from '@/lib/sponsor-session';
 import {
   getChildByChildId,
   getViewerSponsorshipForChild as getViewerSponsorshipForChildFromDb,
@@ -32,22 +31,11 @@ export interface ViewerRelationship {
 }
 
 /**
- * Read the sponsor_session cookie and return the viewer's email
- * (lowercased, trimmed), or null if not signed in / cookie expired.
+ * The viewer's verified email (signed sponsor_session cookie), or
+ * null. Lives in sponsor-session.ts; re-exported so older imports
+ * keep working.
  */
-export async function getViewerEmail(): Promise<string | null> {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return null;
-    const session = JSON.parse(raw.value);
-    if (new Date(session.expires) < new Date()) return null;
-    const email = (session.email as string | undefined)?.trim().toLowerCase();
-    return email && email.length > 0 ? email : null;
-  } catch {
-    return null;
-  }
-}
+export { getViewerEmail };
 
 /**
  * Returns the viewer's sponsorship of the given kid, if any.

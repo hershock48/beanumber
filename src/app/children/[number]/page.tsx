@@ -56,7 +56,10 @@ import {
   type GradeCode,
 } from '@/lib/grades';
 import { RecentKidsStrip } from '@/components/RecentKidsStrip';
-import { SESSION } from '@/lib/constants';
+import {
+  getViewerEmail as getViewerEmailFromSession,
+  getViewerSponsorCode as getViewerSponsorCodeFromSession,
+} from '@/lib/sponsor-session';
 import {
   getChildByShirtNumber as getChildByShirtNumberFromDb,
   getChildByChildId,
@@ -288,19 +291,8 @@ interface AirtableSponsorshipRecord {
   };
 }
 
-/** Read the sponsor_session cookie and return the sponsorCode if valid. */
-async function getViewerSponsorCode(): Promise<string | null> {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return null;
-    const session = JSON.parse(raw.value);
-    if (new Date(session.expires) < new Date()) return null;
-    return session.sponsorCode || null;
-  } catch {
-    return null;
-  }
-}
+/** The verified sponsorCode from the signed sponsor_session cookie. */
+const getViewerSponsorCode = cache(getViewerSponsorCodeFromSession);
 
 /**
  * Read the sponsor_session cookie and return the signed-in email.
@@ -313,19 +305,7 @@ async function getViewerSponsorCode(): Promise<string | null> {
 // server render (the sponsorship-resolution helper's Promise.all
 // AND the notes-thread fetch) dedupe to one cookie read instead of
 // two. Cache is per-request in Next.js server components.
-const getViewerEmail = cache(async (): Promise<string | null> => {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return null;
-    const session = JSON.parse(raw.value);
-    if (new Date(session.expires) < new Date()) return null;
-    const email = (session.email as string | undefined)?.trim().toLowerCase();
-    return email && email.length > 0 ? email : null;
-  } catch {
-    return null;
-  }
-});
+const getViewerEmail = cache(getViewerEmailFromSession);
 
 /**
  * Multi-kid sponsor recognition. Given a signed-in email and a

@@ -57,7 +57,7 @@ beanumber/
 There is no separate sponsor portal. Everything sponsor-only (notes thread and composer, personal updates, report cards and letters, awards, shirt reorders) renders inline on `/children/[N]` when the viewer is recognised, and `/me` lists all of their kids.
 
 Recognition:
-- The `sponsor_session` cookie is a plain JSON blob `{ email, sponsorCode, expires }`, `httpOnly`, 365 days (`SESSION.MAX_AGE_DAYS` in `src/lib/constants.ts`). It is not signed; the magic-link token that mints it is (`src/lib/recovery-tokens.ts`, HMAC with `CRON_SECRET`).
+- The `sponsor_session` cookie is signed: `v1.<base64url JSON { m: email, c: sponsorCode, x: expirySeconds }>.<HMAC-SHA256>`, `httpOnly`, 365 days (`SESSION.MAX_AGE_DAYS` in `src/lib/constants.ts`). `src/lib/sponsor-session.ts` is the only code that writes or reads it: `setSponsorSessionCookie`, `readSponsorSession`, `getViewerEmail`, `getViewerSponsorCode`. Secret is `SPONSOR_SESSION_SECRET`, falling back to `CRON_SECRET`; the HMAC input carries a purpose label so magic-link tokens (`src/lib/recovery-tokens.ts`, same secret) can never pass as a session. Old unsigned JSON cookies (before 2026-12-03) are refused, with no grace window. Never parse the cookie anywhere else.
 - The kid page reads the cookie's email and asks "does this email own a sponsorship of this kid, or hold this number" (`findSponsorshipByEmailForChild` in `page.tsx`, `claimed_shirt_number` first). Active with `monthly_amount > 0` is a sponsor; Active with $0 or Holder is a holder. That split drives every conditional render.
 - The cookie is set by three endpoints: `GET /api/sponsor/recover/callback` (the magic link; also the landing for `confirm-claim`), `POST /api/sponsor/claim-match` (Shirt + Stay buyers with a `ban_buyer_session` cookie claiming their first kid), and the mobile API's own token flow (`src/lib/mobile-auth.ts`, bearer JWT, not this cookie).
 - Claims go through `src/lib/claim-resolve.ts` (number to identity), `src/lib/claim-guard.ts` (second-claim guard, pure), `src/lib/claim-number.ts` (bind a childless checkout row or mint a Holder).
@@ -126,7 +126,8 @@ Postgres on Supabase is the only data store. Airtable was retired in August 2026
 - `mobile/shirt-cycle.ts`: the hardcoded era formula for #54 to #300, the fallback when a number has no batch. One copy, imported by the kid page, the JSON kid endpoint and the claim resolver.
 - `claim-resolve.ts`, `claim-guard.ts`, `claim-number.ts`: see the sponsor surface above.
 - `recovery-tokens.ts`: the two signed token kinds (recovery, claim-confirm), 24 hours.
-- `sponsor-relationship.ts`: `getViewerEmail` and `getViewerSponsorshipForChild` for pages other than the kid page.
+- `sponsor-session.ts`: the signed sponsor_session cookie, every read and write (see above).
+- `sponsor-relationship.ts`: `getViewerSponsorshipForChild` for pages other than the kid page (re-exports `getViewerEmail` from `sponsor-session.ts`).
 - `sponsor-codes.ts`: `generateUniqueSponsorCode`, database-checked.
 
 ### Everything else

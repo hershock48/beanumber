@@ -38,7 +38,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { BANNavigation } from '@/components/BANNavigation';
 import { BANFooter } from '@/components/BANFooter';
-import { getViewerEmail } from '@/lib/sponsor-relationship';
+import { getViewerEmail } from '@/lib/sponsor-session';
 import {
   getRecentCampusNewsletters,
   type CampusNewsletterEntry,

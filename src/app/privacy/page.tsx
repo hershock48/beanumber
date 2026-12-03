@@ -209,8 +209,9 @@ export default function PrivacyPage() {
                   sponsor_session
                 </code>
                 . It&rsquo;s set when you log into the sponsor portal and lets
-                you stay signed in. It contains only a signed session token
-                and your sponsor code; it expires automatically.
+                you stay signed in. It holds your email and sponsor code,
+                signed by our server so nobody can forge it, and it expires
+                automatically.
               </p>
               <p className="text-[#555] leading-relaxed text-lg">
                 We do not use Google Analytics, Facebook Pixel, Hotjar, or any

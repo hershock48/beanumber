@@ -37,9 +37,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { uploadAttachment } from '@/lib/storage';
-import { SESSION } from '@/lib/constants';
+import { getViewerEmail } from '@/lib/sponsor-session';
 
 const ALLOWED_TYPES = new Set([
   // Images — the common case (phone snapshot).
@@ -62,20 +61,6 @@ const ALLOWED_TYPES = new Set([
 // cover multi-page phone-scanned PDF letters. Single phone photos
 // still fit comfortably.
 const MAX_BASE64_BYTES = 20 * 1024 * 1024;
-
-async function getViewerEmail(): Promise<string | null> {
-  try {
-    const cookieStore = await cookies();
-    const raw = cookieStore.get(SESSION.COOKIE_NAME);
-    if (!raw) return null;
-    const session = JSON.parse(raw.value);
-    if (new Date(session.expires) < new Date()) return null;
-    const email = (session.email as string | undefined)?.trim().toLowerCase();
-    return email && email.length > 0 ? email : null;
-  } catch {
-    return null;
-  }
-}
 
 export async function POST(request: NextRequest) {
   const email = await getViewerEmail();
