@@ -19,11 +19,8 @@ import {
   ValidationError,
 } from '@/lib/errors';
 import { requireMobileAuth } from '@/lib/auth';
-import {
-  getChildByShirtNumber,
-  getSotmHistoryForChild,
-} from '@/lib/db/queries';
-import { canonicalShirtNumber } from '@/lib/mobile/shirt-cycle';
+import { getSotmHistoryForChild } from '@/lib/db/queries';
+import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 import { gradeLabelForSponsor, isGradeCode } from '@/lib/grades';
 import type { Child } from '@/lib/db/schema';
 
@@ -62,11 +59,12 @@ async function handler(
 
   await requireMobileAuth(request);
 
-  let child: Child | null = await getChildByShirtNumber(shirtNumber);
-  if (!child) {
-    const canonicalNum = canonicalShirtNumber(shirtNumber);
-    if (canonicalNum) child = await getChildByShirtNumber(canonicalNum);
-  }
+  // Same lookup as the kid page and the other mobile kid routes
+  // (Batches for cycle numbers), so the timeline shows the kid the
+  // number actually belongs to. The era formula this replaced drifted
+  // from Batches past #181 and missed one-off moves like #231.
+  const identity = await resolveShirtNumberForClaim(shirtNumber);
+  const child: Child | null = identity?.canonicalRow ?? null;
   if (!child) {
     throw new NotFoundError('Kid not found');
   }
