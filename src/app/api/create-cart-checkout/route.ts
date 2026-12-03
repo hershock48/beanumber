@@ -5,7 +5,7 @@ import {
   discountedAmountCents,
 } from '@/lib/promo-codes';
 import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
-import { getProduct, isValidSelection } from '@/lib/products';
+import { getProduct, isPurchasable } from '@/lib/products';
 
 async function getStripe() {
   const StripeModule = (await import('stripe')).default;
@@ -33,7 +33,7 @@ const cartItemSchema = z
     color: z.string().min(1).max(40),
     continueMonthly: z.boolean().optional().default(false),
   })
-  .refine(item => isValidSelection(item.shirtId, item.color, item.size), {
+  .refine(item => isPurchasable(item.shirtId, item.color, item.size), {
     message: 'That product, color, or size is not available.',
   });
 
