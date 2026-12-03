@@ -473,7 +473,9 @@ export function SendNoteComposer({
       // composer that will 403. Server truth (kid_messages row now
       // exists) confirms this on next page load; this is the intra-
       // page-session cache.
-      if (firstLetterIncluded) {
+      // Same for a Christmas card: one per year, so Close must not
+      // bring back a "Write a Christmas card" button that would 409.
+      if (firstLetterIncluded || christmasCard) {
         setCycleSpentThisSession(true);
       }
     } catch {
@@ -557,7 +559,14 @@ export function SendNoteComposer({
         // this whole composer with the upgrade card from PenpalBox
         // (server sees the new kid_messages row → holder_used). Until
         // then we render nothing so a curious click can't hit a 403.
-        cycleSpentThisSession ? null : (
+        cycleSpentThisSession ? (
+          christmasCard ? (
+            <p className="text-sm text-white leading-relaxed">
+              Your Christmas card to {firstName} is on its way. We&rsquo;ll email you when{' '}
+              {firstName} writes back.
+            </p>
+          ) : null
+        ) : (
           <div className={christmasCard ? '' : 'text-center'}>
             <button
               type="button"
@@ -640,7 +649,7 @@ export function SendNoteComposer({
                 htmlFor="penpal-note"
                 className="sr-only"
               >
-                Penpal note to {firstName}
+                {christmasCard ? 'Christmas card' : 'Penpal note'} to {firstName}
               </label>
               <textarea
                 id="penpal-note"
