@@ -226,6 +226,27 @@ export async function getViewerSponsorshipForChild(
 }
 
 /**
+ * True when this email pays a monthly sponsorship right now (Active,
+ * more than $0/mo). Same test as viewer_is_sponsor. Drives free
+ * shirt shipping for sponsors (src/lib/shipping.ts).
+ */
+export async function isActiveMonthlySponsor(email: string): Promise<boolean> {
+  if (!email) return false;
+  const rows = await db
+    .select({ id: sponsorships.id })
+    .from(sponsorships)
+    .where(
+      and(
+        sql`lower(${sponsorships.sponsorEmail}) = ${email.toLowerCase()}`,
+        eq(sponsorships.status, 'Active'),
+        sql`${sponsorships.monthlyAmount} > 0`
+      )
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
  * All sponsorships owned by a given email — the /me dashboard. Both
  * Active and Holder rows. Hydrated with the linked child basics so
  * the dashboard can render without N+1 joins from the page.

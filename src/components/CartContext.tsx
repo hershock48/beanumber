@@ -14,6 +14,7 @@ import {
   type PromoCode,
 } from '@/lib/promo-codes';
 import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
+import { shippingDollarsFor } from '@/lib/shipping';
 
 export type CartItem = {
   id: string;           // unique key (generated on add)
@@ -49,6 +50,10 @@ type CartContextType = {
   totalOneTime: number;          // pre-discount one-time total
   totalMonthly: number;
   shippingCost: number;
+  /** Signed in and already paying a monthly sponsorship: ships free. */
+  isMonthlySponsor: boolean;
+  /** Signed in at all (a sponsor who is not signed in sees the flat price). */
+  isSignedIn: boolean;
   totalWithShipping: number;     // one-time + shipping, pre-discount (kept for back-compat)
   totalOneTimeDiscounted: number; // post-discount one-time total
   totalWithShippingDiscounted: number; // post-discount + shipping
@@ -79,6 +84,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [refCode, setRefCode] = useState<string | null>(null);
   const [promoCodeRaw, setPromoCodeRawState] = useState<string | null>(null);
+  const [isMonthlySponsor, setIsMonthlySponsor] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(false);
+
+  // Sponsors ship free. The session cookie is httpOnly, so ask the
+  // server once per page load. A failed check leaves the flat price
+  // showing, which is also what checkout would charge.
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/session/status', { credentials: 'same-origin' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: { signedIn?: boolean; monthlySponsor?: boolean } | null) => {
+        if (cancelled || !d) return;
+        setIsSignedIn(Boolean(d.signedIn));
+        setIsMonthlySponsor(Boolean(d.monthlySponsor));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Rehydrate promo code from sessionStorage on mount so navigation
   // (shirts page → kid page → back) doesn&rsquo;t drop the code the user
@@ -137,20 +162,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const totalMonthly = items.filter(i => i.continueMonthly).reduce((sum, i) => sum + i.price, 0);
   const itemCount = items.length;
   const hasMonthly = items.some(i => i.continueMonthly);
-  // Free shipping if any of:
-  //   - cart is empty (no shipping to charge)
-  //   - buyer has 3+ shirts (bulk perk)
-  //   - buyer added monthly to at least one shirt (shirt+monthly is
-  //     always free ship by policy)
-  //   - the FREE_SHIPPING_UNTIL window is currently active (site-wide
-  //     temporary promo; must be exposed via NEXT_PUBLIC_* to reach
-  //     this client-side check)
-  const shippingCost =
-    itemCount === 0
-      ? 0
-      : itemCount >= 3 || hasMonthly || isFreeShippingWindowActive()
-      ? 0
-      : 5;
+  // Same rule the checkout charges (src/lib/shipping.ts). The
+  // FREE_SHIPPING_UNTIL window must be exposed via NEXT_PUBLIC_* to
+  // reach this client-side check.
+  const shippingCost = shippingDollarsFor({
+    itemCount,
+    startsSponsorship: hasMonthly,
+    isMonthlySponsor,
+    freeWindow: isFreeShippingWindowActive(),
+  });
   const totalWithShipping = totalOneTime + shippingCost;
 
   // Compute promo applicability against the current cart shape. Re-
@@ -199,6 +219,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         totalOneTime,
         totalMonthly,
         shippingCost,
+        isMonthlySponsor,
+        isSignedIn,
         totalWithShipping,
         totalOneTimeDiscounted,
         totalWithShippingDiscounted,

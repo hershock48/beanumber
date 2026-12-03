@@ -14,6 +14,7 @@ export function CartDrawer() {
     totalOneTime,
     totalMonthly,
     shippingCost,
+    isMonthlySponsor,
     totalWithShipping,
     totalWithShippingDiscounted,
     itemCount,
@@ -197,12 +198,12 @@ export function CartDrawer() {
               <div className="flex justify-between text-sm">
                 <span className="text-[#777]">Shipping</span>
                 <span className={`font-semibold ${shippingCost === 0 ? 'text-green-600' : 'text-[#0d0d0d]'}`}>
-                  {shippingCost === 0 ? 'FREE' : `$${shippingCost}`}
+                  {shippingCost === 0 ? (isMonthlySponsor ? 'FREE for sponsors' : 'FREE') : `$${shippingCost}`}
                 </span>
               </div>
               {shippingCost > 0 && (
                 <p className="text-xs text-[#D4A843]">
-                  Sponsor a child or add {3 - itemCount} more shirt{3 - itemCount !== 1 ? 's' : ''} for free shipping
+                  Sponsor a child and shipping is free
                 </p>
               )}
               {promo?.applicable && (
@@ -358,7 +359,7 @@ export function CartDrawer() {
               Keep shopping
             </button>
 
-            <p className="text-center text-xs text-[#999] tracking-wide">Free shipping on 3+ shirts or with any sponsorship</p>
+            <p className="text-center text-xs text-[#999] tracking-wide">Sponsors ship free</p>
 
             <button
               onClick={clearCart}
