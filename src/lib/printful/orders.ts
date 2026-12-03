@@ -19,7 +19,8 @@ import { fulfillments } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
 import { getProduct, getProductColor, printfulVariantId } from '@/lib/products';
 import { assignNumberToFulfillment } from '@/lib/shirt-numbers';
-import { backPlacementUrl, frontAreaFor, frontPlacementUrl } from './print-files';
+import { PACKING_SLIP_LOGO, PACKING_SLIP_MESSAGE } from './orders-copy';
+import { backAreaFor, backPlacementUrl, frontAreaFor, frontPlacementUrl } from './print-files';
 import {
   createOrder,
   isPrintfulConfigured,
@@ -36,9 +37,7 @@ export interface SubmitResult {
   error?: string;
 }
 
-/** What the buyer reads on the packing slip. Kept short; it prints small. */
-const PACKING_SLIP_MESSAGE =
-  'Look at the back. That number belongs to a real child at our campus in Northern Uganda. Go to beanumber.org, type it in, and meet them.';
+export { PACKING_SLIP_MESSAGE } from './orders-copy';
 
 export async function submitPrintfulOrder(fulfillmentId: string): Promise<SubmitResult> {
   const rows = await db.select().from(fulfillments).where(eq(fulfillments.id, fulfillmentId)).limit(1);
@@ -55,7 +54,10 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
     if (!isPrintfulConfigured()) throw new Error('PRINTFUL_API_KEY is not set');
 
     const product = row.productId ? getProduct(row.productId) : null;
-    if (!product || product.fulfillment !== 'printful') {
+    // Any product with Printful variants: the seasonal pieces, and the
+    // tees (in-house until TEES_VIA_PRINTFUL, but the admin test order
+    // can print one before that). The variant check below does the rest.
+    if (!product) {
       throw new Error(`Unknown Printful product on row: ${row.productId ?? '(none)'}`);
     }
     const color = getProductColor(product, row.shirtColor || '');
@@ -84,7 +86,9 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
         state_code: row.shipState,
         country_code: 'US',
         zip: row.shipZip,
-        email: row.buyerEmail || undefined,
+        // No buyer email on purpose: Printful would send its own
+        // shipping email. Ours goes out from the Printful webhook, so
+        // the buyer hears only from Kevin.
       },
       items: [
         {
@@ -95,7 +99,7 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
           name: `Be A Number ${product.name} #${shirtNumber}`,
           files: [
             { type: frontArea.placement, url: frontPlacementUrl(color.ink, frontArea, product.frontDesign ?? 'globe') },
-            { type: 'back', url: backPlacementUrl(shirtNumber, color.ink) },
+            { type: 'back', url: backPlacementUrl(shirtNumber, color.ink, backAreaFor(product.garment, row.size || '')) },
           ],
         },
       ],
@@ -103,6 +107,7 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
       packing_slip: {
         email: 'kevin@beanumber.org',
         message: PACKING_SLIP_MESSAGE,
+        logo_url: PACKING_SLIP_LOGO,
         store_name: 'Be A Number',
         custom_order_id: `#${shirtNumber}`,
       },

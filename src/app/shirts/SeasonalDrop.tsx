@@ -144,7 +144,8 @@ function SeasonalCard({ product }: { product: Product }) {
 }
 
 export function SeasonalDrop() {
-  const seasonal = PRODUCTS.filter(p => p.fulfillment === 'printful' && p.available);
+  // Tees have their own cards above, even once they print at Printful.
+  const seasonal = PRODUCTS.filter(p => p.fulfillment === 'printful' && p.available && p.garment !== 'tee');
   if (seasonal.length === 0) return null;
   return (
     <section className="px-5 pb-24 border-t border-[#e8e0d4] pt-16">

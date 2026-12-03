@@ -677,6 +677,10 @@ async function sendShirtConfirmationEmail(orderData: {
   isPortalRepeat?: boolean;
   shirtNumber?: number;
   childDisplayName?: string;
+  // Every piece in the order prints at Printful and ships from there
+  // (the seasonal pieces, and tees once TEES_VIA_PRINTFUL is on).
+  // Swaps the "I'm screen-printing it by hand" lines.
+  printful?: boolean;
 }): Promise<void> {
   if (!orderData.email) {
     console.log('[Webhook] No customer email, skipping shirt confirmation email');
@@ -695,7 +699,7 @@ async function sendShirtConfirmationEmail(orderData: {
               <p>This one ships with <strong>#${orderData.shirtNumber || ''}</strong> pressed on the back, the same number you already know, connected to ${orderData.childDisplayName || 'your kid'}. Free shipping, no new sponsorship, same kid.</p>
     `
     : `
-              <p>When it arrives, look at the back of the shirt. There&rsquo;s a number pressed below the main design, and that number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: #D4A843; font-weight: bold;">beanumber.org</a>, enter your number, and meet them: their name, their face, their story.</p>
+              <p>When it arrives, look at the back of the shirt. There&rsquo;s a number ${orderData.printful ? 'printed' : 'pressed'} below the main design, and that number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: #D4A843; font-weight: bold;">beanumber.org</a>, enter your number, and meet them: their name, their face, their story.</p>
               <p>Your $25 today supports school, meals, and medical care for the kids on that campus. The number on the shirt is your way in.</p>
     `;
 
@@ -733,7 +737,9 @@ async function sendShirtConfirmationEmail(orderData: {
 
               <p style="margin-top: 0;">Hey ${firstName},</p>
 
-              <p>Your shirt is in the works. I&rsquo;m screen-printing it by hand, and I&rsquo;ll get it in the mail as soon as I can.</p>
+              ${orderData.printful
+                ? `<p>Your order is being printed right now. It ships straight from our print shop, usually within about a week, and I&rsquo;ll email you the tracking when it does. That email also has what to do when it arrives.</p>`
+                : `<p>Your shirt is in the works. I&rsquo;m screen-printing it by hand, and I&rsquo;ll get it in the mail as soon as I can.</p>`}
 
               <p style="color: #999; font-size: 14px; margin-bottom: 4px;">Your order:</p>
               <p style="font-size: 15px; color: #555; margin-top: 0;">
@@ -1776,7 +1782,9 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           shirtColor: item.c ?? singleColor ?? item.s,
           shirtSize: item.z,
           continueMonthly: item.m === 1,
-          source: product?.fulfillment ?? 'inhouse',
+          // A market booth sale is handed over at the booth, so it never
+          // goes to Printful, even once the tees do (TEES_VIA_PRINTFUL).
+          source: session.metadata?.sold_in_person === 'true' ? 'inhouse' : (product?.fulfillment ?? 'inhouse'),
         };
       });
 
@@ -1964,6 +1972,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             : 'assorted',
           amount,
           alreadySponsoring: monthlyOptIns.length > 0,
+          printful: assignments.length > 0 && assignments.every(a => a.source === 'printful'),
         });
       } catch (err) {
         console.error('[WH] Cart confirmation email failed:', err);

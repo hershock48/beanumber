@@ -5,7 +5,8 @@
  * against that URL. So everything that changes the file lives in the URL:
  *
  *   /print/back/47.png?ink=white                 back for #47, white ink
- *   /print/front/globe.png?ink=white&area=tee-lg  front, sized to one print area
+ *   /print/back/47.png?ink=white&area=youth-sm   the same on the youth XS to M area
+ *   /print/front/globe.png?ink=white&area=tee     front, sized to one print area
  *   /print/front/ornament.png?ink=white&area=ls   Christmas front (FRONT_DESIGNS)
  *
  * Every file is a full print area at 300 DPI, so Printful maps it 1:1
@@ -19,10 +20,11 @@
  *   front: the globe 8.8in wide, centered, top 2.585in below the top of
  *          the front area.
  *
- * The back area is 12 x 16in on every garment and size, so one back file
- * serves every size. Front areas change with the size on the tee and the
- * hoodie, so the front file is drawn per area (FRONT_AREAS) to keep the
- * globe the same 8.8in on every size.
+ * The back area is 12 x 16in on every adult garment and size, so one
+ * back file serves them all; youth XS to M get a 10 x 12in file with the
+ * layout at 80% (BACK_AREAS). Front areas change with the size on the
+ * youth tee and the hoodie, so the front file is drawn per area
+ * (FRONT_AREAS) to keep the globe the same 8.8in on every adult size.
  *
  * Glyphs come pre-outlined from scripts/print-art/build-print-art.cjs, so
  * no font files are read at render time. Printful caches by URL: bump
@@ -42,9 +44,40 @@ export type Garment = 'tee' | 'long-sleeve' | 'hoodie';
 
 // ── Print areas ─────────────────────────────────────────────────
 
-export const BACK_AREA = { w: 12, h: 16 } as const;
 const BACK_ART_TOP_IN = 3.6205; // from the sample order (Printful designer, XL)
-const BACK_ART_LEFT_IN = (BACK_AREA.w - BACK_ART.widthIn) / 2;
+
+/** Youth XS to M (Gildan 5000B) print on a 10 x 12in area, so the whole layout shrinks to 80%. */
+const YOUTH_SM_SCALE = 0.8;
+const YOUTH_SM_SIZES = new Set(['Youth XS', 'Youth S', 'Youth M']);
+
+export interface BackArea {
+  /** Key used in the print URL. 'std' is left out of the URL. */
+  key: string;
+  w: number;
+  h: number;
+  /** Size of the art against the adult layout (1 = CHANGE THE WORLD 9.5in wide). */
+  scale: number;
+}
+
+/**
+ * Back print areas. Every adult garment and size is 12 x 16in. Youth
+ * XS to M is 10 x 12in (Printful file guidelines, checked 2026-12-03),
+ * where the art runs at 80%: 7.6in wide, 2.9in down.
+ */
+export const BACK_AREAS: Record<string, BackArea> = {
+  std: { key: 'std', w: 12, h: 16, scale: 1 },
+  'youth-sm': { key: 'youth-sm', w: 10, h: 12, scale: YOUTH_SM_SCALE },
+};
+export const BACK_AREA = BACK_AREAS.std;
+
+export function backAreaFor(garment: Garment, size: string): BackArea {
+  return garment === 'tee' && YOUTH_SM_SIZES.has(size) ? BACK_AREAS['youth-sm'] : BACK_AREAS.std;
+}
+
+export function parseBackArea(value: string | null): BackArea | null {
+  if (!value) return BACK_AREAS.std;
+  return Object.prototype.hasOwnProperty.call(BACK_AREAS, value) ? BACK_AREAS[value] : null;
+}
 
 const GLOBE_WIDTH_IN = 8.8;
 
@@ -57,38 +90,37 @@ export interface FrontArea {
   h: number;
   /** Inches from the top of this area to the top of the globe. */
   globeTop: number;
+  /** Size of the art against the adult layout (1 = globe 8.8in wide). */
+  scale: number;
 }
 
 /**
  * Front print areas from Printful's file guidelines (checked 2026-12-03).
  *
- * tee (Bella+Canvas 3001, "Large front print"): XS to M 11.5 x 13.8in,
- *   L and up 15 x 18in. globeTop 2.585in is what the sample order used
- *   on the large area. The small area is assumed to start at the same
- *   height below the collar; the first XS to M order confirms it.
- * long-sleeve (Gildan 2400): one 12 x 16in area for all sizes. Printful scales
- *   prints on this garment by size itself, so small sizes come out
- *   smaller whatever we send.
+ * tee (Gildan 5000, and 5000B youth L and XL): one 12 x 16in area.
+ *   globeTop 2.585in matches the long sleeve; the sample order confirms it.
+ * youth-sm (Gildan 5000B XS to M): 10 x 12in, the layout at 80%.
+ * long-sleeve (Gildan 2400): one 12 x 16in area for all sizes.
+ *   Printful scales prints on these garments by size itself, so small
+ *   sizes come out smaller whatever we send.
  * hoodie (Gildan 18500): the area grows with the size, S 11in square to
  *   2XL 14in. The globe sits 1in down so it clears the pouch on every
  *   size. PLACEHOLDER placement: no hoodie sample yet.
  */
 export const FRONT_AREAS: Record<string, FrontArea> = {
-  'tee-sm': { key: 'tee-sm', placement: 'front_large', w: 11.5, h: 13.8, globeTop: 2.585 },
-  'tee-lg': { key: 'tee-lg', placement: 'front_large', w: 15, h: 18, globeTop: 2.585 },
-  'ls': { key: 'ls', placement: 'front', w: 12, h: 16, globeTop: 2.585 },
-  'hoodie-s': { key: 'hoodie-s', placement: 'front', w: 11, h: 11, globeTop: 1 },
-  'hoodie-m': { key: 'hoodie-m', placement: 'front', w: 11.5, h: 11.5, globeTop: 1 },
-  'hoodie-l': { key: 'hoodie-l', placement: 'front', w: 12, h: 12, globeTop: 1 },
-  'hoodie-xl': { key: 'hoodie-xl', placement: 'front', w: 13, h: 13, globeTop: 1 },
-  'hoodie-2xl': { key: 'hoodie-2xl', placement: 'front', w: 14, h: 14, globeTop: 1 },
+  'tee': { key: 'tee', placement: 'front', w: 12, h: 16, globeTop: 2.585, scale: 1 },
+  'youth-sm': { key: 'youth-sm', placement: 'front', w: 10, h: 12, globeTop: 2.585 * YOUTH_SM_SCALE, scale: YOUTH_SM_SCALE },
+  'ls': { key: 'ls', placement: 'front', w: 12, h: 16, globeTop: 2.585, scale: 1 },
+  'hoodie-s': { key: 'hoodie-s', placement: 'front', w: 11, h: 11, globeTop: 1, scale: 1 },
+  'hoodie-m': { key: 'hoodie-m', placement: 'front', w: 11.5, h: 11.5, globeTop: 1, scale: 1 },
+  'hoodie-l': { key: 'hoodie-l', placement: 'front', w: 12, h: 12, globeTop: 1, scale: 1 },
+  'hoodie-xl': { key: 'hoodie-xl', placement: 'front', w: 13, h: 13, globeTop: 1, scale: 1 },
+  'hoodie-2xl': { key: 'hoodie-2xl', placement: 'front', w: 14, h: 14, globeTop: 1, scale: 1 },
 };
-
-const SMALL_TEE_SIZES = new Set(['XS', 'S', 'M']);
 
 /** The front area a garment and size prints on. Unknown sizes fall back to the largest area. */
 export function frontAreaFor(garment: Garment, size: string): FrontArea {
-  if (garment === 'tee') return FRONT_AREAS[SMALL_TEE_SIZES.has(size) ? 'tee-sm' : 'tee-lg'];
+  if (garment === 'tee') return FRONT_AREAS[YOUTH_SM_SIZES.has(size) ? 'youth-sm' : 'tee'];
   if (garment === 'long-sleeve') return FRONT_AREAS.ls;
   switch (size) {
     case 'S': return FRONT_AREAS['hoodie-s'];
@@ -142,14 +174,24 @@ export function numberLabel(shirtNumber: number): string {
   return String(shirtNumber).padStart(4, '0');
 }
 
-/** Full back area (12 x 16in at 300 DPI): screen art plus the number, in the ink color. */
-export function backPlacementSvg(shirtNumber: number, ink: Ink): string {
+/** Height of the back art (CHANGE THE WORLD to the bottom of the number), inches, adult scale. */
+export const BACK_ART_HEIGHT_IN = NUMBER_ART.topIn + NUMBER_ART.digitHeightIn;
+
+/** Full back area at 300 DPI: screen art plus the number, in the ink color, sized to the area. */
+export function backPlacementSvg(shirtNumber: number, ink: Ink, area: BackArea = BACK_AREAS.std): string {
   const color = INK_HEX[ink];
   const num = numberGroup(numberLabel(shirtNumber));
-  const w = px(BACK_AREA.w);
-  const h = px(BACK_AREA.h);
+  const s = area.scale;
+  const top = BACK_ART_TOP_IN * s;
+  if (BACK_ART.widthIn * s > area.w || top + BACK_ART_HEIGHT_IN * s > area.h) {
+    throw new Error(`Back art does not fit print area ${area.key}`);
+  }
+  const left = (area.w - BACK_ART.widthIn * s) / 2;
+  const w = px(area.w);
+  const h = px(area.h);
+  const scaled = s === 1 ? '' : ` scale(${s})`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-  <g fill="${color}" stroke="none" transform="scale(${DPI}) translate(${n(BACK_ART_LEFT_IN)} ${BACK_ART_TOP_IN})">${BACK_ART.svg}${num.svg}</g>
+  <g fill="${color}" stroke="none" transform="scale(${DPI}) translate(${n(left)} ${n(top)})${scaled}">${BACK_ART.svg}${num.svg}</g>
 </svg>`;
 }
 
@@ -189,28 +231,30 @@ const ORNAMENT_CAP = (() => {
   );
 })();
 
-/** Height of a front design's ink, in inches, with the globe 8.8in wide. */
-export function frontArtHeightIn(design: FrontDesign): number {
+/** Height of a front design's ink, in inches, with the globe 8.8in wide (times scale). */
+export function frontArtHeightIn(design: FrontDesign, scale = 1): number {
   const b = GLOBE_ART.bounds;
-  const k = GLOBE_WIDTH_IN / b.w;
+  const k = (GLOBE_WIDTH_IN * scale) / b.w;
   const artTop = design === 'ornament' ? ORNAMENT_TOP : b.y;
   return (b.y + b.h - artTop) * k;
 }
 
 /**
- * Full front area at 300 DPI: the design, globe 8.8in wide, centered.
- * The top of the art sits globeTop down, or higher when the area is too
- * short to hold it there (the ornament on the small hoodie sizes).
+ * Full front area at 300 DPI: the design, globe 8.8in wide (times the
+ * area's scale), centered. The top of the art sits globeTop down, or
+ * higher when the area is too short to hold it there (the ornament on
+ * the small hoodie sizes).
  */
 export function frontPlacementSvg(ink: Ink, area: FrontArea, design: FrontDesign = 'globe'): string {
   const color = INK_HEX[ink];
   const b = GLOBE_ART.bounds;
-  const k = GLOBE_WIDTH_IN / b.w; // inches per globe unit
+  const globeW = GLOBE_WIDTH_IN * area.scale;
+  const k = globeW / b.w; // inches per globe unit
   const artTop = design === 'ornament' ? ORNAMENT_TOP : b.y;
-  const artH = frontArtHeightIn(design);
-  if (artH > area.h || GLOBE_WIDTH_IN > area.w) throw new Error(`${design} does not fit print area ${area.key}`);
+  const artH = frontArtHeightIn(design, area.scale);
+  if (artH > area.h || globeW > area.w) throw new Error(`${design} does not fit print area ${area.key}`);
   const topIn = Math.min(area.globeTop, area.h - artH);
-  const left = (area.w - GLOBE_WIDTH_IN) / 2 - b.x * k;
+  const left = (area.w - globeW) / 2 - b.x * k;
   const top = topIn - artTop * k;
   const w = px(area.w);
   const h = px(area.h);
@@ -237,8 +281,9 @@ function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org').replace(/\/$/, '');
 }
 
-export function backPlacementUrl(shirtNumber: number, ink: Ink): string {
-  return `${siteUrl()}/print/back/${shirtNumber}.png?ink=${ink}&v=${PRINT_VERSION}`;
+export function backPlacementUrl(shirtNumber: number, ink: Ink, area: BackArea = BACK_AREAS.std): string {
+  const areaParam = area.key === 'std' ? '' : `&area=${area.key}`;
+  return `${siteUrl()}/print/back/${shirtNumber}.png?ink=${ink}${areaParam}&v=${PRINT_VERSION}`;
 }
 
 export function frontPlacementUrl(ink: Ink, area: FrontArea, design: FrontDesign = 'globe'): string {

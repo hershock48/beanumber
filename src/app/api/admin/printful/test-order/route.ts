@@ -15,7 +15,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminToken } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { fulfillments } from '@/lib/db/schema';
-import { getProduct, isValidSelection, PRODUCTS } from '@/lib/products';
+import { getProduct, isValidSelection, printfulVariantId, PRODUCTS } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
 import { isPrintfulConfigured, printfulAutoConfirm } from '@/lib/printful/client';
 
@@ -37,7 +37,8 @@ export async function POST(request: NextRequest) {
   const color = s('color');
   const size = s('size');
   const product = getProduct(productId);
-  if (!product || product.fulfillment !== 'printful' || !isValidSelection(productId, color, size)) {
+  // Any piece Printful can print, tees included before TEES_VIA_PRINTFUL is on.
+  if (!product || !isValidSelection(productId, color, size) || printfulVariantId(product, color, size) == null) {
     return NextResponse.json({ error: 'Pick a Printful product, one of its colors, and one of its sizes.' }, { status: 400 });
   }
   for (const k of ['name', 'street1', 'city', 'state', 'zip']) {
@@ -79,12 +80,12 @@ export async function GET(request: NextRequest) {
   if (!verifyAdminToken(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const printful = PRODUCTS.filter(p => p.fulfillment === 'printful');
+  const printful = PRODUCTS.filter(p => p.colors.some(c => c.printfulVariants));
   const options = printful
     .map(p => `<option value="${p.id}">${p.name} ($${p.price})</option>`)
     .join('');
   const colorsJson = JSON.stringify(
-    Object.fromEntries(printful.map(p => [p.id, { colors: p.colors.map(c => c.name), sizes: p.sizes }]))
+    Object.fromEntries(printful.map(p => [p.id, { colors: p.colors.map(c => c.name), sizes: p.sizes.filter(z => p.colors.some(c => c.printfulVariants?.[z] != null)) }]))
   );
   const mode = printfulAutoConfirm()
     ? 'AUTO-CONFIRM is on: this order goes straight to production and is charged.'

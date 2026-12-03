@@ -29,4 +29,27 @@ export const PRINTFUL_VARIANTS: Record<string, { productId: number; model: strin
       "White": { hex: "#ffffff", sizes: { "S": 3448, "M": 3449, "L": 3450, "XL": 3451, "2XL": 3452 } },
     },
   },
+  // Tees (added 2026-12-03). Keyed by Printful's color name; products.ts
+  // maps each colorway onto one: Onyx Black, Meadow Military Green,
+  // Blossom Light Pink, Sky Light Blue.
+  tee: {
+    productId: 438,
+    model: "5000",
+    colors: {
+      "Black": { hex: "#141313", sizes: { "S": 11546, "M": 11547, "L": 11548, "XL": 11549, "2XL": 11550 } },
+      "Military Green": { hex: "#737a5f", sizes: { "S": 15867, "M": 15868, "L": 15869, "XL": 15870, "2XL": 15871 } },
+      "Light Pink": { hex: "#ffd4d5", sizes: { "S": 11551, "M": 11552, "L": 11553, "XL": 11554, "2XL": 11555 } },
+      "Light Blue": { hex: "#d9efff", sizes: { "S": 15861, "M": 15862, "L": 15863, "XL": 15864, "2XL": 15865 } },
+    },
+  },
+  // Youth tee. No green in this line, so Meadow has no youth sizes on Printful.
+  youthTee: {
+    productId: 732,
+    model: "5000B",
+    colors: {
+      "Black": { hex: "#090909", sizes: { "S": 18686, "M": 18687, "L": 18688, "XL": 18689 } },
+      "Light Pink": { hex: "#FFD4D5", sizes: { "S": 22364, "M": 22365, "L": 22366, "XL": 22367 } },
+      "Light Blue": { hex: "#C1D5E6", sizes: { "S": 22369, "M": 22370, "L": 22371, "XL": 22372 } },
+    },
+  },
 };

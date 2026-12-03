@@ -8,6 +8,7 @@ import { Logo } from '@/components/Logo';
 import { CartProvider, useCart } from '@/components/CartContext';
 import { CartDrawer, CartButton } from '@/components/CartDrawer';
 import { SeasonalDrop } from './SeasonalDrop';
+import { getProduct, TEES_VIA_PRINTFUL } from '@/lib/products';
 
 /* ── Color palette + per-color theme ────────────────────────── */
 
@@ -266,8 +267,11 @@ type Shirt = {
 // Shared description across all four — the shirt is the same; the color
 // is the only thing that varies. Names do the differentiation; copy stays
 // honest about the product being one shirt.
-const SHARED_DESCRIPTION =
-  "A heavyweight cotton tee, screen-printed by hand. Every shirt gets a unique number, pressed on after you order. Each is one of a kind. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you'll meet them.";
+// Once the tees print at Printful (TEES_VIA_PRINTFUL), the copy comes
+// from products.ts so the page and checkout say the same thing.
+const SHARED_DESCRIPTION = TEES_VIA_PRINTFUL
+  ? getProduct('onyx')?.description ?? ''
+  : "A heavyweight cotton tee, screen-printed by hand. Every shirt gets a unique number, pressed on after you order. Each is one of a kind. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you'll meet them.";
 
 const SHARED_SPECS = 'Youth S – Adult 2XL · Unisex · Heavyweight cotton';
 
@@ -330,7 +334,7 @@ function shuffle<T>(src: T[]): T[] {
 
 /* ── Per-shirt card ─────────────────────────────────────────── */
 
-// Adult run (Bella+Canvas 3001 base). Standard S–2XL.
+// Adult run. Standard S–2XL.
 const ADULT_SIZES = ['S', 'M', 'L', 'XL', '2XL'] as const;
 
 // Youth run, added July 2026 for kid-sized shirts. Stored as literal
@@ -388,6 +392,9 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
   const previewTheme = THEMES[shirt.color];
   const Front = shirt.Front;
   const Back = shirt.Back;
+  // Sizes this colorway sells (Meadow has no youth sizes on Printful).
+  const productSizes = getProduct(shirt.id)?.sizes ?? [];
+  const youthSizes = YOUTH_SIZES.filter(({ value }) => productSizes.includes(value));
 
   // Memo §1: active-choice two-button pattern. Caller passes intent
   // explicitly so we don't rely on stale React state between click
@@ -528,10 +535,11 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
             </div>
 
             {/* Youth sizes */}
+            {youthSizes.length > 0 && (
             <div className="flex items-center gap-2 mb-4">
               <span className="text-[10px] text-[#aaa] uppercase tracking-[0.12em] font-semibold w-10 shrink-0">Youth</span>
               <div className="flex gap-2 flex-wrap">
-                {YOUTH_SIZES.map(({ value, label }) => (
+                {youthSizes.map(({ value, label }) => (
                   <button
                     key={value}
                     onClick={() => { setSelectedSize(value); setError(null); }}
@@ -548,6 +556,7 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
                 ))}
               </div>
             </div>
+            )}
 
             {error && (
               <p className="text-sm text-red-600 mb-3">{error}</p>

@@ -35,7 +35,7 @@ export interface ProductColor {
   hex: string;
   /** Ink color for the print files: white on dark garments, black on light. */
   ink: 'white' | 'black';
-  /** Printful catalog variant id per size. Absent for in-house products. */
+  /** Printful catalog variant id per size. Tees carry them even while in-house (TEES_VIA_PRINTFUL). */
   printfulVariants?: Record<string, number>;
 }
 
@@ -74,18 +74,59 @@ const TEE_DESCRIPTION =
 const SEASONAL_DESCRIPTION =
   'Printed to order with a unique number on the back. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you meet them.';
 
-/** The four 2026 tee colorways. Each is its own product card with one fixed color. */
+const PRINTFUL_TEE_DESCRIPTION =
+  "A classic cotton tee, printed to order with a unique number on the back. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you'll meet them.";
+
+/**
+ * The switch that moves tees to Printful (Kevin, 2026-12-03: every
+ * order ships from Printful once the sample checks out). While false,
+ * tees are Kevin's in-house queue exactly as before. When true, online
+ * tee orders get their number at order time and go to Printful on the
+ * Gildan 5000 (adult) and 5000B (youth). Market booth sales stay
+ * in-house either way: the buyer walks off with the shirt.
+ *
+ * Before flipping: sample approved, stocked_numbers holds every number
+ * Kevin has printed, PRINTFUL_API_KEY set, and the /shirts photos
+ * match the Printful garment colors.
+ */
+export const TEES_VIA_PRINTFUL = false;
+
+/** Printful color per tee colorway. Meadow has no youth match (5000B has no green). */
+const TEE_PRINTFUL_COLOR: Record<string, string> = {
+  Onyx: 'Black',
+  Meadow: 'Military Green',
+  Blossom: 'Light Pink',
+  Sky: 'Light Blue',
+};
+
+/** Printful variant ids for a colorway, adult sizes plus "Youth S" style youth sizes. */
+function teeVariants(name: string): Record<string, number> {
+  const pfColor = TEE_PRINTFUL_COLOR[name];
+  const out: Record<string, number> = { ...(PRINTFUL_VARIANTS.tee.colors[pfColor]?.sizes ?? {}) };
+  for (const [size, id] of Object.entries(PRINTFUL_VARIANTS.youthTee.colors[pfColor]?.sizes ?? {})) {
+    out[`Youth ${size}`] = id;
+  }
+  return out;
+}
+
+/**
+ * The four 2026 tee colorways. Each is its own product card with one
+ * fixed color. The Printful variants ride along even while the tees are
+ * in-house, so the admin test order can print a tee before the switch.
+ */
 function tee(id: string, name: string, hex: string, ink: 'white' | 'black'): Product {
+  const printfulVariants = teeVariants(name);
   return {
     id,
     name,
     design: 'Number Tee',
     garment: 'tee',
     price: 25,
-    description: TEE_DESCRIPTION,
-    sizes: TEE_SIZES,
-    colors: [{ name, hex, ink }],
-    fulfillment: 'inhouse',
+    description: TEES_VIA_PRINTFUL ? PRINTFUL_TEE_DESCRIPTION : TEE_DESCRIPTION,
+    sizes: TEES_VIA_PRINTFUL ? TEE_SIZES.filter(s => s in printfulVariants) : TEE_SIZES,
+    colors: [{ name, hex, ink, printfulVariants }],
+    fulfillment: TEES_VIA_PRINTFUL ? 'printful' : 'inhouse',
+    printfulProductId: PRINTFUL_VARIANTS.tee.productId,
     available: true,
   };
 }

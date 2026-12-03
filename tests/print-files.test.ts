@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import {
   BACK_AREA,
+  BACK_AREAS,
+  BACK_ART_HEIGHT_IN,
   FRONT_AREAS,
+  backAreaFor,
+  parseBackArea,
   backPlacementSvg,
   backPlacementUrl,
   frontAreaFor,
@@ -16,10 +20,18 @@ import {
 import { BACK_ART } from '../src/lib/printful/print-art.generated';
 import { PRODUCTS } from '../src/lib/products';
 
-// Tee front areas follow Printful's size split: XS to M small, L and up large.
-for (const size of ['XS', 'S', 'M']) assert.equal(frontAreaFor('tee', size).key, 'tee-sm', size);
-for (const size of ['L', 'XL', '2XL', '3XL']) assert.equal(frontAreaFor('tee', size).key, 'tee-lg', size);
-assert.equal(frontAreaFor('tee', 'XL').placement, 'front_large');
+// Tees (Gildan 5000): one 12 x 16 area for every adult size and youth L/XL;
+// youth XS to M (5000B) print on 10 x 12 at 80%.
+for (const size of ['S', 'M', 'L', 'XL', '2XL', 'Youth L', 'Youth XL']) {
+  assert.equal(frontAreaFor('tee', size).key, 'tee', size);
+  assert.equal(backAreaFor('tee', size).key, 'std', size);
+}
+for (const size of ['Youth XS', 'Youth S', 'Youth M']) {
+  assert.equal(frontAreaFor('tee', size).key, 'youth-sm', size);
+  assert.equal(backAreaFor('tee', size).key, 'youth-sm', size);
+}
+assert.equal(frontAreaFor('tee', 'XL').placement, 'front');
+assert.equal(backAreaFor('hoodie', 'S').key, 'std');
 assert.equal(frontAreaFor('long-sleeve', 'S').key, 'ls');
 assert.equal(frontAreaFor('hoodie', 'S').w, 11);
 assert.equal(frontAreaFor('hoodie', 'XL').w, 13);
@@ -27,13 +39,27 @@ assert.equal(frontAreaFor('hoodie', '2XL').w, 14);
 
 // The globe fits inside every front area.
 for (const area of Object.values(FRONT_AREAS)) {
-  assert.ok(area.globeTop + 8.8 <= area.h, `${area.key} globe fits vertically`);
-  assert.ok(8.8 <= area.w, `${area.key} globe fits across`);
+  assert.ok(area.globeTop + frontArtHeightIn('globe', area.scale) <= area.h, `${area.key} globe fits vertically`);
+  assert.ok(8.8 * area.scale <= area.w, `${area.key} globe fits across`);
 }
+// The back art fits every back area.
+for (const area of Object.values(BACK_AREAS)) {
+  assert.ok((3.6205 + BACK_ART_HEIGHT_IN) * area.scale <= area.h, `${area.key} back fits vertically`);
+  assert.ok(9.5 * area.scale <= area.w, `${area.key} back fits across`);
+  assert.doesNotThrow(() => backPlacementSvg(450, 'white', area), area.key);
+}
+assert.ok(Math.abs(BACK_ART_HEIGHT_IN - 10.33) < 0.01);
 
 // Files are the whole print area at 300 DPI, so Printful maps them 1:1.
-const tee = frontPlacementSvg('white', FRONT_AREAS['tee-sm']);
-assert.match(tee, /width="3450" height="4140"/);
+const tee = frontPlacementSvg('white', FRONT_AREAS.tee);
+assert.match(tee, /width="3600" height="4800"/);
+assert.match(frontPlacementSvg('white', FRONT_AREAS['youth-sm']), /width="3000" height="3600"/);
+const youthBack = backPlacementSvg(305, 'white', BACK_AREAS['youth-sm']);
+assert.match(youthBack, /width="3000" height="3600"/);
+assert.match(youthBack, /translate\(1\.2 2\.8964\) scale\(0\.8\)/);
+// The adult back file is the same with or without the area argument.
+assert.equal(backPlacementSvg(305, 'white'), backPlacementSvg(305, 'white', BACK_AREAS.std));
+assert.doesNotMatch(backPlacementSvg(305, 'white'), / scale\(0\.8\)/);
 const back = backPlacementSvg(305, 'black');
 assert.match(back, new RegExp(`width="${BACK_AREA.w * 300}" height="${BACK_AREA.h * 300}"`));
 assert.match(back, /fill="#000000"/);
@@ -46,9 +72,14 @@ const flipped = (svg: string) => svg.split('scale(1 -1)').length - 1;
 assert.equal(flipped(backPlacementSvg(7, 'white')) - flipped(BACK_ART.svg), 4);
 
 // URLs carry what changes the file, and the version.
-assert.match(frontPlacementUrl('white', FRONT_AREAS['tee-lg']), /\/print\/front\/globe\.png\?ink=white&area=tee-lg&v=/);
+assert.match(frontPlacementUrl('white', FRONT_AREAS.tee), /\/print\/front\/globe\.png\?ink=white&area=tee&v=/);
 assert.match(backPlacementUrl(305, 'black'), new RegExp(`/print/back/305\\.png\\?ink=black&v=${PRINT_VERSION}$`));
-assert.equal(parseFrontArea('tee-lg')?.w, 15);
+assert.match(backPlacementUrl(305, 'black', BACK_AREAS['youth-sm']), new RegExp(`/print/back/305\\.png\\?ink=black&area=youth-sm&v=${PRINT_VERSION}$`));
+assert.equal(parseBackArea(null), BACK_AREAS.std);
+assert.equal(parseBackArea('youth-sm')?.w, 10);
+assert.equal(parseBackArea('constructor'), null);
+assert.equal(parseFrontArea('tee')?.w, 12);
+assert.equal(parseFrontArea('tee-lg'), null);
 assert.equal(parseFrontArea('nope'), null);
 assert.equal(parseFrontArea('constructor'), null);
 
@@ -62,7 +93,7 @@ for (const area of Object.values(FRONT_AREAS)) {
   assert.doesNotThrow(() => frontPlacementSvg('white', area, 'ornament'), area.key);
 }
 // Globe file unchanged by the design parameter's default.
-assert.equal(frontPlacementSvg('white', FRONT_AREAS['tee-lg']), frontPlacementSvg('white', FRONT_AREAS['tee-lg'], 'globe'));
+assert.equal(frontPlacementSvg('white', FRONT_AREAS.tee), frontPlacementSvg('white', FRONT_AREAS.tee, 'globe'));
 assert.match(frontPlacementSvg('white', FRONT_AREAS.ls, 'ornament'), /ornament-ridges/);
 assert.match(frontPlacementUrl('black', FRONT_AREAS['hoodie-xl'], 'ornament'), /\/print\/front\/ornament\.png\?ink=black&area=hoodie-xl&v=/);
 // The seasonal pieces carry the ornament; tees stay on the globe.
