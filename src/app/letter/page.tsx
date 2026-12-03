@@ -12,7 +12,7 @@ import type { Metadata } from 'next';
 import PrintButton from './PrintButton';
 
 export const metadata: Metadata = {
-  title: 'A note to my kid | Be A Number',
+  title: 'A note to my kid',
   description: 'Print this sheet, write to your kid, take a photo, and upload it on their page at beanumber.org.',
   robots: { index: false, follow: false },
 };
