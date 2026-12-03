@@ -19,7 +19,7 @@ import { fulfillments } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
 import { getProduct, getProductColor, printfulVariantId } from '@/lib/products';
 import { assignNumberToFulfillment } from '@/lib/shirt-numbers';
-import { backPlacementUrl, frontPlacementUrl } from './print-files';
+import { backPlacementUrl, frontAreaFor, frontPlacementUrl } from './print-files';
 import {
   createOrder,
   isPrintfulConfigured,
@@ -66,6 +66,10 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
       throw new Error('Shipping address is incomplete on the row');
     }
 
+    // The front file is drawn for this size's print area, so the globe
+    // prints the same size on every size.
+    const frontArea = frontAreaFor(product.garment, row.size || '');
+
     // The number goes on the file, so it is assigned before the order.
     const shirtNumber = await assignNumberToFulfillment(fulfillmentId);
 
@@ -90,7 +94,7 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
           retail_price: product.price.toFixed(2),
           name: `Be A Number ${product.name} #${shirtNumber}`,
           files: [
-            { type: 'front', url: frontPlacementUrl(color.ink) },
+            { type: frontArea.placement, url: frontPlacementUrl(color.ink, frontArea) },
             { type: 'back', url: backPlacementUrl(shirtNumber, color.ink) },
           ],
         },
