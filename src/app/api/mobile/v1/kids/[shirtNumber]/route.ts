@@ -39,6 +39,7 @@ import {
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { kidMessages } from '@/lib/db/schema';
+import { notChristmasCard } from '@/lib/penpal-cycle';
 import { getViewerEmails } from '@/lib/mobile-viewer';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 import { sponsorGradeLabel, ageYearsFromDob } from '@/lib/mobile/format';
@@ -244,7 +245,8 @@ async function handler(
             inArray(sql`lower(${kidMessages.sponsorEmail})`, emails),
             eq(kidMessages.childId, child.id),
             eq(kidMessages.direction, 'sponsor_to_kid'),
-            ne(kidMessages.status, 'declined')
+            ne(kidMessages.status, 'declined'),
+            notChristmasCard
           )
         )
         .limit(1);

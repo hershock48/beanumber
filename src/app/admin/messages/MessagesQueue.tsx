@@ -48,6 +48,8 @@ interface MessageRow {
    * translate.
    */
   letterImageUrl: string | null;
+  /** Sent from the kid page's Christmas box (kind='christmas_card'). */
+  christmasCard: boolean;
   /**
    * Kevin's personalized decline note (2026-07-10). Populated only
    * when action='kevin_decline' fired on this row. Shown inline on
@@ -488,6 +490,11 @@ function MessageCard({
               {message.kid.firstName ?? 'Unknown kid'}
             </p>
             {statusPill}
+            {message.christmasCard && (
+              <span className="text-[10px] font-bold uppercase tracking-[0.15em] bg-[#1a1208] text-[#D4A843] px-2 py-0.5">
+                Christmas card
+              </span>
+            )}
           </div>
           <p className="text-xs text-[#666] leading-relaxed">
             From{' '}

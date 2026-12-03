@@ -173,6 +173,7 @@ export function SendNoteComposer({
   firstLetterIncluded,
   letterUploadLabel,
   letterUploadHint,
+  christmasCard = false,
 }: {
   childRecordId: string;
   childIdLegacy: string | null;
@@ -189,6 +190,13 @@ export function SendNoteComposer({
   /** Upload-box wording for a group (a classroom), see number-dedications. */
   letterUploadLabel?: string;
   letterUploadHint?: string;
+  /**
+   * Christmas card mode (2026-12-03), used inside the kid page's
+   * Christmas box. Same flow and same review; card wording, and the
+   * POST carries christmasCard so the server tags the row and skips
+   * the included-letter cycle.
+   */
+  christmasCard?: boolean;
 }) {
   const [stage, setStage] = useState<Stage>('idle');
   const [body, setBody] = useState('');
@@ -450,6 +458,7 @@ export function SendNoteComposer({
           // never accidentally attach a stale photo to a typed note
           // if the sponsor toggled modes back and forth.
           letterImageUrl: mode === 'handwrite' ? letterImageUrl : null,
+          christmasCard,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -480,23 +489,26 @@ export function SendNoteComposer({
     sponsorName,
     attachments,
     firstLetterIncluded,
+    christmasCard,
   ]);
 
   const charCount = body.trim().length;
   const overCap = charCount > MAX_BODY;
 
   return (
-    <section className="mb-10 md:mb-14 max-w-2xl mx-auto">
+    <section className={christmasCard ? '' : 'mb-10 md:mb-14 max-w-2xl mx-auto'}>
       {/* No inner header/label here — the outer PenpalBox already
           renders the "PENPAL / Write {firstName}. {firstName} writes
           back." section header. Duplicating it here made the sponsor
           surface show two PENPAL headings back-to-back. Just the
           descriptor + composer states below. */}
+      {!christmasCard && (
       <p className="text-center text-[#666] mb-6 md:mb-8 leading-relaxed max-w-lg mx-auto">
         The team at the campus reads every penpal note and hands it to{' '}
         {firstName} in person. Deliveries happen in weekly batches,
         usually on a Sunday.
       </p>
+      )}
 
       {stage === 'queued' ? (
         <div className="bg-[#f5efe4] border border-[#e8e0d4] p-6 md:p-7 text-center">
@@ -507,14 +519,18 @@ export function SendNoteComposer({
             className="text-xl text-[#0d0d0d] leading-snug mb-3"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
-            Your penpal note is on its way to {firstName}.
+            {christmasCard
+              ? `Your Christmas card is on its way to ${firstName}.`
+              : `Your penpal note is on its way to ${firstName}.`}
           </p>
           <p className="text-[#555] leading-relaxed max-w-md mx-auto">
             Kevin reads every note before it heads to the campus, then
             the team batches deliveries each Sunday. Your note should
             reach {firstName} within about a week.{' '}
             <span className="text-[#0d0d0d] font-semibold">
-              We&rsquo;ll email you when your penpal writes back.
+              {christmasCard
+                ? `We’ll email you when ${firstName} writes back.`
+                : 'We’ll email you when your penpal writes back.'}
             </span>
           </p>
           <p className="text-[#888] leading-relaxed text-sm italic mt-4 max-w-md mx-auto">
@@ -542,13 +558,13 @@ export function SendNoteComposer({
         // (server sees the new kid_messages row → holder_used). Until
         // then we render nothing so a curious click can't hit a 403.
         cycleSpentThisSession ? null : (
-          <div className="text-center">
+          <div className={christmasCard ? '' : 'text-center'}>
             <button
               type="button"
               onClick={() => setStage('composing')}
               className="inline-block bg-[#D4A843] hover:bg-[#c49a3a] text-[#0d0d0d] px-6 py-3 text-xs font-bold uppercase tracking-wider transition-colors"
             >
-              Write to {firstName}
+              {christmasCard ? `Write ${firstName} a Christmas card` : `Write to ${firstName}`}
             </button>
           </div>
         )
@@ -636,7 +652,11 @@ export function SendNoteComposer({
                 rows={7}
                 maxLength={MAX_BODY + 200 /* soft over-cap so the character
                   counter can turn red before the field hard-truncates */}
-                placeholder={`Hi ${firstName}, I want you to know…`}
+                placeholder={
+                  christmasCard
+                    ? `Merry Christmas, ${firstName}!`
+                    : `Hi ${firstName}, I want you to know…`
+                }
                 disabled={stage === 'sending'}
                 className="w-full px-3 py-2.5 bg-white border border-[#e8e0d4] focus:outline-none focus:border-[#D4A843] focus:ring-1 focus:ring-[#D4A843] text-base leading-relaxed resize-y"
                 style={{ fontFamily: 'Georgia, serif' }}
@@ -657,10 +677,9 @@ export function SendNoteComposer({
                (image inline, PDF/DOC as document card). */
             <div className="mb-2">
               <p className="text-xs text-[#666] mb-3 leading-relaxed">
-                Write on the printed letter template we sent with your
-                shirt (or any paper), photograph the sheet, and upload
-                it here. The team prints your handwriting and delivers
-                it to {firstName} in person.
+                {christmasCard
+                  ? `Write a card by hand, take a photo of it, and upload it here. The team prints it and hands it to ${firstName} in person.`
+                  : `Write on the printed letter template we sent with your shirt (or any paper), photograph the sheet, and upload it here. The team prints your handwriting and delivers it to ${firstName} in person.`}
               </p>
               {letterImageUrl ? (
                 <div className="border border-[#e8e0d4] bg-[#FFF8F0] p-3">
@@ -718,7 +737,7 @@ export function SendNoteComposer({
                     <polyline points="9 15 12 12 15 15" />
                   </svg>
                   <p className="text-sm font-semibold text-[#0d0d0d]">
-                    {uploadingLetter ? 'Uploading…' : letterUploadLabel || 'Upload your handwritten letter'}
+                    {uploadingLetter ? 'Uploading…' : letterUploadLabel || (christmasCard ? 'Upload a photo of your card' : 'Upload your handwritten letter')}
                   </p>
                   <p className="text-xs text-[#666] mt-1">
                     {letterUploadHint || 'Photo, PDF, or Word doc. Phone camera works.'}
@@ -858,7 +877,7 @@ export function SendNoteComposer({
                 }
                 className="inline-block bg-[#D4A843] hover:bg-[#c49a3a] disabled:opacity-50 disabled:cursor-not-allowed text-[#0d0d0d] px-6 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors"
               >
-                {stage === 'sending' ? 'Sending…' : 'Send to Campus'}
+                {stage === 'sending' ? 'Sending…' : christmasCard ? 'Send the card' : 'Send to Campus'}
               </button>
             </div>
           </div>

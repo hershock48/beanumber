@@ -806,6 +806,8 @@ export async function sendKevinNoteAlert(params: {
    */
   sponsorHoldsShirt: boolean;
   bodyEn: string;
+  /** A Christmas card from the kid page (kind='christmas_card'). */
+  christmasCard?: boolean;
 }): Promise<EmailSendResult> {
   const {
     noteId,
@@ -816,6 +818,7 @@ export async function sendKevinNoteAlert(params: {
     shirtNumber,
     sponsorHoldsShirt,
     bodyEn,
+    christmasCard,
   } = params;
 
   // The kid's shirt number is always the identifier (it's THE kid's
@@ -845,7 +848,7 @@ export async function sendKevinNoteAlert(params: {
   const queueUrl = `${SITE_URL}/admin/messages`;
 
   const html = wrapTransactionalEmail(`
-    <p style="margin-top: 0;">A new note landed in the sponsor queue.</p>
+    <p style="margin-top: 0;">${christmasCard ? 'A Christmas card' : 'A new note'} landed in the sponsor queue.</p>
 
     <p><strong>From:</strong> ${escapeHtmlLocal(sponsorDisplay)}${
     sponsorName ? ` &lt;${escapeHtmlLocal(sponsorEmail)}&gt;` : ''
@@ -867,7 +870,7 @@ export async function sendKevinNoteAlert(params: {
 
   return sendEmail({
     to: { email: 'kevin@beanumber.org', name: 'Kevin' },
-    subject: `New penpal note: ${sponsorDisplay} → ${kidFirstName}`,
+    subject: `${christmasCard ? 'Christmas card' : 'New penpal note'}: ${sponsorDisplay} → ${kidFirstName}`,
     html,
   });
 }

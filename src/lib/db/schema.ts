@@ -1279,6 +1279,11 @@ export const kidMessages = pgTable(
     // The sponsor also sees them in their own thread history so the
     // note stays part of the arc. Nullable — pre-migration and
     // no-attachment notes render exactly as before.
+    // NULL for an ordinary letter; 'christmas_card' for a Christmas
+    // card sent from the kid page's Christmas box. A Christmas card
+    // never spends a holder's included letter and is left out of the
+    // one-active-note index. Migration 0021.
+    kind: text('kind'),
     attachments: jsonb('attachments').$type<
       Array<{ url: string; uploadedAt: string }>
     >(),
@@ -1309,8 +1314,9 @@ export const kidMessages = pgTable(
     // document intent for the schema reader.
     // See CREATE UNIQUE INDEX kid_messages_active_per_sponsor_kid_idx
     //   ON kid_messages (lower(sponsor_email), child_id)
-    //   WHERE status IN ('awaiting_kevin', 'pending', 'translated');
-    // (migration 0015 widened the predicate to include awaiting_kevin)
+    //   WHERE status IN ('awaiting_kevin', 'pending', 'translated')
+    //     AND kind IS DISTINCT FROM 'christmas_card';
+    // (0015 added awaiting_kevin; 0021 left Christmas cards out)
     //
     // Second partial unique index (added 2026-07-06 with phase 3c
     // audit): one kid_to_sponsor reply per parent. Belt-and-suspenders
