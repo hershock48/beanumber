@@ -35,6 +35,7 @@ Rendered by `src/lib/printful/print-files.ts` with resvg at 300 DPI. Each file i
 
 - Back: CHANGE THE WORLD 9.5in wide, its top 3.62in below the top of the 12 x 16in back area, centered, with the logo, ORDER # and the four-digit number below in the shirt's proportions. The back area is the same on every garment and size, so one back file serves every size.
 - Front: the globe 8.8in wide, centered. Front areas change with the size, so the front URL names its area (`?area=tee-lg`) and `frontAreaFor(garment, size)` in `print-files.ts` picks it per order line. Tee XS to M is 11.5 x 13.8in, L and up 15 x 18in (sent as `front_large`); long sleeve 12 x 16in; hoodie S 11in to 2XL 14in square.
+- Christmas front: the long sleeve and hoodie carry `frontDesign: 'ornament'` in `products.ts` for the 2026 season, the same globe with an ornament cap and hanger loop (8.8 x 10.48in). The art starts where the globe would, so the globe sits 1.66in lower; on hoodie S and M it rises to fit the area. Set both back to `'globe'` after Christmas. URL: `/print/front/ornament.png?ink=&area=`.
 
 All lettering is pre-outlined into `src/lib/printful/print-art.generated.ts` by `scripts/print-art/build-print-art.cjs` (reads Berlin Sans FB Demi, Tw Cen MT and Arial Bold from `C:/Windows/Fonts` on Kevin's PC), so no font file is read at render time and the render is identical on Vercel. Rerun the script only to change the art.
 

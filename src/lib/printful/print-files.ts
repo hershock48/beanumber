@@ -6,6 +6,7 @@
  *
  *   /print/back/47.png?ink=white                 back for #47, white ink
  *   /print/front/globe.png?ink=white&area=tee-lg  front, sized to one print area
+ *   /print/front/ornament.png?ink=white&area=ls   Christmas front (FRONT_DESIGNS)
  *
  * Every file is a full print area at 300 DPI, so Printful maps it 1:1
  * and the art prints at the inches set here. The layout matches Kevin's
@@ -154,17 +155,68 @@ export function backPlacementSvg(shirtNumber: number, ink: Ink): string {
 
 // ── Front ───────────────────────────────────────────────────────
 
-/** Full front area at 300 DPI: the globe, 8.8in wide, centered, globeTop down. */
-export function frontPlacementSvg(ink: Ink, area: FrontArea): string {
+/**
+ * Front designs. globe is the everyday front. ornament is the Christmas
+ * front (2026-12-03): the same globe with an ornament cap and hanger
+ * loop on top, which adds 1.66in above the globe.
+ */
+export type FrontDesign = 'globe' | 'ornament';
+export const FRONT_DESIGNS: readonly FrontDesign[] = ['globe', 'ornament'];
+
+export function parseFrontDesign(value: string): FrontDesign | null {
+  return (FRONT_DESIGNS as readonly string[]).includes(value) ? (value as FrontDesign) : null;
+}
+
+/**
+ * The ornament cap and loop, drawn in the globe's 1024-unit box so they
+ * scale with it. The lip sits on the top of the ring (y 275.25); the top
+ * of the loop is ORNAMENT_TOP. Ridges are knocked out of a tapered crown.
+ */
+const ORNAMENT_TOP = 183.5;
+const ORNAMENT_CAP = (() => {
+  const cx = 511, top = 228, bot = 262, wTop = 80, wBot = 92;
+  const L = cx - wTop / 2, R = cx + wTop / 2;
+  const crown = `M${L} ${top + 5} Q${L} ${top} ${L + 5} ${top} L${R - 5} ${top} Q${R} ${top} ${R} ${top + 5} L${cx + wBot / 2} ${bot} L${cx - wBot / 2} ${bot} Z`;
+  let ridges = '';
+  for (let i = -2; i <= 2; i++) {
+    ridges += `<rect x="${cx + i * 15 - 1.75}" y="${top + 9}" width="3.5" height="${bot - top - 13}" rx="1.75" fill="#000"/>`;
+  }
+  return (
+    `<mask id="ornament-ridges" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="#fff"/>${ridges}</mask>` +
+    `<path d="${crown}" mask="url(#ornament-ridges)"/>` +
+    `<rect x="${cx - 52}" y="${bot + 4}" width="104" height="14" rx="5"/>` +
+    `<circle cx="${cx}" cy="${top - 22}" r="17" fill="none" stroke="currentColor" stroke-width="11"/>`
+  );
+})();
+
+/** Height of a front design's ink, in inches, with the globe 8.8in wide. */
+export function frontArtHeightIn(design: FrontDesign): number {
+  const b = GLOBE_ART.bounds;
+  const k = GLOBE_WIDTH_IN / b.w;
+  const artTop = design === 'ornament' ? ORNAMENT_TOP : b.y;
+  return (b.y + b.h - artTop) * k;
+}
+
+/**
+ * Full front area at 300 DPI: the design, globe 8.8in wide, centered.
+ * The top of the art sits globeTop down, or higher when the area is too
+ * short to hold it there (the ornament on the small hoodie sizes).
+ */
+export function frontPlacementSvg(ink: Ink, area: FrontArea, design: FrontDesign = 'globe'): string {
   const color = INK_HEX[ink];
   const b = GLOBE_ART.bounds;
   const k = GLOBE_WIDTH_IN / b.w; // inches per globe unit
+  const artTop = design === 'ornament' ? ORNAMENT_TOP : b.y;
+  const artH = frontArtHeightIn(design);
+  if (artH > area.h || GLOBE_WIDTH_IN > area.w) throw new Error(`${design} does not fit print area ${area.key}`);
+  const topIn = Math.min(area.globeTop, area.h - artH);
   const left = (area.w - GLOBE_WIDTH_IN) / 2 - b.x * k;
-  const top = area.globeTop - b.y * k;
+  const top = topIn - artTop * k;
   const w = px(area.w);
   const h = px(area.h);
+  const extra = design === 'ornament' ? ORNAMENT_CAP : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-  <g fill="${color}" stroke="none" transform="scale(${DPI}) translate(${n(left)} ${n(top)}) scale(${n(k, 8)})">${GLOBE_ART.svg}</g>
+  <g fill="${color}" color="${color}" stroke="none" transform="scale(${DPI}) translate(${n(left)} ${n(top)}) scale(${n(k, 8)})">${GLOBE_ART.svg}${extra}</g>
 </svg>`;
 }
 
@@ -189,8 +241,8 @@ export function backPlacementUrl(shirtNumber: number, ink: Ink): string {
   return `${siteUrl()}/print/back/${shirtNumber}.png?ink=${ink}&v=${PRINT_VERSION}`;
 }
 
-export function frontPlacementUrl(ink: Ink, area: FrontArea): string {
-  return `${siteUrl()}/print/front/globe.png?ink=${ink}&area=${area.key}&v=${PRINT_VERSION}`;
+export function frontPlacementUrl(ink: Ink, area: FrontArea, design: FrontDesign = 'globe'): string {
+  return `${siteUrl()}/print/front/${design}.png?ink=${ink}&area=${area.key}&v=${PRINT_VERSION}`;
 }
 
 export function parseInk(value: string | null): Ink {

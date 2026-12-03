@@ -5,13 +5,16 @@ import {
   backPlacementSvg,
   backPlacementUrl,
   frontAreaFor,
+  frontArtHeightIn,
   frontPlacementSvg,
+  parseFrontDesign,
   frontPlacementUrl,
   numberLabel,
   parseFrontArea,
   PRINT_VERSION,
 } from '../src/lib/printful/print-files';
 import { BACK_ART } from '../src/lib/printful/print-art.generated';
+import { PRODUCTS } from '../src/lib/products';
 
 // Tee front areas follow Printful's size split: XS to M small, L and up large.
 for (const size of ['XS', 'S', 'M']) assert.equal(frontAreaFor('tee', size).key, 'tee-sm', size);
@@ -48,5 +51,24 @@ assert.match(backPlacementUrl(305, 'black'), new RegExp(`/print/back/305\\.png\\
 assert.equal(parseFrontArea('tee-lg')?.w, 15);
 assert.equal(parseFrontArea('nope'), null);
 assert.equal(parseFrontArea('constructor'), null);
+
+// The Christmas ornament: same globe, cap and loop on top, fits every area.
+assert.equal(parseFrontDesign('ornament'), 'ornament');
+assert.equal(parseFrontDesign('globe'), 'globe');
+assert.equal(parseFrontDesign('snowman'), null);
+assert.ok(Math.abs(frontArtHeightIn('globe') - 8.82) < 0.01);
+assert.ok(Math.abs(frontArtHeightIn('ornament') - 10.48) < 0.01);
+for (const area of Object.values(FRONT_AREAS)) {
+  assert.doesNotThrow(() => frontPlacementSvg('white', area, 'ornament'), area.key);
+}
+// Globe file unchanged by the design parameter's default.
+assert.equal(frontPlacementSvg('white', FRONT_AREAS['tee-lg']), frontPlacementSvg('white', FRONT_AREAS['tee-lg'], 'globe'));
+assert.match(frontPlacementSvg('white', FRONT_AREAS.ls, 'ornament'), /ornament-ridges/);
+assert.match(frontPlacementUrl('black', FRONT_AREAS['hoodie-xl'], 'ornament'), /\/print\/front\/ornament\.png\?ink=black&area=hoodie-xl&v=/);
+// The seasonal pieces carry the ornament; tees stay on the globe.
+for (const p of PRODUCTS) {
+  if (p.garment === 'tee') assert.notEqual(p.frontDesign, 'ornament', p.id);
+  else assert.equal(p.frontDesign, 'ornament', p.id);
+}
 
 console.log('print-files: ok');

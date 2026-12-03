@@ -94,7 +94,7 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
           retail_price: product.price.toFixed(2),
           name: `Be A Number ${product.name} #${shirtNumber}`,
           files: [
-            { type: frontArea.placement, url: frontPlacementUrl(color.ink, frontArea) },
+            { type: frontArea.placement, url: frontPlacementUrl(color.ink, frontArea, product.frontDesign ?? 'globe') },
             { type: 'back', url: backPlacementUrl(shirtNumber, color.ink) },
           ],
         },
