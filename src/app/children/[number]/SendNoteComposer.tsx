@@ -157,6 +157,14 @@ type Mode = 'type' | 'handwrite';
 // discovering it via a 400 on submit.
 const MAX_ATTACHMENTS = 2;
 
+function typeFromExtension(name: string | undefined): string | null {
+  const ext = (name || '').toLowerCase().split('.').pop();
+  if (ext === 'pdf') return 'application/pdf';
+  if (ext === 'doc') return 'application/msword';
+  if (ext === 'docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  return null;
+}
+
 export function SendNoteComposer({
   childRecordId,
   childIdLegacy,
@@ -211,18 +219,10 @@ export function SendNoteComposer({
   // from the server is stale after the POST.
   const [cycleSpentThisSession, setCycleSpentThisSession] = useState(false);
 
-  // Shared upload path for both attachments AND the handwritten letter
-  // scan. Runs the picked file through a canvas-based downscale so the
-  // JSON POST body fits inside Vercel's 4.5 MB serverless-body limit
-  // (raw phone photos routinely blow past that after base64 inflation,
-  // which is what triggered "Upload failed. Try a smaller file"). PDFs
-  // and Word docs skip the resize and go through as-is.
-  //
-  // Returns the publicUrl on success, or throws with a user-friendly
-  // message on failure. HTTP errors from the server that don't parse
-  // as JSON (e.g. Vercel 413 HTML pages) get a specific fallback so
-  // the composer no longer swallows the real reason.
-  // Direct-to-storage upload for letter files. Returns the public URL.
+  // Direct-to-storage upload for letter files (PDF, Word). Asks our
+  // server for a one-time storage URL, then PUTs the file straight to
+  // Supabase so it never passes through our 4.5 MB-capped function.
+  // Returns the public URL.
   async function uploadDirect(file: File, contentType: string): Promise<string> {
     const res = await fetch('/api/sponsor/notes/upload-url', {
       method: 'POST',
@@ -258,9 +258,21 @@ export function SendNoteComposer({
     return data.publicUrl;
   }
 
+  // Shared upload path for both attachments AND the handwritten letter
+  // scan. Photos run through a canvas-based downscale so the JSON POST
+  // body fits inside Vercel's 4.5 MB serverless-body limit (raw phone
+  // photos routinely blow past that after base64 inflation). PDFs and
+  // Word docs go direct to storage (uploadDirect above).
+  //
+  // Returns the publicUrl on success, or throws with a user-friendly
+  // message on failure. HTTP errors from the server that don't parse
+  // as JSON (e.g. Vercel 413 HTML pages) get a specific fallback so
+  // the composer no longer swallows the real reason.
   async function encodeAndUpload(file: File): Promise<string> {
     let filename = file.name || 'upload';
-    let contentType = file.type || 'application/octet-stream';
+    // Some browsers report no type for .doc/.docx (and the odd PDF);
+    // fall back to the extension so the file isn't refused.
+    let contentType = file.type || typeFromExtension(file.name) || 'application/octet-stream';
     let dataBase64: string;
 
     if (file.type.startsWith('image/')) {

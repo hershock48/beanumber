@@ -23,10 +23,8 @@
  */
 
 import { NextResponse } from 'next/server';
-import { getChildByShirtNumber } from '@/lib/db/queries';
 import type { Child } from '@/lib/db/schema';
-
-import { canonicalShirtNumber } from '@/lib/mobile/shirt-cycle';
+import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -58,27 +56,25 @@ export async function GET(
   }
 
   try {
-    let child: Child | null = await getChildByShirtNumber(shirtNumber);
-
-    // Cycle-math fallback so this endpoint mirrors the kid page +
-    // /api/children?number=N: cycle shirts (#55, #100, ...) resolve
-    // to their canonical kid rather than 404'ing.
-    if (!child) {
-      const canonicalNum = canonicalShirtNumber(shirtNumber);
-      if (canonicalNum) {
-        const canonical = await getChildByShirtNumber(canonicalNum);
-        if (canonical) {
-          // Synthesize a row that carries the cycle shirt number as
-          // identity. The kid is the canonical kid; we just project
-          // the typed-in shirt number onto it.
-          child = {
-            ...canonical,
+    // Same lookup as the kid page and the sign-in claim: canonical
+    // numbers read their own row, cycle numbers go through the Batches
+    // table. This used to read the hardcoded era formula, which drifts
+    // from Batches past #181 (Batch 3 skips position 31), returns
+    // nothing past #300, and missed one-off moves like #231 to
+    // Jochebed (2026-12-03).
+    const identity = await resolveShirtNumberForClaim(shirtNumber);
+    const child: Child | null = !identity
+      ? null
+      : identity.childUuid
+        ? identity.canonicalRow
+        : {
+            // Synthesize a row that carries the cycle shirt number as
+            // identity. The kid is the canonical kid; we just project
+            // the typed-in shirt number onto it.
+            ...identity.canonicalRow,
             shirtNumber,
-            childId: `HSP/BAN-${String(shirtNumber).padStart(3, '0')}`,
+            childId: identity.childIdLegacy,
           };
-        }
-      }
-    }
 
     if (!child) {
       return NextResponse.json(

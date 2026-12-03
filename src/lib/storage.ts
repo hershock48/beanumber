@@ -39,6 +39,20 @@ function getClient(): SupabaseClient {
 const DEFAULT_BUCKET =
   process.env.SUPABASE_ATTACHMENTS_BUCKET || 'attachments';
 
+// Production sets SUPABASE_ATTACHMENTS_BUCKET=children-photos, a bucket
+// that only accepts JPEG/PNG/WebP/GIF up to 10 MB. Every PDF or Word
+// file (sponsor letters, campus replies, report cards) was refused by
+// Supabase with "mime type application/pdf is not supported", even
+// though the composer offered PDF and Word (found 2026-12-03). The
+// `attachments` bucket takes any type up to 50 MB, so anything that is
+// not an image goes there. Images stay where they always went.
+const DOCUMENTS_BUCKET = 'attachments';
+
+function bucketFor(contentType: string, explicit?: string): string {
+  if (explicit) return explicit;
+  return contentType.toLowerCase().startsWith('image/') ? DEFAULT_BUCKET : DOCUMENTS_BUCKET;
+}
+
 export interface UploadInput {
   /** Logical grouping: 'profile-photos' | 'report-cards' | 'letters' |
    *  'newsletter-hero' | 'campus-update' | 'child-updates'. */
@@ -70,7 +84,7 @@ export async function uploadAttachment(
   input: UploadInput
 ): Promise<UploadResult> {
   const client = getClient();
-  const bucket = input.bucket || DEFAULT_BUCKET;
+  const bucket = bucketFor(input.contentType, input.bucket);
   const ts = Date.now();
   const path = `${input.kind}/${input.scope}/${ts}-${safeFilename(input.filename)}`;
   const buffer = Buffer.from(input.data, 'base64');
@@ -109,7 +123,8 @@ export async function createDirectUpload(input: {
   bucket?: string;
 }): Promise<{ path: string; uploadUrl: string; publicUrl: string }> {
   const client = getClient();
-  const bucket = input.bucket || DEFAULT_BUCKET;
+  // Only letter files (PDF, Word) come through here.
+  const bucket = input.bucket || DOCUMENTS_BUCKET;
   const path = `${input.kind}/${input.scope}/${Date.now()}-${safeFilename(input.filename)}`;
   const { data, error } = await client.storage.from(bucket).createSignedUploadUrl(path);
   if (error || !data) {
