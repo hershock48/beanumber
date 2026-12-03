@@ -66,7 +66,7 @@ export interface FrontArea {
  *   L and up 15 x 18in. globeTop 2.585in is what the sample order used
  *   on the large area. The small area is assumed to start at the same
  *   height below the collar; the first XS to M order confirms it.
- * long-sleeve (3501): one 12 x 16in area for all sizes. Printful scales
+ * long-sleeve (Gildan 2400): one 12 x 16in area for all sizes. Printful scales
  *   prints on this garment by size itself, so small sizes come out
  *   smaller whatever we send.
  * hoodie (Gildan 18500): the area grows with the size, S 11in square to
