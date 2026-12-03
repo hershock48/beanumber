@@ -8,8 +8,8 @@
  * status.
  *
  * When the window closes (env var expires or is removed), shipping
- * reverts to the per-endpoint default ($5 flat, or free when policy
- * says so — 3+ shirts or shirt+monthly).
+ * reverts to the rule in src/lib/shipping.ts (one flat price, free
+ * for sponsors).
  *
  * Used to run the legacy free-shirt cohort at $0 checkouts without
  * spinning up a dedicated endpoint or re-emailing recipients. The

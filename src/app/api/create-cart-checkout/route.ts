@@ -6,6 +6,9 @@ import {
 } from '@/lib/promo-codes';
 import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
 import { getProduct, isPurchasable } from '@/lib/products';
+import { shippingDollarsFor } from '@/lib/shipping';
+import { getViewerEmail } from '@/lib/sponsor-session';
+import { isActiveMonthlySponsor } from '@/lib/db/queries';
 
 async function getStripe() {
   const StripeModule = (await import('stripe')).default;
@@ -125,17 +128,40 @@ export async function POST(request: NextRequest) {
     const hasMonthly = items.some(i => i.continueMonthly);
     const monthlyCount = items.filter(i => i.continueMonthly).length;
 
-    // Shipping: $5 flat rate, free on 3+ shirts OR any monthly sponsorship.
-    // Free shipping applies if any of:
-    //   - buyer has 3+ shirts in the cart (bulk-buyer perk)
-    //   - buyer added monthly to at least one shirt (shirt+monthly always free)
-    //   - the FREE_SHIPPING_UNTIL env-var window is currently active
-    //     (site-wide temporary promo — see src/lib/free-shipping-window.ts)
-    const freeShipping =
-      items.length >= 3 || hasMonthly || isFreeShippingWindowActive();
-    const shippingOptions = freeShipping
-      ? [{ shipping_rate_data: { type: 'fixed_amount' as const, fixed_amount: { amount: 0, currency: 'usd' }, display_name: 'Free shipping' } }]
-      : [{ shipping_rate_data: { type: 'fixed_amount' as const, fixed_amount: { amount: 500, currency: 'usd' }, display_name: 'Standard shipping (USPS)' } }];
+    // Shipping: one flat price, free for sponsors. The rule lives in
+    // src/lib/shipping.ts so the cart preview shows the same number.
+    // A signed-in buyer who already sponsors monthly ships free; a
+    // lookup failure falls back to the flat price rather than block
+    // the checkout.
+    const viewerEmail = await getViewerEmail();
+    let isMonthlySponsor = false;
+    if (viewerEmail) {
+      try {
+        isMonthlySponsor = await isActiveMonthlySponsor(viewerEmail);
+      } catch (err) {
+        console.error('[Cart Checkout] sponsor lookup failed', err);
+      }
+    }
+    const shippingDollars = shippingDollarsFor({
+      itemCount: items.length,
+      startsSponsorship: hasMonthly,
+      isMonthlySponsor,
+      freeWindow: isFreeShippingWindowActive(),
+    });
+    const shippingOptions = [
+      {
+        shipping_rate_data: {
+          type: 'fixed_amount' as const,
+          fixed_amount: { amount: shippingDollars * 100, currency: 'usd' },
+          display_name:
+            shippingDollars === 0
+              ? isMonthlySponsor
+                ? 'Free shipping for sponsors'
+                : 'Free shipping'
+              : 'Standard shipping (USPS)',
+        },
+      },
+    ];
 
     const metadata: Record<string, string> = {
       order_type: 'cart',
@@ -230,7 +256,7 @@ export async function POST(request: NextRequest) {
         // payment mode support shipping options.&rdquo; This was the actual
         // cause of Ronna Whitaker&rsquo;s blocked checkout on June 16, 2026.
         // shirt+monthly carts get free shipping by policy anyway (the
-        // freeShipping branch above), so the practical effect is zero:
+        // startsSponsorship rule in src/lib/shipping.ts), so the practical effect is zero:
         // no rate selection UI in checkout, address still collected for
         // fulfillment via shipping_address_collection below.
         mode: 'subscription',
