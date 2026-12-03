@@ -21,6 +21,21 @@ export interface NumberDedication {
   body: string;
   /** Claim link wording for a signed-out visitor. */
   claimLabel: string;
+  /**
+   * The penpal box for a group. Visitors who don't hold the number
+   * see who writes to this kid instead of a $25/mo checkout (which
+   * would hand the number to whoever paid first). The holder, once
+   * signed in and sponsoring, gets the normal composer with these
+   * upload words.
+   */
+  penpal: {
+    heading: string;
+    body: string;
+    signInLabel: string;
+    signInNote: string;
+    letterUploadLabel: string;
+    letterUploadHint: string;
+  };
 }
 
 const DEDICATIONS: Record<number, NumberDedication> = {
@@ -31,6 +46,14 @@ const DEDICATIONS: Record<number, NumberDedication> = {
     thanked: 'Mrs. Wood’s First Grade Classroom',
     body: 'A whole first grade pitched in to buy shirt #231 and sponsor Jochebed for the year.',
     claimLabel: 'Your class’s shirt? Claim #231',
+    penpal: {
+      heading: 'Mrs. Wood’s class writes to Jochebed.',
+      body: 'The class sends their letters from this page, all of them in one upload. Jochebed writes back to the whole class in her own handwriting, and the campus team translates both ways.',
+      signInLabel: 'Mrs. Wood, sign in',
+      signInNote: 'The class’s letters go out under Mrs. Wood’s sign-in.',
+      letterUploadLabel: 'Upload the class’s letters',
+      letterUploadHint: 'One PDF with every letter works best. A phone photo of one letter works too.',
+    },
   },
 };
 

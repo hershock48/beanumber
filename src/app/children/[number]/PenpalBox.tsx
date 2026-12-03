@@ -33,6 +33,7 @@ import type { NoteThreadEntry } from '@/lib/db/queries';
 import { NotesThread } from './NotesThread';
 import { SendNoteComposer } from './SendNoteComposer';
 import { PenpalBoxSponsorCta } from './PenpalBoxSponsorCta';
+import type { NumberDedication } from '@/lib/number-dedications';
 
 export interface PenpalBoxProps {
   firstName: string;
@@ -85,6 +86,13 @@ export interface PenpalBoxProps {
    * Silently omitted when the viewer isn't a sponsor.
    */
   sponsorPortal?: ReactNode;
+  /**
+   * Set when a group holds this number (src/lib/number-dedications.ts,
+   * e.g. Mrs. Wood's first grade on #231). Visitors who don't hold it
+   * see who writes to the kid, with no checkout; the holder's composer
+   * uses the group's upload wording.
+   */
+  group?: NumberDedication['penpal'];
 }
 
 // Per-state copy — the anon block leads with the school-funding
@@ -107,6 +115,7 @@ export function PenpalBox({
   viewerState,
   holderCycleAvailable,
   sponsorPortal,
+  group,
 }: PenpalBoxProps) {
   // Sponsor: real experience. Thread + composer + inline campus updates.
   //
@@ -143,6 +152,8 @@ export function PenpalBox({
               childIdLegacy={childIdLegacy ?? null}
               firstName={firstName}
               firstLetterIncluded={isHolderFirstLetter}
+              letterUploadLabel={group?.letterUploadLabel}
+              letterUploadHint={group?.letterUploadHint}
             />
           </div>
           {/* Personal photo updates from the campus land here — kept
@@ -185,6 +196,37 @@ export function PenpalBox({
               />
             </div>
           ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  // A group holds this number: visitors see who writes to the kid and
+  // the holder's sign-in, never a checkout that would hand the number
+  // to whoever pays first.
+  if (group && (viewerState === 'anon' || viewerState === 'signed_in_visitor')) {
+    return (
+      <div className="mt-12 md:mt-16">
+        <div className="border-t-4 border-[#D4A843] bg-[#FFFAF0] px-6 py-10 md:px-10 md:py-12 text-center">
+          <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#D4A843] mb-3">
+            Penpal
+          </p>
+          <p
+            className="text-2xl md:text-[28px] text-[#0d0d0d] mb-4 leading-tight text-balance"
+            style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
+          >
+            {group.heading}
+          </p>
+          <p className="text-[15px] md:text-base text-[#333] leading-relaxed max-w-md mx-auto mb-7 text-pretty">
+            {group.body}
+          </p>
+          <Link
+            href={`/signin?n=${shirtNumber}`}
+            className="inline-block bg-[#D4A843] text-[#0d0d0d] hover:bg-[#c49a3a] font-bold uppercase tracking-wider text-sm py-3.5 px-7 transition-colors"
+          >
+            {group.signInLabel} &rarr;
+          </Link>
+          <p className="text-xs text-[#666] mt-3">{group.signInNote}</p>
         </div>
       </div>
     );
