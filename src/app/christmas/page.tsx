@@ -11,12 +11,12 @@ import { christmasRaised } from '@/lib/christmas-progress';
 export const metadata: Metadata = {
   title: 'Christmas at the campus',
   description:
-    'For some of the kids at Hope Bridge, graduation was their last day of school. This Christmas every gift goes to building them a classroom.',
+    'This Christmas, $30 buys a kid at Hope Bridge a set of clothes and a pair of shoes. Most of them come from farming families who have to choose between food and clothes.',
   openGraph: {
-    title: 'This Christmas we’re building a classroom',
+    title: '$30 buys a kid new clothes and shoes for Christmas',
     description:
-      'For some of the kids at Hope Bridge, graduation was their last day of school. $30 is one kid’s share.',
-    images: [{ url: '/christmas/graduates-red-road.jpg', width: 1008, height: 567 }],
+      'Most of the kids at Hope Bridge come from farming families who have to choose between food and clothes. This Christmas, every kid gets a present.',
+    images: [{ url: '/images/story/kids-hugging.jpg', width: 2400, height: 1800 }],
   },
 };
 
@@ -40,11 +40,12 @@ export default async function ChristmasPage() {
       <main className="max-w-2xl mx-auto pb-16">
         <div className="md:px-5 md:pt-10">
           <Image
-            src="/christmas/graduates-red-road.jpg"
-            alt="Hope Bridge graduates in caps and gowns walking down a dirt road to their graduation"
-            width={1008}
-            height={567}
+            src="/images/story/kids-hugging.jpg"
+            alt="Four kids at Hope Bridge standing with their arms around each other"
+            width={2400}
+            height={1800}
             priority
+            sizes="(min-width: 768px) 672px, 100vw"
             className="w-full h-auto"
           />
         </div>
@@ -54,11 +55,11 @@ export default async function ChristmasPage() {
             Christmas {CHRISTMAS.year}
           </p>
           <h1 className="text-3xl md:text-[42px] text-[#0d0d0d] leading-tight mb-3" style={lora}>
-            For some of these kids, graduation was their last day of school.
+            $30 buys a kid new clothes and shoes for Christmas.
           </h1>
           <p className="text-base md:text-lg text-[#555] leading-relaxed mb-6">
-            There&rsquo;s no room at Hope Bridge for all of them to keep going next year. This
-            Christmas every gift goes to building a new classroom.
+            Most of the kids at Hope Bridge come from farming families who have to choose between
+            food and clothes. This Christmas, every one of them gets a present.
           </p>
 
           {open ? (
@@ -76,8 +77,8 @@ export default async function ChristmasPage() {
           ) : (
             <div className="bg-white border border-[#e8e0d4] p-6 text-center">
               <p className="text-[#555] leading-relaxed mb-5">
-                Christmas gifts closed on {christmasClosesLabel()}. Photos of the classroom going
-                up will be on every kid&rsquo;s page.
+                Christmas gifts closed on {christmasClosesLabel()}. Photos of the kids in their new
+                clothes and shoes will be on every kid&rsquo;s page.
               </p>
               <Link
                 href="/news"
@@ -91,53 +92,29 @@ export default async function ChristmasPage() {
 
         <section className="px-5 mt-14">
           <h2 className="text-2xl text-[#0d0d0d] mb-4" style={lora}>
-            Why a classroom
+            Why clothes and shoes
           </h2>
-          <figure className="mb-5">
-            <Image
-              src="/christmas/graduation-blackboard.jpg"
-              alt="A graduate in a cap and gown writing on a chalkboard in front of the crowd"
-              width={1008}
-              height={567}
-              className="w-full h-auto"
-            />
-            <figcaption className="text-xs text-[#777] mt-2">
-              Graduation day at Hope Bridge, 27 November 2026.
-            </figcaption>
-          </figure>
           <div className="space-y-4 text-[#444] leading-relaxed">
             <p>
-              We asked Simon, who runs the campus, what the kids need most this Christmas. He said
-              a classroom. Hope Bridge graduated its first top class in November, and without
-              another room some of those kids have nowhere to go next year.
+              Most of the kids at Hope Bridge come from poor farming families, and most years
+              there isn&rsquo;t enough for both food and clothes. Food comes first. New clothes and
+              shoes are a luxury.
             </p>
             <p>
-              They need shoes and clothes too. If we raise more than the classroom costs, the rest
-              buys them.
+              So a set of clothes and a pair of shoes of their own is a big Christmas, and the kids
+              are going to be excited. $30 covers one kid. Every gift goes into one fund and every
+              kid gets the same present, so nobody is left out.
             </p>
           </div>
         </section>
 
-        {CHRISTMAS.classroomFacts.length > 0 && (
-          <section className="px-5 mt-10">
-            <h2 className="text-2xl text-[#0d0d0d] mb-4" style={lora}>
-              The classroom
-            </h2>
-            <ul className="space-y-2 text-[#444] leading-relaxed list-disc pl-5">
-              {CHRISTMAS.classroomFacts.map(fact => (
-                <li key={fact}>{fact}</li>
-              ))}
-            </ul>
-          </section>
-        )}
-
         <section className="px-5 mt-10">
           <h2 className="text-2xl text-[#0d0d0d] mb-4" style={lora}>
-            You&rsquo;ll see it go up
+            You&rsquo;ll see them wear it
           </h2>
           <p className="text-[#444] leading-relaxed mb-6">
-            We&rsquo;re on the campus over New Year. Photos of the site, and then of the classroom
-            going up, go on every kid&rsquo;s page.
+            We&rsquo;re on the campus over New Year. Photos of the kids in their new clothes and
+            shoes go on every kid&rsquo;s page.
           </p>
           <ShareChristmas />
         </section>

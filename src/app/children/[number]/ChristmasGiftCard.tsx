@@ -4,9 +4,10 @@ import { ChristmasGiveBox } from '../../christmas/ChristmasGiveBox';
 /**
  * Christmas at the campus: the seasonal card on /[N].
  *
- * One fund, one shared gift: the new classroom block at Hope Bridge
- * (see src/lib/christmas.ts). The card names the kid's school, says
- * why in two sentences and hands the giving to ChristmasGiveBox, the
+ * One pooled fund: clothes and shoes for every kid at Hope Bridge, $30
+ * a kid (see src/lib/christmas.ts). The card names the kid's school,
+ * never says this gift goes to the kid on the page, says why in two
+ * sentences and hands the giving to ChristmasGiveBox, the
  * same box /christmas uses, so both start the same checkout. The full
  * story and photos live on /christmas.
  *
@@ -50,11 +51,11 @@ export function ChristmasGiftCard({
         className="text-2xl md:text-[28px] mb-3 leading-tight"
         style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
       >
-        This Christmas we&rsquo;re building {firstName}&rsquo;s school a new classroom.
+        This Christmas, every kid at {firstName}&rsquo;s school gets new clothes and shoes.
       </h2>
       <p className="text-[#d8cfc1] text-sm md:text-base leading-relaxed mb-5">
-        For some of the kids who graduated in November, that was their last day of school. There&rsquo;s
-        no room for them to keep going next year.{' '}
+        Most of them come from farming families who have to choose between food and clothes. $30
+        buys one kid a set of clothes and a pair of shoes of their own.{' '}
         <Link href="/christmas" className="underline underline-offset-4 text-white">
           See why
         </Link>
