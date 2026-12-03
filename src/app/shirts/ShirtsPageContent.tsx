@@ -737,7 +737,17 @@ function PromoPill() {
 export default function ShirtsPageContent() {
   // Shuffle order so every visitor sees a different arrangement — keeps any
   // one colorway from being permanently buried at the bottom of the page.
-  const [shirts] = useState(() => shuffle(SHIRTS_SOURCE));
+  //
+  // The shuffle runs after the page loads, not in the useState initializer:
+  // the initializer ran once on the server and again in the browser, the
+  // two random orders differed, and React threw hydration error #418 and
+  // re-rendered the whole page on every visit (found 2026-12-03). The
+  // server and the first browser render now agree on SHIRTS_SOURCE order.
+  const [shirts, setShirts] = useState(SHIRTS_SOURCE);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the random order must only exist in the browser
+    setShirts(shuffle(SHIRTS_SOURCE));
+  }, []);
 
   return (
     <CartProvider>
