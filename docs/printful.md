@@ -53,8 +53,8 @@ After changing any layout constant bump `PRINT_VERSION`, because Printful caches
 
 ## Variant ids
 
-`src/lib/printful/catalog-variants.ts` is generated from the public catalog API. To add a color, fetch `https://api.printful.com/products/356` (long sleeve) or `/146` (hoodie), find the variant ids for the color across S to 2XL, add them to that file, then add the color to the product in `products.ts` with its ink (white on dark, black on light).
+`src/lib/printful/catalog-variants.ts` is generated from the public catalog API. To add a color, fetch `https://api.printful.com/products/57` (long sleeve, Gildan 2400) or `/146` (hoodie), find the variant ids for the color across S to 2XL, add them to that file, then add the color to the product in `products.ts` with its ink (white on dark, black on light).
 
 ## Costs at build time
 
-Long sleeve (Bella+Canvas 3501): base $18.66, back placement $5.25, US shipping $3.99, about $28 landed. Hoodie (Gildan 18500): base $22.63, back placement $5.25, shipping $7.19, about $35 landed. Suggested retail $38 to $40 and $50. The number on the back neck label instead of a full back placement would drop the placement cost to roughly $2.20 to $3.95; that is a `type` change on the back file in `orders.ts` plus a smaller canvas.
+Long sleeve (Gildan 2400, switched from the Bella+Canvas 3501 on 2026-12-03 to save $3.57 a shirt): base $15.09, back placement $5.95, US shipping from $4.95, about $26 landed. Hoodie (Gildan 18500): base $22.63, back placement $5.95, shipping $7.19, about $36 landed. Prices checked 2026-12-03 at XL. Suggested retail $38 to $40 and $50. The number on the back neck label instead of a full back placement would drop the placement cost to roughly $2.20 to $3.95; that is a `type` change on the back file in `orders.ts` plus a smaller canvas.

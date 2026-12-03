@@ -1,5 +1,6 @@
 /**
- * Printful catalog variant ids, generated 2026-09-14 from the public
+ * Printful catalog variant ids, generated 2026-09-14 (long sleeve
+ * regenerated 2026-12-03 for the Gildan 2400) from the public
  * catalog API (GET https://api.printful.com/products/{id}). One entry
  * per garment, keyed by color name then size. Regenerate with the
  * snippet in docs/printful.md when a color is added.
@@ -19,13 +20,13 @@ export const PRINTFUL_VARIANTS: Record<string, { productId: number; model: strin
     },
   },
   longSleeve: {
-    productId: 356,
-    model: "3501",
+    productId: 57,
+    model: "2400",
     colors: {
-      "Black": { hex: "#131313", sizes: { "S": 10094, "M": 10095, "L": 10096, "XL": 10097, "2XL": 10098 } },
-      "Navy": { hex: "#161324", sizes: { "S": 10124, "M": 10125, "L": 10126, "XL": 10127, "2XL": 10128 } },
-      "Heather Forest": { hex: "#28332e", sizes: { "S": 16151, "M": 16152, "L": 16153, "XL": 16154, "2XL": 16155 } },
-      "White": { hex: "#ffffff", sizes: { "S": 10142, "M": 10143, "L": 10144, "XL": 10145, "2XL": 10146 } },
+      "Black": { hex: "#080808", sizes: { "S": 3456, "M": 3457, "L": 3458, "XL": 3459, "2XL": 3460 } },
+      "Navy": { hex: "#152438", sizes: { "S": 3544, "M": 3545, "L": 3546, "XL": 3547, "2XL": 3548 } },
+      "Forest Green": { hex: "#213b21", sizes: { "S": 3488, "M": 3489, "L": 3490, "XL": 3491, "2XL": 3492 } },
+      "White": { hex: "#ffffff", sizes: { "S": 3448, "M": 3449, "L": 3450, "XL": 3451, "2XL": 3452 } },
     },
   },
 };
