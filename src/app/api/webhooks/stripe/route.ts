@@ -30,6 +30,7 @@ import { submitPrintfulOrder } from '@/lib/printful/orders';
 import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
+import { isShippable, shippingFromSessionOrStripe } from '@/lib/stripe-shipping';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -1646,10 +1647,17 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
     const phone = session.customer_details?.phone || '';
     // Prefer shipping address (collected at checkout for shirt/cart orders)
     // over billing address (customer_details.address), which often only has
-    // a postal code when the buyer's card is on file with minimal info.
-    const address = (session as any).shipping_details?.address
-      || session.customer_details?.address
-      || null;
+    // a postal code. Since the API upgrade Stripe keeps the shipping address
+    // under collected_information, not shipping_details: see
+    // src/lib/stripe-shipping.ts.
+    const shipping = await shippingFromSessionOrStripe(stripeClient, session);
+    const address = shipping.address;
+    if (session.shipping_address_collection && !isShippable(address)) {
+      console.error(
+        `[WH] Shipping address incomplete for session ${session.id} (source=${shipping.source}). ` +
+        'The shirt row will show ADDRESS MISSING.'
+      );
+    }
 
     // Format address as single string
     const addressString = address

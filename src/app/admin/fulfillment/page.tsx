@@ -161,6 +161,32 @@ export default function FulfillmentDashboard() {
     }
   };
 
+  // Rows that came in with only a zip code: ask Stripe for the address
+  // the buyer typed at checkout and fill the row in.
+  const [fillingAddresses, setFillingAddresses] = useState(false);
+  const handleFillAddresses = async () => {
+    setFillingAddresses(true);
+    setError('');
+    setSuccessMessage('');
+    try {
+      const res = await fetch('/api/admin/fulfillment/backfill-addresses', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not get addresses from Stripe');
+      const missed = (data.results || []).filter(
+        (r: { outcome: string }) => r.outcome !== 'filled',
+      ).length;
+      setSuccessMessage(
+        `Filled ${data.filled} address${data.filled === 1 ? '' : 'es'} from Stripe.` +
+          (missed ? ` ${missed} still missing: email those buyers.` : ''),
+      );
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFillingAddresses(false);
+    }
+  };
+
   const handleSaveStock = async () => {
     setStockSaving(true);
     setError('');
@@ -427,6 +453,15 @@ export default function FulfillmentDashboard() {
                             <div className="text-right text-xs text-red-600 font-semibold flex-shrink-0">
                               ADDRESS MISSING<br />
                               <span className="font-normal text-gray-500">{order.buyer} · {order.email}</span>
+                              <br />
+                              <button
+                                type="button"
+                                onClick={handleFillAddresses}
+                                disabled={fillingAddresses}
+                                className="mt-1 rounded border border-red-300 bg-white px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                              >
+                                {fillingAddresses ? 'Asking Stripe…' : 'Get address from Stripe'}
+                              </button>
                             </div>
                           )}
                         </div>
