@@ -97,6 +97,29 @@ export async function uploadAttachment(
 }
 
 /**
+ * A one-time URL the browser can PUT a file to directly, so big files
+ * (a class's scanned letters as one PDF) skip our serverless function
+ * and its 4.5 MB request cap. The bucket's own limit (50 MB on
+ * `attachments`) still applies. The URL is good for two hours.
+ */
+export async function createDirectUpload(input: {
+  kind: string;
+  scope: string;
+  filename: string;
+  bucket?: string;
+}): Promise<{ path: string; uploadUrl: string; publicUrl: string }> {
+  const client = getClient();
+  const bucket = input.bucket || DEFAULT_BUCKET;
+  const path = `${input.kind}/${input.scope}/${Date.now()}-${safeFilename(input.filename)}`;
+  const { data, error } = await client.storage.from(bucket).createSignedUploadUrl(path);
+  if (error || !data) {
+    throw new Error(`Could not create upload URL: ${error?.message ?? 'no data'}`);
+  }
+  const { data: pub } = client.storage.from(bucket).getPublicUrl(path);
+  return { path, uploadUrl: data.signedUrl, publicUrl: pub.publicUrl };
+}
+
+/**
  * Remove a previously-uploaded file by its storage path. Best-effort:
  * a failure logs but doesn't throw. Most callers use this for
  * cleanup (e.g. when an entity is being deleted), so a stuck file

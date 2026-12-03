@@ -163,6 +163,8 @@ export function SendNoteComposer({
   firstName,
   sponsorName,
   firstLetterIncluded,
+  letterUploadLabel,
+  letterUploadHint,
 }: {
   childRecordId: string;
   childIdLegacy: string | null;
@@ -176,6 +178,9 @@ export function SendNoteComposer({
    * monthly sponsors — they don't need the reminder.
    */
   firstLetterIncluded?: boolean;
+  /** Upload-box wording for a group (a classroom), see number-dedications. */
+  letterUploadLabel?: string;
+  letterUploadHint?: string;
 }) {
   const [stage, setStage] = useState<Stage>('idle');
   const [body, setBody] = useState('');
@@ -217,6 +222,42 @@ export function SendNoteComposer({
   // message on failure. HTTP errors from the server that don't parse
   // as JSON (e.g. Vercel 413 HTML pages) get a specific fallback so
   // the composer no longer swallows the real reason.
+  // Direct-to-storage upload for letter files. Returns the public URL.
+  async function uploadDirect(file: File, contentType: string): Promise<string> {
+    const res = await fetch('/api/sponsor/notes/upload-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        filename: file.name || 'letter',
+        contentType,
+        size: file.size,
+      }),
+    });
+    const data: { uploadUrl?: string; publicUrl?: string; error?: string } =
+      await res.json().catch(() => ({}));
+    if (!res.ok || !data.uploadUrl || !data.publicUrl) {
+      throw new Error(data.error || `Upload failed (HTTP ${res.status}). Try again.`);
+    }
+    const put = await fetch(data.uploadUrl, {
+      method: 'PUT',
+      headers: {
+        'content-type': contentType,
+        'cache-control': 'max-age=31536000',
+        'x-upsert': 'false',
+      },
+      body: file,
+    });
+    if (!put.ok) {
+      throw new Error(
+        put.status === 413
+          ? 'That file is too big. Split it into two uploads and send them as two letters.'
+          : `Upload failed (HTTP ${put.status}). Try again.`
+      );
+    }
+    return data.publicUrl;
+  }
+
   async function encodeAndUpload(file: File): Promise<string> {
     let filename = file.name || 'upload';
     let contentType = file.type || 'application/octet-stream';
@@ -255,9 +296,17 @@ export function SendNoteComposer({
         );
       }
     } else {
-      // Non-image (PDF, DOC, DOCX): read as base64, pass content-type
-      // through unchanged. No client-side size limit here — the server
-      // still enforces its own 15 MB decoded cap.
+      // Non-image (PDF, DOC, DOCX): these can't be shrunk, and a
+      // multi-page scan (a whole class's letters, 2026-12-03) is far
+      // past what fits through our server as base64 (Vercel's 4.5 MB
+      // request cap). Ask for a one-time storage URL and PUT the file
+      // straight to Supabase. If that path fails, small files still go
+      // the old way below.
+      try {
+        return await uploadDirect(file, contentType);
+      } catch (err) {
+        if (file.size > 3 * 1024 * 1024) throw err;
+      }
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
@@ -657,10 +706,10 @@ export function SendNoteComposer({
                     <polyline points="9 15 12 12 15 15" />
                   </svg>
                   <p className="text-sm font-semibold text-[#0d0d0d]">
-                    {uploadingLetter ? 'Uploading…' : 'Upload your handwritten letter'}
+                    {uploadingLetter ? 'Uploading…' : letterUploadLabel || 'Upload your handwritten letter'}
                   </p>
                   <p className="text-xs text-[#666] mt-1">
-                    Photo, PDF, or Word doc. Phone camera works.
+                    {letterUploadHint || 'Photo, PDF, or Word doc. Phone camera works.'}
                   </p>
                   <input
                     type="file"

@@ -2205,6 +2205,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
                       : 'anon'
               }
               holderCycleAvailable={holderCycleAvailable}
+              group={dedication?.penpal}
               sponsorPortal={
                 child.viewer_is_sponsor && portalData ? (
                   <SponsorPortalSections
