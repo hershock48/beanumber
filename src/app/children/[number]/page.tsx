@@ -46,6 +46,8 @@ import { YourKidsStrip } from '@/components/YourKidsStrip';
 // AlreadySponsoringBanner was folded into the viewer-state strip
 // 2026-07-08 and deleted 2026-10-28; git history has it.
 import { AnonStripShimmer } from './AnonStripShimmer';
+import { NumberDedicationCard } from './NumberDedicationCard';
+import { dedicationForNumber } from '@/lib/number-dedications';
 import { RecentKidsTracker } from '@/components/RecentKidsTracker';
 import { MarkKidUpdatesSeen } from '@/components/MarkKidUpdatesSeen';
 import {
@@ -1388,6 +1390,9 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
 
   const displayName = child.display_name || child.first_name || 'Child';
   const firstName = child.first_name || displayName.split(' ')[0] || 'them';
+  // A number a group paid for gets a thank-you card in place of the
+  // anon sponsor strip (src/lib/number-dedications.ts).
+  const dedication = dedicationForNumber(Number(number));
   const photoUrl = child.photo_url || '/images/child-placeholder.jpg';
   // Christmas card progress bar; zero (and no query) once the campaign closes.
   const christmasRaisedNow =
@@ -1623,6 +1628,15 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             single line, right-aligned action link).
             Skipped for departed kids so the memorial page frame
             stays clean. */}
+        {!child.departed_at && dedication && (
+          <AnonStripShimmer shirtNumber={Number(number)}>
+            <NumberDedicationCard
+              dedication={dedication}
+              shirtNumber={Number(number)}
+              showClaimLink={!child.viewer_signed_in}
+            />
+          </AnonStripShimmer>
+        )}
         {!child.departed_at && (
           child.viewer_is_sponsor ? (
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 py-3 border-y border-[#e8e0d4] mb-8">
@@ -1660,7 +1674,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
                 Your campus &rarr;
               </Link>
             </div>
-          ) : (
+          ) : dedication ? null : (
             /* Anon strip — 2026-07-12 rebuild. Serves TWO audiences in
                one surface instead of only speaking to returning sponsors:
                  - Cold visitor (came from a shared link, hasn't heard
