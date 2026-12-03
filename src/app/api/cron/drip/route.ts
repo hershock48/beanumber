@@ -394,13 +394,7 @@ function donorConvertEmail(
 // ── Shirt + sponsor combo emails ────────────────────────────────────────────
 
 // Tees print at Printful once TEES_VIA_PRINTFUL is on; until then Kevin
-// screen-prints and presses them. These read the same switch.
-const MADE = TEES_VIA_PRINTFUL
-  ? 'They print to order and ship straight from our print shop, usually within about a week.'
-  : 'I screen-print every one by hand and I&rsquo;ll get them in the mail as soon as I can.';
-const MADE_ONE = TEES_VIA_PRINTFUL
-  ? 'It prints to order and ships straight from our print shop, usually within about a week.'
-  : 'I screen-print every one by hand and I&rsquo;ll get it in the mail as soon as I can.';
+// screen-prints and presses them.
 const PUT_ON = TEES_VIA_PRINTFUL ? 'printed' : 'pressed';
 
 function shirtSponsorEmail(
@@ -414,13 +408,13 @@ function shirtSponsorEmail(
   switch (stage) {
     case 0:
       return {
-        subject: multi ? "Your shirts are being made right now" : "Your shirt is being made right now",
+        subject: multi ? "Your shirts are on their way" : "Your shirt is on its way",
         html: wrapEmail(`
           <p style="margin-top: 0;">Hey ${firstName},</p>
           ${multi
-            ? `<p>Your ${numbers.length} shirts are being made right now. ${MADE}</p>
+            ? `<p>Your ${numbers.length} shirts shipped, so they should be with you any day now if they aren&rsquo;t already.</p>
                <p>When they arrive, check the back of each one. Every shirt has a different number ${PUT_ON} below the main design, and every number belongs to a different child at our campus in Northern Uganda. You&rsquo;ll come back to the site, enter each number, and meet them.</p>`
-            : `<p>Your shirt is being made right now. ${MADE_ONE}</p>
+            : `<p>Your shirt shipped, so it should be with you any day now if it isn&rsquo;t already.</p>
                <p>When it arrives, check the back of the shirt. There&rsquo;s a number ${PUT_ON} below the main design, and that number belongs to a real child at our campus in Northern Uganda. You&rsquo;ll come back to the site, enter the number, and meet them.</p>`
           }
           <p>You also signed up for monthly sponsorship, which means your $25 a month is already at work. It supports school fees, two meals a day, and medical care at the campus, and that started the day you signed up. You&rsquo;re a sponsor right now, even before the ${multi ? 'shirts arrive' : 'shirt arrives'}.</p>

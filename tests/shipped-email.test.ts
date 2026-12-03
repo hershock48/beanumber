@@ -1,33 +1,73 @@
 import assert from 'node:assert/strict';
 import { pieceName, shippedEmail } from '../src/lib/printful/shipped-email';
-import { PACKING_SLIP_MESSAGE } from '../src/lib/printful/orders-copy';
+import { PACKING_SLIP_MESSAGE, packingSlipMessage } from '../src/lib/printful/orders-copy';
+import { shirtConfirmationEmail } from '../src/lib/shirt-confirmation-email';
+
+const noStyles = (html: string) => html.replace(/style="[^"]*"/g, '');
+const EM_DASH = /—|&mdash;/;
 
 assert.equal(pieceName('onyx'), 'shirt');
 assert.equal(pieceName('long-sleeve'), 'long sleeve');
 assert.equal(pieceName('hoodie'), 'hoodie');
 assert.equal(pieceName(null), 'shirt');
 
-const e = shippedEmail({ name: 'Ronna Smith', productId: 'hoodie', trackingUrl: 'https://t.example/1?a=1&b=2', carrier: 'USPS' });
+// ── Shipped email: does the job of the card, the letter sheet, and the youth letter.
+const e = shippedEmail({ name: 'Ronna Smith', productId: 'hoodie', size: 'XL', trackingUrl: 'https://t.example/1?a=1&b=2', carrier: 'USPS' });
 assert.equal(e.subject, 'Your hoodie shipped.');
 assert.match(e.html, /Hey Ronna,/);
 assert.match(e.html, /on its way with USPS/);
 assert.match(e.html, /href="https:\/\/t\.example\/1\?a=1&amp;b=2"/);
-// The steps the insert card and letter sheet carry for in-house tees.
 assert.match(e.html, /Find the number on the back/);
-assert.match(e.html, /includes a letter to them and a letter back/);
+assert.match(e.html, /Your hoodie comes with one letter to them and one letter back/);
+assert.match(e.html, /what they eat for breakfast/);
+assert.match(e.html, /Take a photo of the whole page/);
+assert.match(e.html, /The rest is on us/);
+assert.match(e.html, /href="https:\/\/www\.beanumber\.org\/letter"/);
+assert.match(e.html, /monthly photos/);
+assert.match(e.html, /501\(c\)\(3\)/);
+assert.match(e.html, /Every Number has a name/);
 assert.match(e.html, /Forward this email/);
+assert.doesNotMatch(e.html, /For the kid wearing it/);
 // The number is never in the email: the reveal stays in the box.
-assert.doesNotMatch(e.html.replace(/style="[^"]*"/g, ''), /#\d|\b0\d{3}\b/);
-// House rule: no em dashes in buyer copy.
-assert.doesNotMatch(e.html + PACKING_SLIP_MESSAGE, /—|&mdash;/);
+assert.doesNotMatch(noStyles(e.html), /#\d|\b0\d{3}\b/);
+assert.doesNotMatch(e.html, EM_DASH);
+
+// Youth sizes add Kevin's note for the kid.
+const y = shippedEmail({ name: 'Dana', productId: 'onyx', size: 'Youth M' });
+assert.match(y.html, /For the kid wearing it/);
+assert.match(y.html, /Mr\. Kevin/);
+assert.doesNotMatch(y.html, EM_DASH);
 
 const bare = shippedEmail({ name: null, productId: 'onyx' });
 assert.equal(bare.subject, 'Your shirt shipped.');
 assert.match(bare.html, /Hey there,/);
 assert.doesNotMatch(bare.html, /Track the package/);
 
-// The packing slip points to the email and still works for a gift.
-assert.match(PACKING_SLIP_MESSAGE, /email/);
+// ── Packing slip: the folded card's job, in plain text, for whoever opens the box.
+assert.match(PACKING_SLIP_MESSAGE, /^This Number has a name\./);
 assert.match(PACKING_SLIP_MESSAGE, /beanumber\.org/);
+assert.match(PACKING_SLIP_MESSAGE, /number on the back is theirs/);
+assert.match(packingSlipMessage('long sleeve'), /Your long sleeve comes with one letter/);
+assert.match(PACKING_SLIP_MESSAGE, /\$25 a month is how you stay/);
+assert.doesNotMatch(PACKING_SLIP_MESSAGE, /<|&[a-z]+;/); // plain text only
+assert.doesNotMatch(PACKING_SLIP_MESSAGE, EM_DASH);
+assert.ok(PACKING_SLIP_MESSAGE.length < 450, `slip message is ${PACKING_SLIP_MESSAGE.length} chars`);
+
+// ── Order confirmation: Printful orders get the founder letter; in-house keep it in the bag.
+const base = { email: 'a@b.co', name: 'Ronna Smith', shirtName: 'Christmas Hoodie', shirtColor: 'Sport Grey', shirtSize: 'XL', amount: 45 };
+const pf = shirtConfirmationEmail({ ...base, printful: true }, 'https://www.beanumber.org');
+assert.equal(pf.subject, 'Your shirt is being made right now.');
+assert.match(pf.html, /being printed right now/);
+assert.match(pf.html, /A note from me while you wait/);
+assert.match(pf.html, /The shirt on its way to you/);
+assert.match(pf.html, /number printed below/);
+assert.doesNotMatch(pf.html, /\$25 today/); // the price is not always $25
+assert.doesNotMatch(pf.html, EM_DASH);
+const inhouse = shirtConfirmationEmail(base, 'https://www.beanumber.org');
+assert.match(inhouse.html, /screen-printing it by hand/);
+assert.match(inhouse.html, /number pressed below/);
+assert.doesNotMatch(inhouse.html, /A note from me/);
+const sponsoring = shirtConfirmationEmail({ ...base, printful: true, alreadySponsoring: true }, 'https://www.beanumber.org');
+assert.match(sponsoring.subject, /sponsorship is active/);
 
 console.log('shipped-email: ok');

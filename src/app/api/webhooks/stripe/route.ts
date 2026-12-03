@@ -1,3 +1,4 @@
+import { shirtConfirmationEmail, type ShirtConfirmationData } from '@/lib/shirt-confirmation-email';
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { sendEmail } from '@/lib/email';
@@ -659,114 +660,15 @@ async function assignNextShirtChild(
 // no sponsor code (none generated yet under the stockpile model). The
 // sponsor code + portal access activates once Kevin reconciles the
 // shipped number into the fulfillment row.
-async function sendShirtConfirmationEmail(orderData: {
-  email: string;
-  name: string;
-  shirtName: string;
-  shirtColor: string;
-  shirtSize: string;
-  amount: number;
-  // True when buyer checked the "keep sponsoring after this shirt" box at
-  // checkout. Adds a monthly-sponsorship-active block to the email.
-  alreadySponsoring?: boolean;
-  // Sponsor code to include when alreadySponsoring is true.
-  sponsorCode?: string;
-  // Memo §5 portal repeat: existing sponsor reordering with their known
-  // number. Suppresses the reveal-instructions block; adds context that
-  // their monthly is unchanged.
-  isPortalRepeat?: boolean;
-  shirtNumber?: number;
-  childDisplayName?: string;
-  // Every piece in the order prints at Printful and ships from there
-  // (the seasonal pieces, and tees once TEES_VIA_PRINTFUL is on).
-  // Swaps the "I'm screen-printing it by hand" lines.
-  printful?: boolean;
-}): Promise<void> {
+async function sendShirtConfirmationEmail(orderData: ShirtConfirmationData): Promise<void> {
   if (!orderData.email) {
     console.log('[Webhook] No customer email, skipping shirt confirmation email');
     return;
   }
 
   const fromEmail = getEmailConfig().fromEmail;
-  const firstName = orderData.name.split(' ')[0];
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
-
-  // The reveal block is generic for first-time buyers. Portal repeats
-  // (sponsor reorders) get a different block — they already know who
-  // their child is.
-  const revealBlock = orderData.isPortalRepeat
-    ? `
-              <p>This one ships with <strong>#${orderData.shirtNumber || ''}</strong> pressed on the back, the same number you already know, connected to ${orderData.childDisplayName || 'your kid'}. Free shipping, no new sponsorship, same kid.</p>
-    `
-    : `
-              <p>When it arrives, look at the back of the shirt. There&rsquo;s a number ${orderData.printful ? 'printed' : 'pressed'} below the main design, and that number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: #D4A843; font-weight: bold;">beanumber.org</a>, enter your number, and meet them: their name, their face, their story.</p>
-              <p>Your $25 today supports school, meals, and medical care for the kids on that campus. The number on the shirt is your way in.</p>
-    `;
-
-  // Monthly sponsorship "your monthly is active" block. Under the stockpile
-  // model, the sponsor code + portal access aren't issued at checkout —
-  // they activate after the shirt ships and the matched number is recorded.
-  const sponsorBlock = orderData.alreadySponsoring
-    ? `
-              <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
-
-              <p style="color: #D4A843; font-weight: bold; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 8px;">Your monthly sponsorship is active</p>
-
-              <p>You opted to keep sponsoring after this shirt, so another $25 will be charged each month going forward. It goes straight to school, meals, and medical care at the campus.</p>
-
-              <p>When the shirt arrives, enter the number on the back at <a href="${siteUrl}" style="color: #D4A843; font-weight: bold;">beanumber.org</a> and sign in with this email. Your sponsor view opens right there on the kid&rsquo;s page. That&rsquo;s where updates, photos, and letters live going forward.</p>
-
-              <p>You can cancel anytime, no questions asked.</p>
-    `
-    : '';
-
-  const subject = orderData.isPortalRepeat
-    ? `Your reorder is being made (#${orderData.shirtNumber || ''}).`
-    : orderData.alreadySponsoring
-      ? 'Your shirt is on its way (and your sponsorship is active).'
-      : 'Your shirt is being made right now.';
-
-  const html = `
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            </head>
-            <body style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
-
-              <p style="margin-top: 0;">Hey ${firstName},</p>
-
-              ${orderData.printful
-                ? `<p>Your order is being printed right now. It ships straight from our print shop, usually within about a week, and I&rsquo;ll email you the tracking when it does. That email also has what to do when it arrives.</p>`
-                : `<p>Your shirt is in the works. I&rsquo;m screen-printing it by hand, and I&rsquo;ll get it in the mail as soon as I can.</p>`}
-
-              <p style="color: #999; font-size: 14px; margin-bottom: 4px;">Your order:</p>
-              <p style="font-size: 15px; color: #555; margin-top: 0;">
-                ${orderData.shirtName} &nbsp;\u00b7&nbsp; ${orderData.shirtColor} &nbsp;\u00b7&nbsp; ${orderData.shirtSize}<br>
-                <span style="color: #999;">$${orderData.amount.toFixed(2)}</span>
-              </p>
-
-              ${revealBlock}
-              ${sponsorBlock}
-
-              <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
-
-              <p style="color: #666; font-size: 14px; line-height: 1.6;">You&rsquo;re part of the BAN community now, so once a month you&rsquo;ll get a short update straight from the campus in Gulu: photos, progress, the small stuff. Unsubscribe anytime.</p>
-
-              <p>Thanks for being part of this,<br>
-              <strong>Kevin</strong></p>
-
-              <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
-
-              <p style="font-size: 12px; color: #999; line-height: 1.5;">
-                Be A Number, International<br>
-                <a href="https://www.beanumber.org" style="color: #D4A843;">beanumber.org</a> &nbsp;\u00b7&nbsp;
-                <a href="mailto:Kevin@beanumber.org" style="color: #D4A843;">Kevin@beanumber.org</a>
-              </p>
-            </body>
-          </html>
-        `;
+  const { subject, html } = shirtConfirmationEmail(orderData, siteUrl);
 
   const result = await sendEmail({
     to: { email: orderData.email, name: orderData.name },

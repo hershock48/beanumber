@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
           })
           .where(eq(fulfillments.id, row.id));
         await startDripClock(row.buyerEmail);
-        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, s.tracking_url, s.carrier);
+        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, row.size, s.tracking_url, s.carrier);
         break;
       }
       case 'order_failed':
@@ -166,11 +166,12 @@ async function emailBuyerShipped(
   email: string | null,
   name: string | null,
   productId: string | null,
+  size: string | null,
   trackingUrl: string | undefined,
   carrier: string | undefined
 ): Promise<void> {
   if (!email) return;
-  const { subject, html } = shippedEmail({ name, productId, trackingUrl, carrier });
+  const { subject, html } = shippedEmail({ name, productId, size, trackingUrl, carrier });
   try {
     await sendEmail({
       to: { email, name: name || email },

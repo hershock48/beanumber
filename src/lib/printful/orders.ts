@@ -19,7 +19,8 @@ import { fulfillments } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
 import { getProduct, getProductColor, printfulVariantId } from '@/lib/products';
 import { assignNumberToFulfillment } from '@/lib/shirt-numbers';
-import { PACKING_SLIP_LOGO, PACKING_SLIP_MESSAGE } from './orders-copy';
+import { PACKING_SLIP_LOGO, packingSlipMessage } from './orders-copy';
+import { pieceName } from './shipped-email';
 import { backAreaFor, backPlacementUrl, frontAreaFor, frontPlacementUrl } from './print-files';
 import {
   createOrder,
@@ -37,7 +38,7 @@ export interface SubmitResult {
   error?: string;
 }
 
-export { PACKING_SLIP_MESSAGE } from './orders-copy';
+export { PACKING_SLIP_MESSAGE, packingSlipMessage } from './orders-copy';
 
 export async function submitPrintfulOrder(fulfillmentId: string): Promise<SubmitResult> {
   const rows = await db.select().from(fulfillments).where(eq(fulfillments.id, fulfillmentId)).limit(1);
@@ -106,7 +107,7 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
       retail_costs: { currency: 'USD', subtotal: product.price.toFixed(2) },
       packing_slip: {
         email: 'kevin@beanumber.org',
-        message: PACKING_SLIP_MESSAGE,
+        message: packingSlipMessage(pieceName(row.productId)),
         logo_url: PACKING_SLIP_LOGO,
         store_name: 'Be A Number',
         custom_order_id: `#${shirtNumber}`,
