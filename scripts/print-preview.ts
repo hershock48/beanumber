@@ -14,7 +14,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { BACK_AREA, FRONT_AREAS, backPlacementSvg, frontPlacementSvg, renderPng, type Ink } from '../src/lib/printful/print-files';
+import { BACK_AREA, FRONT_AREAS, FRONT_DESIGNS, backPlacementSvg, frontPlacementSvg, renderPng, type Ink } from '../src/lib/printful/print-files';
 
 const SHEET_DPI = 20; // contact sheet scale: 20px per inch
 const GROUND: Record<Ink, string> = { white: '#1a1a1a', black: '#f2efe8' };
@@ -46,10 +46,12 @@ async function main() {
     const back = await renderPng(backPlacementSvg(num, ink));
     await writeFile(path.join(out, `back-${num}-${ink}.png`), back);
     tiles.push(await tile(back, BACK_AREA.w, BACK_AREA.h, ink, `back, all sizes (${BACK_AREA.w} x ${BACK_AREA.h}in)`));
-    for (const area of Object.values(FRONT_AREAS)) {
-      const png = await renderPng(frontPlacementSvg(ink, area));
-      await writeFile(path.join(out, `front-${area.key}-${ink}.png`), png);
-      tiles.push(await tile(png, area.w, area.h, ink, `front ${area.key} (${area.w} x ${area.h}in)`));
+    for (const design of FRONT_DESIGNS) {
+      for (const area of Object.values(FRONT_AREAS)) {
+        const png = await renderPng(frontPlacementSvg(ink, area, design));
+        await writeFile(path.join(out, `front-${design}-${area.key}-${ink}.png`), png);
+        tiles.push(await tile(png, area.w, area.h, ink, `${design} ${area.key} (${area.w} x ${area.h}in)`));
+      }
     }
     // One row, bottoms aligned, at true relative size.
     const metas = await Promise.all(tiles.map(t => sharp(t).metadata()));

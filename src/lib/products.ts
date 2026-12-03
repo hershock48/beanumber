@@ -24,6 +24,7 @@
  */
 
 import { PRINTFUL_VARIANTS } from './printful/catalog-variants';
+import type { FrontDesign } from './printful/print-files';
 
 export type FulfillmentSource = 'inhouse' | 'printful';
 
@@ -53,6 +54,12 @@ export interface Product {
   fulfillment: FulfillmentSource;
   /** Printful catalog product id (the garment), for printful products. */
   printfulProductId?: number;
+  /**
+   * Front print for printful products: 'globe' unless set. The seasonal
+   * pieces carry the Christmas ornament for the 2026 season; set them
+   * back to 'globe' (or drop the line) after Christmas.
+   */
+  frontDesign?: FrontDesign;
   /** Shown on /shirts. Seasonal pieces stay hidden until Kevin rules on price and colors. */
   available: boolean;
 }
@@ -119,6 +126,7 @@ export const PRODUCTS: Product[] = [
     }),
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.longSleeve.productId,
+    frontDesign: 'ornament',
     available: false,
   },
   {
@@ -139,6 +147,7 @@ export const PRODUCTS: Product[] = [
     }),
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.hoodie.productId,
+    frontDesign: 'ornament',
     available: false,
   },
 ];
