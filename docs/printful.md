@@ -31,7 +31,14 @@ If the submit fails (Printful down, bad address, no active batch), nothing is lo
 
 ## The print files
 
-Rendered by `src/lib/printful/print-files.ts` with resvg from the SVGs in `public/shirt-designs`, on a 12 x 16 inch canvas at 300 DPI (3600 x 4800 px), the DTG front and back area on both garments. Fonts are the two OFL files in `src/lib/printful/fonts` (Courier Prime Bold for the number); system fonts are never used so the render is identical on Vercel.
+Rendered by `src/lib/printful/print-files.ts` with resvg at 300 DPI. Each file is a whole Printful print area, so Printful maps it 1:1 and the art prints at the inches set in code. The layout was measured from the hand-printed shirt (Gildan M, photos 2026-12-03) and matches the sample order placed in Printful's designer the same day:
+
+- Back: CHANGE THE WORLD 9.5in wide, its top 3.62in below the top of the 12 x 16in back area, centered, with the logo, ORDER # and the four-digit number below in the shirt's proportions. The back area is the same on every garment and size, so one back file serves every size.
+- Front: the globe 8.8in wide, centered. Front areas change with the size, so the front URL names its area (`?area=tee-lg`) and `frontAreaFor(garment, size)` in `print-files.ts` picks it per order line. Tee XS to M is 11.5 x 13.8in, L and up 15 x 18in (sent as `front_large`); long sleeve 12 x 16in; hoodie S 11in to 2XL 14in square.
+
+All lettering is pre-outlined into `src/lib/printful/print-art.generated.ts` by `scripts/print-art/build-print-art.cjs` (reads Berlin Sans FB Demi, Tw Cen MT and Arial Bold from `C:/Windows/Fonts` on Kevin's PC), so no font file is read at render time and the render is identical on Vercel. Rerun the script only to change the art.
+
+Not yet confirmed by a real piece: the tee XS to M globe height (assumed the same 2.585in below the top of the area as the large area), the hoodie front (placeholder, 1in down), and the long sleeve, which Printful scales by size on its side.
 
 Look at them before shipping anything:
 
@@ -39,9 +46,9 @@ Look at them before shipping anything:
 npx tsx scripts/print-preview.ts 47
 ```
 
-writes the full files and 600px previews on a shirt-colored ground to `out/print-preview/`.
+writes every full-size file Printful would get (back for that number, every front area, both inks) and one contact sheet per ink, at true relative size, to `out/print-preview/`.
 
-Layout constants (art width, top offset, number size) are at the top of `print-files.ts` and are flagged PLACEHOLDER for Kevin. After changing any of them bump `PRINT_VERSION`, because Printful caches by URL.
+After changing any layout constant bump `PRINT_VERSION`, because Printful caches by URL.
 
 ## Variant ids
 

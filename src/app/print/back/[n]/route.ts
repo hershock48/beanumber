@@ -2,7 +2,8 @@
  * GET /print/back/[n].png?ink=white|black
  *
  * The back print file for shirt number n: the screen art plus the
- * number, at 300 DPI on the 12 x 16 inch DTG area. Printful fetches
+ * number, at 300 DPI on the 12 x 16 inch DTG back area (the same on
+ * every garment and size). Printful fetches
  * this URL once per number and caches it. Public on purpose: the file
  * shows a number and the campus art, nothing about a buyer or a kid.
  *
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ n: stri
   }
   const ink = parseInk(request.nextUrl.searchParams.get('ink'));
   try {
-    const svg = await backPlacementSvg(num, ink);
+    const svg = backPlacementSvg(num, ink);
     const png = await renderPng(svg);
     return new NextResponse(new Uint8Array(png), {
       status: 200,
