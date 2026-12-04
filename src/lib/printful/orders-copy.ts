@@ -21,8 +21,13 @@
  * buyer started the $25 a month with this piece (the cart's monthly
  * opt-in), so the slip thanks them for it instead of asking for it.
  */
-export function packingSlipMessage(piece: string, opts: { sponsoring?: boolean } = {}): string {
+export function packingSlipMessage(
+  piece: string,
+  opts: { sponsoring?: boolean; giftNote?: string | null; giftFrom?: string | null } = {}
+): string {
+  const gift = giftNoteLines(opts.giftNote, opts.giftFrom);
   const opening = [
+    ...gift,
     'This Number has a name. (Thanks to you!)',
     '',
     "There's a kid at our school in Northern Uganda waiting to meet you. The number on the back is theirs. Go to beanumber.org, enter it, and meet them.",
@@ -52,6 +57,55 @@ export const MONTHLY_NOTE = '+monthly';
 
 export function notesSayMonthly(notes: string | null | undefined): boolean {
   return !!notes && notes.includes(MONTHLY_NOTE);
+}
+
+/**
+ * The buyer's gift note. Typed at checkout (Stripe custom field
+ * "gift_note"), kept on fulfillments.notes as its own line, and printed
+ * on the packing slip above our message. The person opening the box may
+ * never see an email from us, so the slip is the only place it can go.
+ */
+export const GIFT_NOTE_FIELD = 'gift_note';
+export const GIFT_NOTE_MAX = 150;
+const GIFT_NOTE_PREFIX = 'Gift note: ';
+
+/** One line, no control characters, no markup, capped. Empty is null. */
+export function cleanGiftNote(raw: string | null | undefined): string | null {
+  const text = String(raw ?? '')
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, GIFT_NOTE_MAX)
+    .trim();
+  return text || null;
+}
+
+/** The notes line the webhook writes. Empty string when there is no note. */
+export function giftNoteNotesLine(raw: string | null | undefined): string {
+  const note = cleanGiftNote(raw);
+  return note ? `\n${GIFT_NOTE_PREFIX}${note}` : '';
+}
+
+/** Reads the note back off fulfillments.notes. */
+export function giftNoteFromNotes(notes: string | null | undefined): string | null {
+  const line = String(notes ?? '')
+    .split('\n')
+    .find(l => l.startsWith(GIFT_NOTE_PREFIX));
+  return line ? cleanGiftNote(line.slice(GIFT_NOTE_PREFIX.length)) : null;
+}
+
+/**
+ * The note as the slip prints it, then a blank line. Signed with the
+ * buyer's first name unless the note already carries it, so the person
+ * opening the box knows who it is from.
+ */
+function giftNoteLines(raw: string | null | undefined, from: string | null | undefined): string[] {
+  const note = cleanGiftNote(raw);
+  if (!note) return [];
+  const first = String(from ?? '').trim().split(/\s+/)[0] || '';
+  const signed = first && !note.toLowerCase().includes(first.toLowerCase());
+  return [note, ...(signed ? [`From ${first}`] : []), '', '* * *', ''];
 }
 
 /** The tee version, for docs and tests. */

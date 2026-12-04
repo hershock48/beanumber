@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { pieceName, shippedEmail } from '../src/lib/printful/shipped-email';
-import { MONTHLY_NOTE, PACKING_SLIP_MESSAGE, notesSayMonthly, packingSlipMessage } from '../src/lib/printful/orders-copy';
+import {
+  GIFT_NOTE_MAX,
+  MONTHLY_NOTE,
+  PACKING_SLIP_MESSAGE,
+  cleanGiftNote,
+  giftNoteFromNotes,
+  giftNoteNotesLine,
+  notesSayMonthly,
+  packingSlipMessage,
+} from '../src/lib/printful/orders-copy';
 import { shirtConfirmationEmail } from '../src/lib/shirt-confirmation-email';
 
 const noStyles = (html: string) => html.replace(/style="[^"]*"/g, '');
@@ -70,6 +79,32 @@ for (const piece of ['shirt', 'long sleeve', 'hoodie']) {
 assert.equal(notesSayMonthly(`Printful dropship ${MONTHLY_NOTE}`), true);
 assert.equal(notesSayMonthly('Printful dropship'), false);
 assert.equal(notesSayMonthly(null), false);
+
+// ── Gift note: typed at checkout, kept on the notes, printed above our message.
+assert.equal(cleanGiftNote('  Merry   Christmas!\n<b>Love</b> '), 'Merry Christmas! bLove/b');
+assert.equal(cleanGiftNote('   '), null);
+assert.equal(cleanGiftNote(null), null);
+assert.equal(cleanGiftNote('x'.repeat(400))?.length, GIFT_NOTE_MAX);
+assert.equal(giftNoteNotesLine(''), '');
+const giftNotes = `Printful dropship ${MONTHLY_NOTE}${giftNoteNotesLine('Merry Christmas, Sam!')}`;
+assert.equal(giftNoteFromNotes(giftNotes), 'Merry Christmas, Sam!');
+assert.equal(notesSayMonthly(giftNotes), true);
+assert.equal(giftNoteFromNotes('Printful dropship'), null);
+assert.equal(giftNoteFromNotes(null), null);
+assert.equal(giftNoteFromNotes(`Printful dropship${giftNoteNotesLine('Gift note: hi')}`), 'Gift note: hi');
+const giftSlip = packingSlipMessage('hoodie', { giftNote: 'Merry Christmas, Sam! Go meet them.', giftFrom: 'Ronna Smith' });
+assert.match(giftSlip, /^Merry Christmas, Sam! Go meet them\.\nFrom Ronna\n/);
+assert.ok(giftSlip.indexOf('Merry') < giftSlip.indexOf('This Number has a name.'));
+// Already signed: no second signature.
+assert.doesNotMatch(packingSlipMessage('shirt', { giftNote: 'Love you! Ronna', giftFrom: 'Ronna Smith' }), /From Ronna/);
+// No buyer name: the note alone.
+assert.match(packingSlipMessage('shirt', { giftNote: 'Love you!' }), /^Love you!\n\n/);
+// The longest note on the longest slip.
+const longest = packingSlipMessage('long sleeve', { giftNote: 'x'.repeat(400), giftFrom: 'Bartholomew Smith' });
+assert.ok(longest.length < 650, `gift slip is ${longest.length} chars`);
+assert.doesNotMatch(longest, EM_DASH);
+// No note: the slip is unchanged.
+assert.equal(packingSlipMessage('shirt', { giftNote: '  ' }), PACKING_SLIP_MESSAGE);
 
 // Shipped email for a sponsor: no ask, no one-letter limit.
 const sp = shippedEmail({ name: 'Ronna', productId: 'long-sleeve', size: 'L', sponsoring: true });

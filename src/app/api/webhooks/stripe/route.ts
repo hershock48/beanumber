@@ -28,7 +28,7 @@ import { legacyIdForShirtNumber } from '@/lib/claim-resolve';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
-import { MONTHLY_NOTE } from '@/lib/printful/orders-copy';
+import { GIFT_NOTE_FIELD, MONTHLY_NOTE, giftNoteNotesLine } from '@/lib/printful/orders-copy';
 import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
@@ -1701,6 +1701,9 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // in when he reconciles which stockpile shirts went out.
       // Printful: the row is handed straight to Printful (non-fatal;
       // a failure leaves it in the admin Printful tab with a Retry).
+      // The buyer's gift note, on its own line of every row's notes:
+      // the Printful slip prints it, Kevin's prep slip shows it.
+      const giftNote = giftNoteNotesLine(session.custom_fields?.find(f => f.key === GIFT_NOTE_FIELD)?.text?.value);
       for (let i = 0; i < assignments.length; i++) {
         const a = assignments[i];
         try {
@@ -1716,7 +1719,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             // MONTHLY_NOTE only when Stripe actually made the subscription:
             // it turns the packing slip into the "already sponsoring" one.
             // A missing sub alerts Kevin below and gets the shirt-only slip.
-            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${a.continueMonthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}`,
+            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${a.continueMonthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}${giftNote}`,
             // Idempotency: session + line-item index. Prevents Stripe
             // webhook retries from double-inserting the same cart row.
             stripeSessionId: session.id,

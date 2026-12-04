@@ -10,6 +10,7 @@ import { shippingDollarsFor } from '@/lib/shipping';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { isActiveMonthlySponsor } from '@/lib/db/queries';
 import { attachHoldToSession, holdNextNumbers, releaseHold, type Hold } from '@/lib/shirt-numbers';
+import { GIFT_NOTE_FIELD, GIFT_NOTE_MAX } from '@/lib/printful/orders-copy';
 import type Stripe from 'stripe';
 
 async function getStripe() {
@@ -224,6 +225,25 @@ export async function POST(request: NextRequest) {
     }
     if (hold) metadata.held_numbers = hold.numbers.join(',');
 
+    // Asked on both session shapes. The gift note prints on the packing
+    // slip above our message (src/lib/printful/orders-copy.ts); in-house
+    // boxes show it on Kevin's prep slip so he can write it in by hand.
+    const customFields: Stripe.Checkout.SessionCreateParams.CustomField[] = [
+      {
+        key: 'referral',
+        label: { type: 'custom', custom: 'How did you hear about us?' },
+        type: 'text',
+        optional: true,
+      },
+      {
+        key: GIFT_NOTE_FIELD,
+        label: { type: 'custom', custom: 'Gift? Add a note for the box' },
+        type: 'text',
+        optional: true,
+        text: { maximum_length: GIFT_NOTE_MAX },
+      },
+    ];
+
     // Shared by both session shapes below. The opt-in box ("keep me
     // updated") is what lets the abandoned-checkout email go out.
     const sessionExtras = {
@@ -340,14 +360,7 @@ export async function POST(request: NextRequest) {
         cancel_url: `${origin}/shirts`,
         customer_email: email || undefined,
         shipping_address_collection: { allowed_countries: ['US'] },
-        custom_fields: [
-          {
-            key: 'referral',
-            label: { type: 'custom', custom: 'How did you hear about us?' },
-            type: 'text',
-            optional: true,
-          },
-        ],
+        custom_fields: customFields,
         metadata,
         subscription_data: {
           description:
@@ -398,14 +411,7 @@ export async function POST(request: NextRequest) {
         cancel_url: `${origin}/shirts`,
         customer_email: email || undefined,
         shipping_address_collection: { allowed_countries: ['US'] },
-        custom_fields: [
-          {
-            key: 'referral',
-            label: { type: 'custom', custom: 'How did you hear about us?' },
-            type: 'text',
-            optional: true,
-          },
-        ],
+        custom_fields: customFields,
         metadata,
       });
     }
