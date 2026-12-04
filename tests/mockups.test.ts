@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PRODUCTS } from '../src/lib/products';
-import { mockupPhoto } from '../src/lib/mockups';
+import { MOCKUP_PANEL, MOCKUP_PANEL_LIGHT_GARMENT, mockupPanel, mockupPhoto } from '../src/lib/mockups';
 
 // Hidden products whose Printful mockups are still owed. They must stay
 // hidden until the photos land: the card would show the drawn preview.
@@ -23,5 +23,12 @@ for (const p of PRODUCTS.filter(p => !PHOTOS_OWED.has(p.id))) {
 }
 assert.equal(mockupPhoto('hoodie', 'Purple', 'front'), null);
 assert.equal(mockupPhoto('nope', null, 'front'), null);
+
+// A white garment gets a grey panel; everything else sits on cream.
+assert.equal(mockupPanel('#ffffff'), MOCKUP_PANEL_LIGHT_GARMENT);
+assert.equal(mockupPanel('#080808'), MOCKUP_PANEL);
+assert.equal(mockupPanel('#ccccce'), MOCKUP_PANEL); // Sport Grey crewneck reads fine on cream
+assert.equal(mockupPanel('#9b969c'), MOCKUP_PANEL);
+assert.equal(mockupPanel('not a color'), MOCKUP_PANEL);
 
 console.log('mockups: ok');

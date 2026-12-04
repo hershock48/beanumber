@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import { useCart } from '@/components/CartContext';
 import { PRODUCTS, type Product } from '@/lib/products';
-import { mockupPhoto } from '@/lib/mockups';
+import { mockupPanel, mockupPhoto } from '@/lib/mockups';
 import Image from 'next/image';
 
 function SeasonalCard({ product }: { product: Product }) {
@@ -54,7 +54,11 @@ function SeasonalCard({ product }: { product: Product }) {
         {front && back ? (
           <div className="grid grid-cols-2 gap-2 sm:gap-4">
             {([['Front', front], ['Back', back]] as const).map(([label, src]) => (
-              <div key={label} className="p-2 sm:p-4 flex flex-col items-center border bg-[#fffdf8] border-[#e8e0d4]">
+              <div
+                key={label}
+                className="p-2 sm:p-4 flex flex-col items-center border border-[#e8e0d4]"
+                style={{ backgroundColor: mockupPanel(color.hex) }}
+              >
                 <Image
                   src={src}
                   alt={`${product.name} in ${color.name}, ${label.toLowerCase()}`}

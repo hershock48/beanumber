@@ -31,3 +31,16 @@ export function mockupPhoto(productId: string, color: string | null, side: Mocku
   if (!color || !have.includes(color)) return null;
   return `/shirts/mockups/${productId}-${slug(color)}-${side}.webp`;
 }
+
+/** The cream panel the photos sit on. */
+export const MOCKUP_PANEL = '#fffdf8';
+/** A warm grey for garments too light to see on cream (the white long sleeve). */
+export const MOCKUP_PANEL_LIGHT_GARMENT = '#d9d2c5';
+
+/** The panel behind a mockup: cream, or warm grey when the garment itself is near white. */
+export function mockupPanel(garmentHex: string): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(garmentHex.trim());
+  if (!m) return MOCKUP_PANEL;
+  const [r, g, b] = m.slice(1).map(h => parseInt(h, 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.85 ? MOCKUP_PANEL_LIGHT_GARMENT : MOCKUP_PANEL;
+}
