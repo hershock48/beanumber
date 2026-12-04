@@ -9,6 +9,8 @@ import { CartProvider, useCart } from '@/components/CartContext';
 import { CartDrawer, CartButton } from '@/components/CartDrawer';
 import { SeasonalDrop } from './SeasonalDrop';
 import { getProduct, TEES_VIA_PRINTFUL } from '@/lib/products';
+import { mockupPhoto } from '@/lib/mockups';
+import Image from 'next/image';
 
 /* ── Color palette + per-color theme ────────────────────────── */
 
@@ -364,10 +366,15 @@ function PreviewMockup({
   Design,
   theme,
   label,
+  photo,
+  alt,
 }: {
   Design: React.ComponentType<DesignProps>;
   theme: ShirtTheme;
   label: 'Front' | 'Back';
+  /** Printful mockup photo; replaces the drawn tee once the tees print at Printful. */
+  photo?: string | null;
+  alt?: string;
 }) {
   return (
     <div
@@ -375,7 +382,18 @@ function PreviewMockup({
       style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
     >
       <div className="relative w-full select-none">
-        <Design theme={theme} mode="tee" className="w-full rounded-sm transition-colors duration-300" />
+        {photo ? (
+          <Image
+            src={photo}
+            alt={alt ?? label}
+            width={900}
+            height={900}
+            sizes="(min-width: 768px) 25vw, 50vw"
+            className="w-full h-auto"
+          />
+        ) : (
+          <Design theme={theme} mode="tee" className="w-full rounded-sm transition-colors duration-300" />
+        )}
       </div>
       <p className="text-xs text-[#999] mt-3 font-bold uppercase tracking-wider">{label}</p>
     </div>
@@ -438,11 +456,29 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
         {/* Mockup previews */}
         <div className="flex-1 w-full">
           <div className="grid grid-cols-2 gap-2 sm:gap-4">
-            <PreviewMockup Design={Front} theme={previewTheme} label="Front" />
-            <PreviewMockup Design={Back} theme={previewTheme} label="Back" />
+            <PreviewMockup
+              Design={Front}
+              theme={previewTheme}
+              label="Front"
+              photo={TEES_VIA_PRINTFUL ? mockupPhoto(shirt.id, null, 'front') : null}
+              alt={`${shirt.name} tee, front`}
+            />
+            <PreviewMockup
+              Design={Back}
+              theme={previewTheme}
+              label="Back"
+              photo={TEES_VIA_PRINTFUL ? mockupPhoto(shirt.id, null, 'back') : null}
+              alt={`${shirt.name} tee, back, with the number below the design`}
+            />
           </div>
-          {/* Back-print detail: mini mockup of the order-number stamp that
-              gets heat-pressed on the back below the main design. */}
+          {TEES_VIA_PRINTFUL ? (
+            // The photo already shows the number on the back.
+            <p className="text-xs text-[#999] mt-3 text-center">
+              Sample shown. Every shirt ships with its own number on the back. You meet the kid when it arrives.
+            </p>
+          ) : (
+          /* Back-print detail: mini mockup of the order-number stamp that
+              gets heat-pressed on the back below the main design. */
           <div className="mt-3 sm:mt-5 bg-white border border-dashed border-[#e8e0d4] px-3 sm:px-5 py-3 sm:py-4 flex items-center gap-3 sm:gap-5">
             <div
               className="flex-none bg-[#faf6ee] border border-[#e8e0d4] px-3 py-2 text-center"
@@ -470,6 +506,7 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
               </p>
             </div>
           </div>
+          )}
         </div>
 
         {/* Details */}
@@ -785,10 +822,9 @@ export default function ShirtsPageContent() {
             The shirt is how you meet them. $25 a month is how you stay.
           </p>
           <p className="text-lg text-[#777] max-w-xl mx-auto leading-relaxed">
-            Heavyweight cotton, screen-printed, handmade to order. Every
-            Shirt ships with a unique Number pressed on the back,
-            and that Number belongs to a real Kid at the campus
-            in Northern Uganda.
+            {TEES_VIA_PRINTFUL
+              ? 'Heavyweight cotton, printed to order. Every Shirt ships with a unique Number printed on the back, and that Number belongs to a real Kid at the campus in Northern Uganda.'
+              : 'Heavyweight cotton, screen-printed, handmade to order. Every Shirt ships with a unique Number pressed on the back, and that Number belongs to a real Kid at the campus in Northern Uganda.'}
           </p>
         </div>
       </section>
@@ -840,7 +876,7 @@ export default function ShirtsPageContent() {
             {[
               {
                 q: 'What actually happens when I buy a Shirt?',
-                a: "You pick your color and size, and we ship you a hand-printed Shirt with a unique Number pressed on the back. That Number belongs to a real Child enrolled in our program in Northern Uganda. When the Shirt arrives, you flip it over, read your Number off the back, come back to the site, enter it, and meet them: their name, their face, their story. $25 supports school, meals, and medical care at the campus. $25 a month is how you stay: write to your Kid and see their handwritten replies, plus photos, report cards, and campus updates.",
+                a: `You pick your color and size, and we ship you a ${TEES_VIA_PRINTFUL ? 'Shirt with a unique Number printed' : 'hand-printed Shirt with a unique Number pressed'} on the back. That Number belongs to a real Child enrolled in our program in Northern Uganda. When the Shirt arrives, you flip it over, read your Number off the back, come back to the site, enter it, and meet them: their name, their face, their story. $25 supports school, meals, and medical care at the campus. $25 a month is how you stay: write to your Kid and see their handwritten replies, plus photos, report cards, and campus updates.`,
               },
               {
                 q: 'Where does the $25 actually go?',

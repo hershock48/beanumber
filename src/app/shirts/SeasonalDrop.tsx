@@ -13,6 +13,8 @@
 import { useState } from 'react';
 import { useCart } from '@/components/CartContext';
 import { PRODUCTS, type Product } from '@/lib/products';
+import { mockupPhoto } from '@/lib/mockups';
+import Image from 'next/image';
 
 function SeasonalCard({ product }: { product: Product }) {
   const [color, setColor] = useState(product.colors[0]);
@@ -40,12 +42,31 @@ function SeasonalCard({ product }: { product: Product }) {
   }
 
   const dark = color.ink === 'white';
+  const front = mockupPhoto(product.id, color.name, 'front');
+  const back = mockupPhoto(product.id, color.name, 'back');
 
   return (
     <div className="flex flex-col md:flex-row gap-6 md:gap-14 items-center" id={product.id}>
-      {/* Swatch stands in for a mockup: the garment color with the
-          number stamp. Printful's own mockups can replace this later. */}
+      {/* Printful mockups of the picked color, front and back. A color
+          without photos falls back to a swatch with the number stamp. */}
       <div className="flex-1 w-full">
+        {front && back ? (
+          <div className="grid grid-cols-2 gap-2 sm:gap-4">
+            {([['Front', front], ['Back', back]] as const).map(([label, src]) => (
+              <div key={label} className="p-2 sm:p-4 flex flex-col items-center border bg-[#fffdf8] border-[#e8e0d4]">
+                <Image
+                  src={src}
+                  alt={`${product.name} in ${color.name}, ${label.toLowerCase()}`}
+                  width={900}
+                  height={900}
+                  sizes="(min-width: 768px) 25vw, 50vw"
+                  className="w-full h-auto select-none"
+                />
+                <p className="text-xs text-[#999] mt-3 font-bold uppercase tracking-wider">{label}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
         <div
           className="aspect-[4/5] w-full flex flex-col items-center justify-center border transition-colors duration-300"
           style={{ backgroundColor: color.hex, borderColor: dark ? '#333' : '#e8e0d4' }}
@@ -66,6 +87,7 @@ function SeasonalCard({ product }: { product: Product }) {
             {product.name} · {color.name}
           </p>
         </div>
+        )}
         <p className="text-xs text-[#999] mt-3 text-center">
           Sample shown. Every piece is printed with its own number on the back.
         </p>

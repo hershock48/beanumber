@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PRODUCTS } from '../src/lib/products';
+import { mockupPhoto } from '../src/lib/mockups';
+
+// Every color of every product has a front and back photo, and the file is there.
+for (const p of PRODUCTS) {
+  for (const c of p.colors) {
+    for (const side of ['front', 'back'] as const) {
+      const src = mockupPhoto(p.id, c.name, side);
+      assert.ok(src, `${p.id} ${c.name} ${side}: no photo`);
+      assert.ok(fs.existsSync(path.join(__dirname, '../public', src)), `${src} missing`);
+    }
+  }
+}
+assert.equal(mockupPhoto('hoodie', 'Purple', 'front'), null);
+assert.equal(mockupPhoto('nope', null, 'front'), null);
+
+console.log('mockups: ok');
