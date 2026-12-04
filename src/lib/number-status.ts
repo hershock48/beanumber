@@ -25,6 +25,7 @@ import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { legacyIdForShirtNumber, resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 
 import {
+  isBanInbox,
   isReleasable,
   parseShirtNumbers,
   statusFor as statusForRule,
@@ -32,13 +33,15 @@ import {
   type NumberStatus,
 } from '@/lib/number-status-rules';
 
-export { isReleasable, parseShirtNumbers };
+export { isBanInbox, isReleasable, parseShirtNumbers };
 export type { NumberHold, NumberStatus };
 
 export interface NumberLookup {
   number: number;
   kidFirstName: string | null;
   kidDisplayName: string | null;
+  /** Held back for the auction: every claim is refused. */
+  reserved: boolean;
   /** Sponsorship rows that hold this number (Active, Holder, Cancelled). */
   holds: NumberHold[];
   /** Shirts sold with this number (fulfillments.order_number). */
@@ -48,14 +51,32 @@ export interface NumberLookup {
 }
 
 
-/** Everything we know about who holds number `n`. */
+/** Everything we know about who holds number `n`. Throws when the
+ *  database can't be read, so a failure is never mistaken for "no kid". */
 export async function lookupNumber(n: number): Promise<NumberLookup> {
-  const resolved = await resolveShirtNumberForClaim(n).catch(() => null);
+  const resolved = await resolveShirtNumberForClaim(n);
+  const cycleLegacy = n > CANONICAL_ROSTER_MAX ? legacyIdForShirtNumber(n) : null;
   const matches = [eq(sponsorships.claimedShirtNumber, n)];
   // Cycle numbers carry their per-number identity in child_id_legacy;
   // only claims write it, so it's a hold. Never for 1 to 53, where the
   // legacy id is the kid's own and co-sponsors carry it too.
-  if (n > CANONICAL_ROSTER_MAX) matches.push(eq(sponsorships.childIdLegacy, legacyIdForShirtNumber(n)));
+  if (cycleLegacy) matches.push(eq(sponsorships.childIdLegacy, cycleLegacy));
+  // Numbers 1 to 53: older Holder rows (email-only sign-in before the
+  // claimed number was recorded) point at the kid with no number. The
+  // email counts them as holding it, so Kevin has to see them here and
+  // be able to release them. Holder only: co-sponsors are Active.
+  if (!cycleLegacy && resolved) {
+    matches.push(
+      and(
+        eq(sponsorships.status, 'Holder'),
+        sql`${sponsorships.claimedShirtNumber} is null`,
+        or(
+          eq(sponsorships.childId, resolved.canonicalRow.id),
+          eq(sponsorships.childIdLegacy, resolved.childIdLegacy)
+        )
+      )!
+    );
+  }
 
   const [holdRows, orderRows, rosterRows] = await Promise.all([
     db
@@ -66,6 +87,8 @@ export async function lookupNumber(n: number): Promise<NumberLookup> {
         status: sponsorships.status,
         monthly: sponsorships.monthlyAmount,
         createdAt: sponsorships.createdAt,
+        claimed: sponsorships.claimedShirtNumber,
+        childIdLegacy: sponsorships.childIdLegacy,
       })
       .from(sponsorships)
       .where(and(inArray(sponsorships.status, ['Active', 'Holder', 'Cancelled']), or(...matches))),
@@ -91,16 +114,25 @@ export async function lookupNumber(n: number): Promise<NumberLookup> {
     number: n,
     kidFirstName: resolved?.firstName ?? null,
     kidDisplayName: resolved?.displayName ?? null,
+    reserved: Boolean(resolved?.reservedForAuction),
     holds: holdRows
       .filter(r => r.email)
-      .map(r => ({
-        sponsorshipId: r.id,
-        email: (r.email as string).trim().toLowerCase(),
-        name: r.name,
-        status: r.status || '',
-        monthlyAmount: Number(r.monthly || 0),
-        createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
-      })),
+      .map(r => {
+        const email = (r.email as string).trim().toLowerCase();
+        const status = r.status || '';
+        // Exactly what isNumberClaimedByOtherEmail counts.
+        const carriesNumber = r.claimed === n || (!!cycleLegacy && r.childIdLegacy === cycleLegacy);
+        return {
+          sponsorshipId: r.id,
+          email,
+          name: r.name,
+          status,
+          monthlyAmount: Number(r.monthly || 0),
+          createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
+          blocksClaim:
+            (status === 'Active' || status === 'Holder') && carriesNumber && !isBanInbox(email),
+        };
+      }),
     orders: orderRows.map(r => ({
       email: r.email ? r.email.trim().toLowerCase() : null,
       name: r.name,
@@ -119,7 +151,11 @@ export async function lookupNumber(n: number): Promise<NumberLookup> {
 
 /** What `email` can do about number `n`. */
 export function statusFor(email: string, lookup: NumberLookup): NumberStatus {
-  return statusForRule(email, !!(lookup.kidFirstName || lookup.kidDisplayName), lookup.holds);
+  return statusForRule(
+    email,
+    { exists: !!(lookup.kidFirstName || lookup.kidDisplayName), reserved: lookup.reserved },
+    lookup.holds
+  );
 }
 
 /** Recent number-check reports, newest first, for the admin page. */

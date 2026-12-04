@@ -16,6 +16,7 @@
 
 import { and, desc, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm';
 import { db } from './client';
+import { BAN_INBOX_EMAILS } from '../number-status-rules';
 import {
   children,
   childUpdates,
@@ -449,10 +450,12 @@ export async function isNumberClaimedOutsideEmails(
   excludingEmails: string[]
 ): Promise<boolean> {
   if (!Number.isFinite(shirtNumber)) return false;
-  const emailsLower = Array.from(
-    new Set(excludingEmails.map(e => e.trim().toLowerCase()).filter(Boolean))
-  );
-  if (emailsLower.length === 0) return false;
+  const viewerEmails = excludingEmails.map(e => e.trim().toLowerCase()).filter(Boolean);
+  if (viewerEmails.length === 0) return false;
+  // BAN's own inbox never blocks a claim: booth sales and Kevin's own
+  // $25 gifts were typed in under it, so the person with the shirt
+  // must still be able to claim (Kevin, 2026-12-04).
+  const emailsLower = Array.from(new Set([...viewerEmails, ...BAN_INBOX_EMAILS]));
   const numberMatches = [
     eq(sponsorships.claimedShirtNumber, shirtNumber),
     ...(cycleLegacyId

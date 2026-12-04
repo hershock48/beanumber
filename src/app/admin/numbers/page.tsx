@@ -15,6 +15,7 @@ import { redirect } from 'next/navigation';
 import { AdminShell } from '../_components/AdminShell';
 import { getAdminRole } from '@/lib/admin-session';
 import {
+  isBanInbox,
   isReleasable,
   lookupNumber,
   parseShirtNumbers,
@@ -80,6 +81,7 @@ export default async function NumbersPage({
               ) : (
                 <>No kid behind this number. It needs a batch before anyone can claim it.</>
               )}
+              {lookup.reserved ? <> Held back for the auction, so every claim is refused.</> : null}
             </p>
 
             <h3 className="text-xs font-bold uppercase tracking-[0.15em] text-[#888] mb-2">Claimed by</h3>
@@ -97,12 +99,22 @@ export default async function NumbersPage({
                         {h.monthlyAmount > 0 ? ` · $${h.monthlyAmount}/mo` : ''}
                         {h.createdAt ? ` · since ${day(h.createdAt)}` : ''}
                       </p>
+                      {!h.blocksClaim ? (
+                        <p className="text-xs text-[#777] mt-1">
+                          {h.status === 'Cancelled'
+                            ? 'Cancelled. Doesn’t stop anyone claiming, but their email still lists the number.'
+                            : isBanInbox(h.email)
+                              ? 'BAN’s own inbox. Never stops a buyer claiming.'
+                              : 'Points at this kid without the number. Doesn’t stop a claim, but their email lists the number.'}
+                        </p>
+                      ) : null}
                     </div>
                     {isReleasable(h) ? (
                       <ReleaseButton sponsorshipId={h.sponsorshipId} number={lookup.number} email={h.email} />
                     ) : (
                       <p className="text-xs text-[#777] max-w-[12rem] text-right">
-                        Pays monthly for this kid. Moving them changes who they sponsor, so do it by hand.
+                        Pays ${h.monthlyAmount} a month for this kid. Moving them changes who they sponsor, so
+                        do it by hand.
                       </p>
                     )}
                   </li>
@@ -161,7 +173,12 @@ export default async function NumbersPage({
                     </p>
                     {r.note ? <p className="text-sm text-[#555] mt-1">{r.note}</p> : null}
                     <p className="text-sm mt-2 flex flex-wrap gap-3">
-                      {parseShirtNumbers(r.reported).map(num => (
+                      {Array.from(
+                        new Set([
+                          ...parseShirtNumbers(r.reported),
+                          ...r.onFile.flatMap(s => parseShirtNumbers(s)),
+                        ])
+                      ).map(num => (
                         <Link key={num} href={`/admin/numbers?n=${num}`} className="underline font-bold">
                           Open #{num}
                         </Link>
