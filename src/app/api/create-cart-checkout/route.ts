@@ -70,8 +70,6 @@ function heldNumbersText(numbers: number[]): string {
 
 export async function POST(request: NextRequest) {
   try {
-    const stripe = await getStripe();
-
     const parsed = cartSchema.safeParse(await request.json());
     if (!parsed.success) {
       return NextResponse.json(
@@ -102,6 +100,9 @@ export async function POST(request: NextRequest) {
       }
       wantedNumbers.push(item.customNumber);
     }
+
+    // After the cart checks out, so a bad cart never reaches Stripe.
+    const stripe = await getStripe();
     const origin = request.headers.get('origin') || 'https://www.beanumber.org';
 
     const hasMonthlyForPromo = items.some(i => i.continueMonthly);
