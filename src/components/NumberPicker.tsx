@@ -8,6 +8,7 @@
 
 import { useState } from 'react';
 import { CUSTOM_NUMBER_PREMIUM, formatShirtNumber, parseWantedNumber } from '@/lib/custom-numbers';
+import { readHeldCheckout } from '@/lib/checkout-hold-client';
 
 export function NumberPicker({
   value,
@@ -72,7 +73,9 @@ export function NumberPicker({
     setChecking(true);
     setMessage(null);
     try {
-      const res = await fetch(`/api/shirts/number-check?n=${n}`, { cache: 'no-store' });
+      // The buyer's own earlier checkout may be holding this number for them.
+      const own = readHeldCheckout()?.sessionId;
+      const res = await fetch(`/api/shirts/number-check?n=${n}${own ? `&session=${encodeURIComponent(own)}` : ''}`, { cache: 'no-store' });
       const d = (await res.json()) as { ok?: boolean; message?: string };
       if (d.ok) {
         onChange(n);

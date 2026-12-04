@@ -7,6 +7,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { itemsJsonFromMetadata } from '@/lib/items-meta';
 import { itemsFromCheckoutMetadata } from '@/lib/cart-restore';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
     if (session.status !== 'expired' || session.metadata?.order_type !== 'cart') {
       return NextResponse.json({ items: [] });
     }
-    return NextResponse.json({ items: itemsFromCheckoutMetadata(session.metadata?.items_json) });
+    return NextResponse.json({ items: itemsFromCheckoutMetadata(itemsJsonFromMetadata(session.metadata)) });
   } catch (e) {
     console.warn('[shirts/restore] failed:', e instanceof Error ? e.message : e);
     return NextResponse.json({ items: [] }, { status: 404 });

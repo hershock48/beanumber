@@ -54,6 +54,25 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
   }
 
   try {
+    // The number goes on the file, so it is assigned before the order,
+    // and before anything here can fail: a paid row keeps the number its
+    // checkout held (or the one its buyer picked) through every retry.
+    const firstAssignment = row.orderNumber == null;
+    const shirtNumber = await assignNumberToFulfillment(fulfillmentId);
+    // A picked number someone else got first: the piece still ships on
+    // the next number, and Kevin refunds the premium. Only on the call
+    // that assigned it, so a retry never asks for a second refund.
+    const wanted = customNumberFromNotes(row.notes);
+    if (firstAssignment && wanted != null && wanted !== shirtNumber) {
+      await alertKevin(
+        `[BAN] Picked number ${formatShirtNumber(wanted)} was gone: refund $${CUSTOM_NUMBER_PREMIUM}`,
+        `<p>${esc(row.buyerName)} &lt;${esc(row.buyerEmail)}&gt; paid to pick ${formatShirtNumber(wanted)}, but another order had it by the time theirs was paid. Their piece is printing on ${formatShirtNumber(shirtNumber)} instead.</p>
+         <p>Refund the $${CUSTOM_NUMBER_PREMIUM} "Your number" line in Stripe and let them know.</p>`
+      );
+    }
+    // The next number up just moved: tell anyone watching for it.
+    if (firstAssignment) await notifyWatchers();
+
     if (!isPrintfulConfigured()) throw new Error('PRINTFUL_API_KEY is not set');
 
     const product = row.productId ? getProduct(row.productId) : null;
@@ -74,21 +93,6 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
     // The front file is drawn for this size's print area, so the globe
     // prints the same size on every size.
     const frontArea = frontAreaFor(product.garment, row.size || '');
-
-    // The number goes on the file, so it is assigned before the order.
-    const shirtNumber = await assignNumberToFulfillment(fulfillmentId);
-    // A picked number someone else got first: the piece still ships on
-    // the next number, and Kevin refunds the premium.
-    const wanted = customNumberFromNotes(row.notes);
-    if (wanted != null && wanted !== shirtNumber) {
-      await alertKevin(
-        `[BAN] Picked number ${formatShirtNumber(wanted)} was gone: refund ${CUSTOM_NUMBER_PREMIUM}`,
-        `<p>${esc(row.buyerName)} &lt;${esc(row.buyerEmail)}&gt; paid to pick ${formatShirtNumber(wanted)}, but another order had it by the time theirs was paid. Their piece is printing on ${formatShirtNumber(shirtNumber)} instead.</p>
-         <p>Refund the ${CUSTOM_NUMBER_PREMIUM} "Your number" line in Stripe and let them know.</p>`
-      );
-    }
-    // The next number up just moved: tell anyone watching for it.
-    await notifyWatchers();
 
     const input: PrintfulOrderInput = {
       external_id: fulfillmentId,

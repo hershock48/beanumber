@@ -104,14 +104,17 @@ async function takenInRange(q: Q, lo: number, hi: number): Promise<Set<number>> 
 }
 
 /**
- * True once migration 0022 has made number_holds. Asked before any
+ * True once migration 0022 has made number_holds with its `custom`
+ * column (an earlier draft of 0022 had none). Asked before any
  * holds query, because a failed query inside a transaction would abort
  * the whole number assignment. Cached once it is true.
  */
 let holdsTableSeen = false;
 async function holdsTableExists(q: Q): Promise<boolean> {
   if (holdsTableSeen) return true;
-  const res = await q.execute(sql`select to_regclass('public.number_holds') is not null as ok`);
+  const res = await q.execute(
+    sql`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'number_holds' and column_name = 'custom') as ok`
+  );
   const rows = (Array.isArray(res) ? res : (res as { rows?: unknown[] }).rows ?? []) as { ok?: boolean }[];
   holdsTableSeen = Boolean(rows[0]?.ok);
   return holdsTableSeen;
@@ -180,7 +183,9 @@ export async function assignNumberToFulfillment(fulfillmentId: string): Promise<
     }
 
     // Then the checkout's own holds, other than the numbers it picked.
-    if (pick == null && sessionId && hasHolds) {
+    // A row whose pick was lost skips these: they are the numbers the
+    // checkout page showed its other rows.
+    if (pick == null && wanted == null && sessionId && hasHolds) {
       const mine = await tx
         .select({ n: numberHolds.shirtNumber })
         .from(numberHolds)
@@ -276,7 +281,7 @@ export async function holdNextNumbers(count: number, releaseSessionId?: string |
  * the message; null when no batch is Active or migration 0022 is not
  * applied, because a pick could not be held.
  */
-export async function checkCustomNumber(n: number): Promise<{ verdict: CustomNumberVerdict; lo: number; hi: number } | null> {
+export async function checkCustomNumber(n: number, ownSessionId?: string | null): Promise<{ verdict: CustomNumberVerdict; lo: number; hi: number } | null> {
   let batch: BatchRecord;
   try {
     batch = await activeBatch();
@@ -288,13 +293,21 @@ export async function checkCustomNumber(n: number): Promise<{ verdict: CustomNum
   const hi = batch.endShirtNumber;
   if (n < lo || n > hi) return { verdict: 'outside', lo, hi };
   const taken = await takenInRange(db, n, n);
-  for (const h of await activeHolds(db, n, n)) taken.add(h);
+  for (const h of await activeHolds(db, n, n, ownSessionId)) taken.add(h);
   return { verdict: judgeCustomNumber(n, lo, hi, taken), lo, hi };
 }
 
 /** Tie a hold to the Stripe session it was made for. */
 export async function attachHoldToSession(holdId: string, sessionId: string): Promise<void> {
-  await db.update(numberHolds).set({ stripeSessionId: sessionId }).where(eq(numberHolds.holdId, holdId));
+  // One retry: an untied hold reads as someone else's, which would cost
+  // a buyer the number they picked.
+  const tie = () => db.update(numberHolds).set({ stripeSessionId: sessionId }).where(eq(numberHolds.holdId, holdId));
+  try {
+    await tie();
+  } catch {
+    await new Promise(r => setTimeout(r, 300));
+    await tie();
+  }
 }
 
 /** Let a hold go (its checkout failed to open). */

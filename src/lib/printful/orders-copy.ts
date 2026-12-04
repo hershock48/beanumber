@@ -56,7 +56,9 @@ export function packingSlipMessage(
 export const MONTHLY_NOTE = '+monthly';
 
 export function notesSayMonthly(notes: string | null | undefined): boolean {
-  return !!notes && notes.includes(MONTHLY_NOTE);
+  // First line only: the gift note and the picked number ride below it,
+  // and a buyer could type "+monthly" into the gift note.
+  return !!notes && notes.split('\n')[0].includes(MONTHLY_NOTE);
 }
 
 /**
@@ -104,7 +106,10 @@ function giftNoteLines(raw: string | null | undefined, from: string | null | und
   const note = cleanGiftNote(raw);
   if (!note) return [];
   const first = String(from ?? '').trim().split(/\s+/)[0] || '';
-  const signed = first && !note.toLowerCase().includes(first.toLowerCase());
+  // Already signed when the name stands as its own word ("Love, Jo",
+  // not the "jo" inside "Enjoy").
+  const named = first && new RegExp(`(^|[^\\p{L}])${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu').test(note);
+  const signed = first && !named;
   return [note, ...(signed ? [`From ${first}`] : []), '', '* * *', ''];
 }
 

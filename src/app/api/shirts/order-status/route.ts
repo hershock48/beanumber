@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { itemsJsonFromMetadata } from '@/lib/items-meta';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import {
@@ -108,7 +109,7 @@ export async function GET(request: NextRequest) {
 
       // Parse items_json for display
       try {
-        const itemsMeta = JSON.parse(session.metadata?.items_json || '[]');
+        const itemsMeta = JSON.parse(itemsJsonFromMetadata(session.metadata));
         if (itemsMeta.length === 1) {
           shirt = {
             name: itemsMeta[0].n || 'Be A Number shirt',

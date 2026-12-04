@@ -1,4 +1,5 @@
 import { shirtConfirmationEmail, type ShirtConfirmationData } from '@/lib/shirt-confirmation-email';
+import { itemsJsonFromMetadata } from '@/lib/items-meta';
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { sendEmail } from '@/lib/email';
@@ -1631,7 +1632,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // Multiple shirts in one payment-mode checkout. Each shirt gets its
       // own child assignment. Items with continueMonthly get a deferred
       // Stripe subscription created using the saved payment method.
-      const itemsJson = session.metadata?.items_json || '[]';
+      const itemsJson = itemsJsonFromMetadata(session.metadata);
       // Legacy sessions (pre-July 2026) carried n and c as separate
       // fields. New sessions omit both — they're derivable from s
       // (shirtId) via the SHIRT_NAMES map below. The type keeps both

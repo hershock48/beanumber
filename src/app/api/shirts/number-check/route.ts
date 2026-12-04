@@ -2,7 +2,8 @@
  * GET /api/shirts/number-check?n=318: can a buyer pick this number for
  * the back of their piece? For the cart's "Pick your number" box
  * (src/lib/custom-numbers.ts). Says only open, taken, or outside the
- * range: never who has a number or which kid it is.
+ * range: never who has a number or which kid it is. `session` is the
+ * buyer's own earlier checkout, whose holds are theirs, not taken.
  *
  * 404 while CUSTOM_NUMBERS_ON is false.
  */
@@ -22,7 +23,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const check = await checkCustomNumber(n);
+    const own = (request.nextUrl.searchParams.get('session') || '').slice(0, 200) || null;
+    const check = await checkCustomNumber(n, own);
     if (!check) {
       return NextResponse.json({ ok: false, number: n, message: 'Picking a number is closed right now. Your piece gets the next number up.' });
     }

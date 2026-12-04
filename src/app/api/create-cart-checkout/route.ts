@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { itemsJsonMetadata } from '@/lib/items-meta';
 import { z } from 'zod';
 import {
   canApplyPromoToCart,
@@ -151,8 +152,9 @@ export async function POST(request: NextRequest) {
     // and this whole array serializes into one string. `n` (name) is
     // derivable from `s` (product id) on the webhook side, so it is
     // omitted. `c` (color) is sent only for products with more than
-    // one color; the tees are one product per colorway. A 10-line
-    // cart stays around 450 chars, under the cap.
+    // one color; the tees are one product per colorway. A long cart
+    // of multi-color pieces can still pass it, so the string is split
+    // across keys (src/lib/items-meta.ts).
     const itemsMeta = items.map((item, i) => {
       const p = getProduct(item.shirtId);
       return {
@@ -208,7 +210,8 @@ export async function POST(request: NextRequest) {
       order_type: 'cart',
       item_count: String(items.length),
       monthly_count: String(monthlyCount),
-      items_json: JSON.stringify(itemsMeta),
+      // Split across items_json_2... when a long cart passes 500 chars.
+      ...itemsJsonMetadata(JSON.stringify(itemsMeta)),
       customer_name: name || '',
       ...(ref_code ? { ref_code } : {}),
       // Audit trail for the redemption: what code was applied, how

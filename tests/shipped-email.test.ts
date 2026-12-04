@@ -99,6 +99,12 @@ assert.match(giftSlip, /^Merry Christmas, Sam! Go meet them\.\nFrom Ronna\n/);
 assert.ok(giftSlip.indexOf('Merry') < giftSlip.indexOf('This Number has a name.'));
 // Already signed: no second signature.
 assert.doesNotMatch(packingSlipMessage('shirt', { giftNote: 'Love you! Ronna', giftFrom: 'Ronna Smith' }), /From Ronna/);
+assert.doesNotMatch(packingSlipMessage('shirt', { giftNote: 'Love, jo.', giftFrom: 'Jo Smith' }), /From Jo/);
+// A name inside another word is not a signature.
+assert.match(packingSlipMessage('shirt', { giftNote: 'Enjoy it!', giftFrom: 'Jo Smith' }), /^Enjoy it!\nFrom Jo\n/);
+// A gift note that says "+monthly" does not make the buyer a sponsor.
+assert.equal(notesSayMonthly(`Printful dropship${giftNoteNotesLine('+monthly forever')}`), false);
+assert.equal(notesSayMonthly(`[Market] Printful dropship ${MONTHLY_NOTE}\nCustom number: 318`), true);
 // No buyer name: the note alone.
 assert.match(packingSlipMessage('shirt', { giftNote: 'Love you!' }), /^Love you!\n\n/);
 // The longest note on the longest slip.
