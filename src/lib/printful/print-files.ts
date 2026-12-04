@@ -32,13 +32,18 @@
  */
 
 import { BACK_ART, GLOBE_ART, NUMBER_ART } from './print-art.generated';
+import { SLEEVE_ART } from './sleeve-art.generated';
 
 export const PRINT_VERSION = '2';
 
 const DPI = 300;
 
-export type Ink = 'white' | 'black';
-const INK_HEX: Record<Ink, string> = { white: '#ffffff', black: '#000000' };
+/**
+ * gold is the Gold Edition's ink: the site's gold, printed as a flat DTG
+ * color (Printful has no metallic DTG ink), on black garments only.
+ */
+export type Ink = 'white' | 'black' | 'gold';
+const INK_HEX: Record<Ink, string> = { white: '#ffffff', black: '#000000', gold: '#D4A843' };
 
 export type Garment = 'tee' | 'long-sleeve' | 'hoodie';
 
@@ -264,6 +269,31 @@ export function frontPlacementSvg(ink: Ink, area: FrontArea, design: FrontDesign
 </svg>`;
 }
 
+// ── Sleeve ──────────────────────────────────────────────────────
+
+/**
+ * The left-sleeve print: "Every Number has a name." in two lines
+ * (sleeve-art.generated.ts), on Printful's 4 x 3.5in short-sleeve area
+ * for the Gildan 5000. Sent as placement sleeve_left. Tees only: the
+ * long sleeve and hoodie sleeves are other shapes.
+ */
+export type SleevePrint = 'tagline';
+export const SLEEVE_PRINTS: readonly SleevePrint[] = ['tagline'];
+export const SLEEVE_PLACEMENT = 'sleeve_left';
+
+export function parseSleevePrint(value: string): SleevePrint | null {
+  return (SLEEVE_PRINTS as readonly string[]).includes(value) ? (value as SleevePrint) : null;
+}
+
+export function sleevePlacementSvg(ink: Ink): string {
+  const color = INK_HEX[ink];
+  const w = px(SLEEVE_ART.areaIn.w);
+  const h = px(SLEEVE_ART.areaIn.h);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  <g fill="${color}" stroke="none" transform="scale(${DPI / SLEEVE_ART.unitsPerIn})">${SLEEVE_ART.svg}</g>
+</svg>`;
+}
+
 /** Rasterize an SVG string to a PNG buffer with resvg. Everything is paths, so no fonts are loaded. */
 export async function renderPng(svg: string): Promise<Buffer> {
   const { Resvg } = await import('@resvg/resvg-js');
@@ -290,6 +320,10 @@ export function frontPlacementUrl(ink: Ink, area: FrontArea, design: FrontDesign
   return `${siteUrl()}/print/front/${design}.png?ink=${ink}&area=${area.key}&v=${PRINT_VERSION}`;
 }
 
+export function sleevePlacementUrl(ink: Ink, print: SleevePrint = 'tagline'): string {
+  return `${siteUrl()}/print/sleeve/${print}.png?ink=${ink}&v=${PRINT_VERSION}`;
+}
+
 export function parseInk(value: string | null): Ink {
-  return value === 'black' ? 'black' : 'white';
+  return value === 'black' || value === 'gold' ? value : 'white';
 }

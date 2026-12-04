@@ -15,9 +15,15 @@ import {
   frontPlacementUrl,
   numberLabel,
   parseFrontArea,
+  parseInk,
+  parseSleevePrint,
   PRINT_VERSION,
+  SLEEVE_PLACEMENT,
+  sleevePlacementSvg,
+  sleevePlacementUrl,
 } from '../src/lib/printful/print-files';
 import { BACK_ART } from '../src/lib/printful/print-art.generated';
+import { SLEEVE_ART } from '../src/lib/printful/sleeve-art.generated';
 import { PRODUCTS } from '../src/lib/products';
 
 // Tees (Gildan 5000): one 12 x 16 area for every adult size and youth L/XL;
@@ -101,5 +107,36 @@ for (const p of PRODUCTS) {
   if (p.garment === 'tee') assert.notEqual(p.frontDesign, 'ornament', p.id);
   else assert.equal(p.frontDesign, 'ornament', p.id);
 }
+
+// ── Gold Edition: gold ink and the left-sleeve tagline.
+assert.equal(parseInk('gold'), 'gold');
+assert.equal(parseInk('purple'), 'white');
+assert.match(backPlacementSvg(305, 'gold'), /fill="#D4A843"/);
+assert.match(frontPlacementSvg('gold', FRONT_AREAS.tee), /fill="#D4A843"/);
+assert.equal(parseSleevePrint('tagline'), 'tagline');
+assert.equal(parseSleevePrint('constructor'), null);
+const sleeve = sleevePlacementSvg('gold');
+assert.match(sleeve, /width="1200" height="1050"/); // 4 x 3.5in at 300 DPI
+assert.match(sleeve, /fill="#D4A843"/);
+assert.equal(SLEEVE_ART.text, 'Every Number has a name.');
+// resvg silently drops a shape scaled under about 0.0003: keep every
+// scale in the sleeve art well above that (the art is in 1/100in units).
+for (const m of SLEEVE_ART.svg.matchAll(/scale\(([\d.]+)\)/g)) assert.ok(Number(m[1]) > 0.001, `scale ${m[1]}`);
+assert.ok(SLEEVE_ART.inkIn.left >= 0 && SLEEVE_ART.inkIn.left + SLEEVE_ART.inkIn.w <= SLEEVE_ART.areaIn.w);
+assert.ok(SLEEVE_ART.inkIn.bottom < SLEEVE_ART.areaIn.h);
+assert.match(sleevePlacementUrl('gold'), new RegExp(`/print/sleeve/tagline\\.png\\?ink=gold&v=${PRINT_VERSION}$`));
+assert.equal(SLEEVE_PLACEMENT, 'sleeve_left');
+const gold = PRODUCTS.find(p => p.id === 'gold');
+assert.ok(gold, 'Gold Edition exists');
+assert.equal(gold.garment, 'tee');
+assert.equal(gold.fulfillment, 'printful');
+assert.equal(gold.sleevePrint, 'tagline');
+assert.equal(gold.available, false); // hidden until Kevin sets the price
+for (const c of gold.colors) {
+  assert.equal(c.ink, 'gold');
+  for (const z of gold.sizes) assert.equal(typeof c.printfulVariants?.[z], 'number', z);
+}
+// Only the Gold Edition carries a sleeve print.
+for (const p of PRODUCTS) if (p.id !== 'gold') assert.equal(p.sleevePrint, undefined, p.id);
 
 console.log('print-files: ok');

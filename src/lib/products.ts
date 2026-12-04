@@ -24,7 +24,7 @@
  */
 
 import { PRINTFUL_VARIANTS } from './printful/catalog-variants';
-import type { FrontDesign } from './printful/print-files';
+import type { FrontDesign, Ink, SleevePrint } from './printful/print-files';
 
 export type FulfillmentSource = 'inhouse' | 'printful';
 
@@ -33,8 +33,8 @@ export interface ProductColor {
   name: string;
   /** Swatch for the storefront. */
   hex: string;
-  /** Ink color for the print files: white on dark garments, black on light. */
-  ink: 'white' | 'black';
+  /** Ink color for the print files: white on dark garments, black on light, gold on the Gold Edition. */
+  ink: Ink;
   /** Printful catalog variant id per size. Tees carry them even while in-house (TEES_VIA_PRINTFUL). */
   printfulVariants?: Record<string, number>;
 }
@@ -60,6 +60,8 @@ export interface Product {
    * back to 'globe' (or drop the line) after Christmas.
    */
   frontDesign?: FrontDesign;
+  /** A left-sleeve print (tees only): the Gold Edition carries the tagline. */
+  sleevePrint?: SleevePrint;
   /** Shown on /shirts. Seasonal pieces stay hidden until Kevin rules on price and colors. */
   available: boolean;
 }
@@ -141,7 +143,7 @@ function tee(id: string, name: string, hex: string, ink: 'white' | 'black'): Pro
 
 function printfulColors(
   key: keyof typeof PRINTFUL_VARIANTS,
-  inks: Record<string, 'white' | 'black'>
+  inks: Record<string, Ink>
 ): ProductColor[] {
   const entry = PRINTFUL_VARIANTS[key];
   return Object.entries(entry.colors).map(([name, c]) => ({
@@ -157,6 +159,28 @@ export const PRODUCTS: Product[] = [
   tee('meadow', 'Meadow', '#5f7a4a', 'white'),
   tee('blossom', 'Blossom', '#e8b4c0', 'black'),
   tee('sky', 'Sky', '#9ec5e8', 'black'),
+  {
+    // The Gold Edition (2026-12-04): the tee in black with every print in
+    // gold, plus "Every Number has a name." on the left sleeve. Printed to
+    // order whatever TEES_VIA_PRINTFUL says. Adult sizes only: the youth
+    // tee is a different garment with a smaller sleeve.
+    // PLACEHOLDER price: lands at about $23 from Printful (Gildan 5000
+    // black $9.44, back print $5.95, left sleeve $2.49, US shipping from
+    // $4.95). Kevin to confirm. Hidden until he does.
+    id: 'gold',
+    name: 'Gold Edition',
+    design: 'Gold Edition',
+    garment: 'tee',
+    price: 40,
+    description:
+      'Our tee in black with every line printed in gold, and "Every Number has a name." down the left sleeve. Printed to order with a unique number on the back. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you meet them.',
+    sizes: ADULT_SIZES,
+    colors: [{ name: 'Black', hex: '#141313', ink: 'gold', printfulVariants: PRINTFUL_VARIANTS.tee.colors.Black.sizes }],
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.tee.productId,
+    sleevePrint: 'tagline',
+    available: false,
+  },
   {
     id: 'long-sleeve',
     name: 'Long sleeve',

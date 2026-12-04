@@ -23,7 +23,7 @@ import { notifyWatchers } from '@/lib/number-watch';
 import { CUSTOM_NUMBER_PREMIUM, customNumberFromNotes, formatShirtNumber } from '@/lib/custom-numbers';
 import { PACKING_SLIP_LOGO, giftNoteFromNotes, notesSayMonthly, packingSlipMessage } from './orders-copy';
 import { pieceName } from './shipped-email';
-import { backAreaFor, backPlacementUrl, frontAreaFor, frontPlacementUrl } from './print-files';
+import { SLEEVE_PLACEMENT, backAreaFor, backPlacementUrl, frontAreaFor, frontPlacementUrl, sleevePlacementUrl } from './print-files';
 import {
   createOrder,
   isPrintfulConfigured,
@@ -115,6 +115,10 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
           files: [
             { type: frontArea.placement, url: frontPlacementUrl(color.ink, frontArea, product.frontDesign ?? 'globe') },
             { type: 'back', url: backPlacementUrl(shirtNumber, color.ink, backAreaFor(product.garment, row.size || '')) },
+            // The Gold Edition's tagline down the left sleeve.
+            ...(product.sleevePrint && product.garment === 'tee'
+              ? [{ type: SLEEVE_PLACEMENT, url: sleevePlacementUrl(color.ink, product.sleevePrint) }]
+              : []),
           ],
         },
       ],

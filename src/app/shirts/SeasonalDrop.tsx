@@ -41,7 +41,8 @@ function SeasonalCard({ product }: { product: Product }) {
     setTimeout(() => setJustAdded(false), 1500);
   }
 
-  const dark = color.ink === 'white';
+  // White and gold ink both go on dark garments.
+  const dark = color.ink !== 'black';
   const front = mockupPhoto(product.id, color.name, 'front');
   const back = mockupPhoto(product.id, color.name, 'back');
 
@@ -166,8 +167,9 @@ function SeasonalCard({ product }: { product: Product }) {
 }
 
 export function SeasonalDrop() {
-  // Tees have their own cards above, even once they print at Printful.
-  const seasonal = PRODUCTS.filter(p => p.fulfillment === 'printful' && p.available && p.garment !== 'tee');
+  // The colorway tees have their own cards above, even once they print
+  // at Printful. The Gold Edition is a tee but shows here with the drop.
+  const seasonal = PRODUCTS.filter(p => p.fulfillment === 'printful' && p.available && (p.garment !== 'tee' || !!p.sleevePrint));
   if (seasonal.length === 0) return null;
   return (
     <section className="px-5 pb-24 border-t border-[#e8e0d4] pt-16">
