@@ -74,7 +74,7 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
     `
     : `
               ${multi
-                ? `<p>When they arrive, look at the back of each one. Every piece has its own number ${orderData.printful ? 'printed' : 'pressed'} below the main design, and every number belongs to a different child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter each number, and meet them: their names, their faces, their stories.</p>
+                ? `<p>When they arrive, look at the back of each one. Every piece has its own number ${orderData.printful ? 'printed' : 'pressed'} below the main design, and every number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter each number, and meet them: their names, their faces, their stories.</p>
               <p>Your order supports school, meals, and medical care for the kids on that campus. The numbers on the back are your way in.</p>`
                 : `<p>When it arrives, look at the back. There&rsquo;s a number ${orderData.printful ? 'printed' : 'pressed'} below the main design, and that number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter your number, and meet them: their name, their face, their story.</p>
               <p>Your order supports school, meals, and medical care for the kids on that campus. The number on the back is your way in.</p>`}

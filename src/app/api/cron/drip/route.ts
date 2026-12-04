@@ -415,7 +415,7 @@ function shirtSponsorEmail(
           <p style="margin-top: 0;">Hey ${firstName},</p>
           ${multi
             ? `<p>Your ${numbers.length} shirts shipped, so they should be with you any day now if they aren&rsquo;t already.</p>
-               <p>When they arrive, check the back of each one. Every shirt has a different number ${PUT_ON} below the main design, and every number belongs to a different child at our campus in Northern Uganda. You&rsquo;ll come back to the site, enter each number, and meet them.</p>`
+               <p>When they arrive, check the back of each one. Every shirt has a different number ${PUT_ON} below the main design, and every number belongs to a real child at our campus in Northern Uganda. You&rsquo;ll come back to the site, enter each number, and meet them.</p>`
             : `<p>Your shirt shipped, so it should be with you any day now if it isn&rsquo;t already.</p>
                <p>When it arrives, check the back of the shirt. There&rsquo;s a number ${PUT_ON} below the main design, and that number belongs to a real child at our campus in Northern Uganda. You&rsquo;ll come back to the site, enter the number, and meet them.</p>`
           }
@@ -431,7 +431,7 @@ function shirtSponsorEmail(
         html: wrapEmail(`
           <p style="margin-top: 0;">Hey ${firstName},</p>
           ${multi
-            ? `<p>Your shirts should be there by now. Each one has a different number ${PUT_ON} on the back, and each number belongs to a different child at the campus. Enter each number at <a href="${SITE_URL}" style="color: #D4A843; font-weight: bold;">beanumber.org</a> to meet the kid behind it.</p>
+            ? `<p>Your shirts should be there by now. Each one has a different number ${PUT_ON} on the back, and each number belongs to a real child at the campus. Enter each number at <a href="${SITE_URL}" style="color: #D4A843; font-weight: bold;">beanumber.org</a> to meet the kid behind it.</p>
                <p>Your sponsorship is already supporting school fees, meals, and medical care for the children at the campus.</p>`
             : `<p>Your shirt should be there by now, and if it is, you&rsquo;ve seen the number on the back. That number is your kid. Enter it at <a href="${SITE_URL}" style="color: #D4A843; font-weight: bold;">beanumber.org</a> to meet them.</p>
                <p>Your sponsorship is already supporting school fees, meals, and medical care at the campus.</p>`
