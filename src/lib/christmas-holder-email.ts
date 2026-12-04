@@ -427,27 +427,63 @@ function kidLink(k: HolderKid, signIn: boolean): string {
   return `${SITE_URL}/children/${k.number}`;
 }
 
+// The look matches the Christmas card on the kid page (Kevin,
+// 2026-12-04: "make it look and feel more christmas-y"): a dark panel
+// (#1a1208) with a string of colored lights across the top, the gold
+// label and button, then the letter on white below it. The lights are
+// a PNG drawn from ChristmasLights.tsx's own curve and colors, since
+// email can't run that CSS. Every image is on Supabase Storage, where
+// the kid photos live: Gmail's image proxy never showed a beanumber.org
+// image in the test send (the site's bot protection turns it away).
+const ASSETS =
+  'https://ttsnwphctjcbtiyijmdf.supabase.co/storage/v1/object/public/children-photos/newsletter-body/christmas-2026';
+const LIGHTS_URL = `${ASSETS}/1796395487505-string-lights.png`;
+// The /christmas hero, four kids in their sandals and flip-flops (Kevin
+// picked it 2026-12-04). 1120px JPEG, 103 KB; JPEG because desktop
+// Outlook shows neither WebP nor AVIF.
+const CAMPUS_PHOTO_URL = `${ASSETS}/1796395369232-kids-in-sandals.jpg`;
+
+const DARK = '#1a1208';
+const GOLD = '#D4A843';
+
 function button(href: string, label: string): string {
-  return `<p style="margin: 24px 0;"><a href="${esc(href)}" style="display: inline-block; background: #D4A843; color: #0d0d0d; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; padding: 14px 28px; text-decoration: none; font-size: 13px; font-family: Georgia, serif;">${label}</a></p>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 24px 0 0 0;"><tr><td bgcolor="${GOLD}" style="background: ${GOLD};"><a href="${esc(href)}" style="display: inline-block; color: #0d0d0d; font-weight: bold; text-transform: uppercase; letter-spacing: 0.06em; padding: 14px 26px; text-decoration: none; font-size: 13px; font-family: Georgia, serif;">${label}</a></td></tr></table>`;
 }
 
-function photo(k: HolderKid, size: number): string {
+function kidPhoto(k: HolderKid): string {
   if (!k.photoUrl) return '';
-  return `<img src="${esc(k.photoUrl)}" alt="${esc(kidName(k))}" width="${size}" height="${size}" style="display:block;width:${size}px;height:${size}px;object-fit:cover;border-radius:6px;margin:0 0 20px 0;">`;
+  return `<img src="${esc(k.photoUrl)}" alt="${esc(kidName(k))}" width="150" height="150" style="display:block;width:150px;height:150px;object-fit:cover;border-radius:6px;border:3px solid ${GOLD};margin:0 0 22px 0;">`;
 }
 
-function wrap(body: string): string {
+function campusPhoto(): string {
+  return `<img src="${CAMPUS_PHOTO_URL}" alt="Four kids from the campus standing arm in arm" width="496" style="display:block;width:100%;max-width:496px;height:auto;border-radius:4px;margin:0 0 22px 0;">`;
+}
+
+function wrap(header: string, body: string): string {
   return `<!DOCTYPE html>
 <html>
   <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
-  <body style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
-    ${body}
-    <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
-    <p style="font-size: 12px; color: #999; line-height: 1.5;">
-      Be A Number, International<br>
-      <a href="${SITE_URL}" style="color: #D4A843;">beanumber.org</a> &nbsp;&middot;&nbsp;
-      <a href="mailto:Kevin@beanumber.org" style="color: #D4A843;">Kevin@beanumber.org</a>
-    </p>
+  <body style="margin: 0; padding: 0; background: #f3ede4;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f3ede4" style="background: #f3ede4;">
+      <tr><td align="center" style="padding: 24px 10px;">
+        <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 560px;">
+          <tr><td bgcolor="${DARK}" style="background: ${DARK}; padding: 0; line-height: 0;">
+            <img src="${LIGHTS_URL}" alt="" width="560" style="display: block; width: 100%; max-width: 560px; height: auto;">
+          </td></tr>
+          <tr><td bgcolor="${DARK}" style="background: ${DARK}; padding: 10px 32px 34px 32px; font-family: Georgia, 'Times New Roman', serif; color: #ffffff;">
+            ${header}
+          </td></tr>
+          <tr><td bgcolor="#ffffff" style="background: #ffffff; padding: 30px 32px 26px 32px; font-family: Georgia, 'Times New Roman', serif; font-size: 16px; line-height: 1.7; color: #333333;">
+            ${body}
+          </td></tr>
+          <tr><td style="padding: 18px 32px; font-family: Georgia, serif; font-size: 12px; line-height: 1.5; color: #8a8072;">
+            Be A Number, International<br>
+            <a href="${SITE_URL}" style="color: #8a8072;">beanumber.org</a> &nbsp;&middot;&nbsp;
+            <a href="mailto:Kevin@beanumber.org" style="color: #8a8072;">Kevin@beanumber.org</a>
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
   </body>
 </html>`;
 }
@@ -494,83 +530,91 @@ export function renderChristmasEmail(
     subject = `Christmas giving closes ${closes}`;
   }
 
-  // Opening paragraph: the present.
-  const presentLine = r.gave
-    ? `<p>Thank you for giving toward Christmas at the campus. Every kid there gets a new set of clothes and a pair of shoes this year, and you helped buy them.</p>`
+  // ── The dark Christmas panel ──
+  const label = `<p style="margin: 0 0 18px 0; font-size: 11px; font-weight: bold; letter-spacing: 0.22em; text-transform: uppercase; color: ${GOLD};">Christmas at the campus</p>`;
+
+  const headline = r.gave
+    ? 'Thank you for Christmas at the campus.'
     : one
-      ? `<p>$${CHRISTMAS.perKidCost} buys ${esc(kidName(one))} a Christmas present this year: a new set of clothes and a pair of shoes. Every kid at the campus gets the same present, paid for from one fund.</p>`
-      : `<p>$${CHRISTMAS.perKidCost} buys one kid at the campus a Christmas present this year: a new set of clothes and a pair of shoes. Every kid gets the same present, paid for from one fund.</p>`;
+      ? `$${CHRISTMAS.perKidCost} buys ${esc(kidName(one))} a Christmas present.`
+      : `$${CHRISTMAS.perKidCost} buys a kid at the campus a Christmas present.`;
 
-  const lead =
+  const deadline =
     wave === 'last' && !r.gave
-      ? `<p>Christmas giving for the campus closes ${esc(closes)}.</p>`
-      : wave === 'reminder'
-        ? `<p>Christmas giving for the campus is open until ${esc(closes)}.</p>`
+      ? `Christmas giving closes ${esc(closes)}. `
+      : wave === 'reminder' && !r.gave
+        ? `Open until ${esc(closes)}. `
         : '';
+  const sub = r.gave
+    ? 'Every kid at the campus gets a new set of clothes and a pair of shoes this year, and you helped buy them.'
+    : `${deadline}A new set of clothes and a pair of shoes. Every kid at the campus gets the same present, paid for from one fund.`;
 
-  // The card.
+  let headerButton = '';
+  if (one) {
+    headerButton = button(
+      kidLink(one, opts.signIn),
+      r.gave
+        ? `Send ${esc(kidName(one))} a Christmas card`
+        : `Go to ${possessive(esc(kidName(one)))} page`
+    );
+  } else if (kids.length === 0 && !r.gave) {
+    headerButton = button(`${SITE_URL}/christmas`, 'Give a Christmas present');
+  }
+
+  const header = `
+    ${label}
+    ${one ? kidPhoto(one) : campusPhoto()}
+    <h1 style="margin: 0 0 12px 0; font-family: Georgia, 'Times New Roman', serif; font-size: 28px; line-height: 1.25; font-weight: normal; color: #ffffff;">${headline}</h1>
+    <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #e8dccb;">${sub}</p>
+    ${headerButton}
+  `;
+
+  // ── The letter ──
   const cardLine = one
-    ? `<p>${r.gave ? 'One more thing you can do: ' : 'You can also '}send ${esc(kidName(one))} a Christmas card. Type it on ${possessive(esc(kidName(one)))} page or upload a photo of a card you made, and ${esc(kidName(one))} writes back by hand.</p>`
+    ? `<p style="margin: 0 0 16px 0;">${r.gave ? 'One more thing you can do: ' : 'You can also '}send ${esc(kidName(one))} a Christmas card. Type it on ${possessive(esc(kidName(one)))} page or upload a photo of a card you made, and ${esc(kidName(one))} writes back by hand.</p>`
     : kids.length > 1
-      ? `<p>${r.gave ? 'One more thing you can do: ' : 'You can also '}send ${esc(joinNames(names))} a Christmas card. Type it on their page or upload a photo of a card you made, and they write back by hand.</p>`
+      ? `<p style="margin: 0 0 16px 0;">${r.gave ? 'One more thing you can do: ' : 'You can also '}send ${esc(joinNames(names))} a Christmas card. Type it on their page or upload a photo of a card you made, and they write back by hand.</p>`
       : '';
 
-  // Links.
-  let links: string;
-  if (one) {
-    links = button(kidLink(one, opts.signIn), `Go to ${possessive(esc(kidName(one)))} page`);
-  } else if (kids.length > 1) {
-    links = kids
+  let kidRows = '';
+  if (kids.length > 1) {
+    kidRows = kids
       .map(k => {
         const img = k.photoUrl
-          ? `<td width="64" style="padding: 0 14px 0 0; vertical-align: middle;"><img src="${esc(k.photoUrl)}" alt="${esc(kidName(k))}" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:cover;border-radius:6px;"></td>`
+          ? `<td width="66" style="padding: 0 14px 0 0; vertical-align: middle;"><img src="${esc(k.photoUrl)}" alt="${esc(kidName(k))}" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:cover;border-radius:6px;border:2px solid ${GOLD};"></td>`
           : '';
         return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 12px 0;"><tr>${img}<td style="vertical-align: middle;"><a href="${esc(kidLink(k, opts.signIn))}" style="color: #0d0d0d; font-weight: bold;">Go to ${possessive(esc(kidName(k)))} page</a><br><span style="font-size: 13px; color: #777;">#${k.number}</span></td></tr></table>`;
       })
       .join('');
-    links = `<div style="margin: 24px 0;">${links}</div>`;
-  } else {
-    links = button(`${SITE_URL}/christmas`, 'Give a Christmas present');
+    kidRows = `<div style="margin: 20px 0 8px 0;">${kidRows}</div>`;
   }
 
-  // The number check.
   const checkUrl = `${SITE_URL}/number-check?t=${encodeURIComponent(
     makeNumberCheckToken(opts.numberCheckEmail)
   )}`;
   let check = '';
   if (!r.reportedNumber) {
     const heldList = joinNames(held.map(k => `#${k.number}`));
-    const body = held.length
+    const linkStyle = 'color: #0d0d0d; font-weight: bold;';
+    const text = held.length
       ? `We moved to a new system this year and want to make sure our records are right. We have you down for <strong>${heldList}</strong>. ${
           held.length > 1
-            ? `If those aren&rsquo;t the numbers on your shirts, <a href="${esc(checkUrl)}" style="color: #0d0d0d; font-weight: bold;">tell us the right ones</a>`
-            : `If that&rsquo;s not the number on your shirt, <a href="${esc(checkUrl)}" style="color: #0d0d0d; font-weight: bold;">tell us the right one</a>`
+            ? `If those aren&rsquo;t the numbers on your shirts, <a href="${esc(checkUrl)}" style="${linkStyle}">tell us the right ones</a>`
+            : `If that&rsquo;s not the number on your shirt, <a href="${esc(checkUrl)}" style="${linkStyle}">tell us the right one</a>`
         } or reply to this email.`
-      : `We moved to a new system this year and don&rsquo;t have the number on your shirt in our records. <a href="${esc(checkUrl)}" style="color: #0d0d0d; font-weight: bold;">Tell us your number</a> or reply to this email with it, and we&rsquo;ll connect you to your kid&rsquo;s page.`;
-    check = `<div style="background: #FFF8F0; border: 1px solid #e8e0d4; border-radius: 4px; padding: 16px 18px; margin: 28px 0; font-size: 15px;"><p style="margin: 0;">${wave === 'first' ? '<strong>One quick check.</strong> ' : ''}${body}</p></div>`;
+      : `We moved to a new system this year and don&rsquo;t have the number on your shirt in our records. <a href="${esc(checkUrl)}" style="${linkStyle}">Tell us your number</a> or reply to this email with it, and we&rsquo;ll connect you to your kid&rsquo;s page.`;
+    check = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 22px 0;"><tr><td bgcolor="#FFF8F0" style="background: #FFF8F0; border: 1px solid #e8e0d4; border-left: 3px solid ${GOLD}; padding: 16px 18px; font-size: 15px; line-height: 1.6;">${wave === 'first' ? '<strong>One quick check.</strong> ' : ''}${text}</td></tr></table>`;
   }
 
-  // No single kid to lead with (several kids, or no number on file):
-  // the /christmas hero, four kids in their sandals and flip-flops.
-  // Kevin picked it 2026-12-04. Served from Supabase Storage, where the
-  // kid photos live, not from beanumber.org: Gmail's image proxy never
-  // showed the beanumber.org copy in the test send (the site's bot
-  // protection turns the proxy away). A 1120px JPEG, 103 KB; plain
-  // JPEG because desktop Outlook shows neither WebP nor AVIF.
-  const campusPhoto = `<img src="https://ttsnwphctjcbtiyijmdf.supabase.co/storage/v1/object/public/children-photos/newsletter-body/christmas-2026/1796395369232-kids-in-sandals.jpg" alt="Four kids from the campus standing arm in arm" width="560" style="display:block;width:100%;max-width:560px;height:auto;border-radius:4px;margin:0 0 24px 0;">`;
-
-  const html = wrap(`
-    ${one ? photo(one, 160) : campusPhoto}
-    <p style="margin-top: 0;">${hello}</p>
-    ${lead}
-    ${presentLine}
+  const body = `
+    <p style="margin: 0 0 16px 0;">${hello}</p>
     ${cardLine}
-    ${links}
+    ${kidRows}
     ${check}
-    <p>Kevin</p>
-  `);
+    <p style="margin: 22px 0 0 0;">Merry Christmas,<br>Kevin</p>
+  `;
 
-  return { subject, html };
+  return { subject, html: wrap(header, body) };
 }
 
 // ─── Sending ────────────────────────────────────────────────────
