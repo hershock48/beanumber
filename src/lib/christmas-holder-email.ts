@@ -541,17 +541,23 @@ export function renderChristmasEmail(
   if (!r.reportedNumber) {
     const heldList = joinNames(held.map(k => `#${k.number}`));
     const body = held.length
-      ? `We moved to a new system this year and want to make sure our records are right. We have you down for <strong>${heldList}</strong>. If that&rsquo;s not the number on your shirt, <a href="${esc(checkUrl)}" style="color: #0d0d0d; font-weight: bold;">tell us the right one</a> or reply to this email.`
+      ? `We moved to a new system this year and want to make sure our records are right. We have you down for <strong>${heldList}</strong>. ${
+          held.length > 1
+            ? `If those aren&rsquo;t the numbers on your shirts, <a href="${esc(checkUrl)}" style="color: #0d0d0d; font-weight: bold;">tell us the right ones</a>`
+            : `If that&rsquo;s not the number on your shirt, <a href="${esc(checkUrl)}" style="color: #0d0d0d; font-weight: bold;">tell us the right one</a>`
+        } or reply to this email.`
       : `We moved to a new system this year and don&rsquo;t have the number on your shirt in our records. <a href="${esc(checkUrl)}" style="color: #0d0d0d; font-weight: bold;">Tell us your number</a> or reply to this email with it, and we&rsquo;ll connect you to your kid&rsquo;s page.`;
     check = `<div style="background: #FFF8F0; border: 1px solid #e8e0d4; border-radius: 4px; padding: 16px 18px; margin: 28px 0; font-size: 15px;"><p style="margin: 0;">${wave === 'first' ? '<strong>One quick check.</strong> ' : ''}${body}</p></div>`;
   }
 
   // No single kid to lead with (several kids, or no number on file):
   // the /christmas hero, four kids in their sandals and flip-flops.
-  // Kevin picked it 2026-12-04. The plain JPEG (372 KB), not Next's
-  // image optimizer: that serves WebP/AVIF to clients that ask, and
-  // desktop Outlook shows neither.
-  const campusPhoto = `<img src="${SITE_URL}/images/story/kids-hugging.jpg" alt="Four kids from the campus standing arm in arm" width="560" style="display:block;width:100%;max-width:560px;height:auto;border-radius:4px;margin:0 0 24px 0;">`;
+  // Kevin picked it 2026-12-04. Served from Supabase Storage, where the
+  // kid photos live, not from beanumber.org: Gmail's image proxy never
+  // showed the beanumber.org copy in the test send (the site's bot
+  // protection turns the proxy away). A 1120px JPEG, 103 KB; plain
+  // JPEG because desktop Outlook shows neither WebP nor AVIF.
+  const campusPhoto = `<img src="https://ttsnwphctjcbtiyijmdf.supabase.co/storage/v1/object/public/children-photos/newsletter-body/christmas-2026/1796395369232-kids-in-sandals.jpg" alt="Four kids from the campus standing arm in arm" width="560" style="display:block;width:100%;max-width:560px;height:auto;border-radius:4px;margin:0 0 24px 0;">`;
 
   const html = wrap(`
     ${one ? photo(one, 160) : campusPhoto}
