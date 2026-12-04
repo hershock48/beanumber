@@ -70,14 +70,14 @@ export function isWorn(productId: string | null): boolean {
 const label = (text: string) =>
   `<p style="color: ${GOLD}; font-weight: bold; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; margin: 32px 0 14px;">${text}</p>`;
 
-/** Kevin's youth founder letter, for the kid wearing a youth size. */
-const YOUTH_NOTE = `
+/** Kevin's youth founder letter, for the kid wearing a youth size. Says their piece: "your hoodie". */
+const youthNote = (piece: string) => `
           ${label('For the kid wearing it')}
           <div style="border-left: 3px solid ${GOLD}; padding: 2px 0 2px 18px; color: #444;">
             <p style="margin-top: 0;">Hey there!</p>
-            <p>I am so happy you have your shirt! I want you to know that the kid on the other end is very excited to meet you :)</p>
+            <p>I am so happy you have your ${piece}! I want you to know that the kid on the other end is very excited to meet you :)</p>
             <p>I started Be A Number almost 16 years ago (yes, I am old!) while I was in college, because I love kids.</p>
-            <p>I guess I just wanted to write you (yes, you!) to tell you to keep dreaming. Never stop. Dreams come true. And with this shirt you&rsquo;re helping another kid&rsquo;s dream come true. Not only do they get to meet you (how cool!), but they also get to go to school too.</p>
+            <p>I guess I just wanted to write you (yes, you!) to tell you to keep dreaming. Never stop. Dreams come true. And with this ${piece} you&rsquo;re helping another kid&rsquo;s dream come true. Not only do they get to meet you (how cool!), but they also get to go to school too.</p>
             <p>From the bottom of my heart, thanks for caring&hellip; and have fun!</p>
             <p style="margin-bottom: 0;">Ever,<br>Mr. Kevin</p>
           </div>`;
@@ -125,7 +125,7 @@ export function shippedEmail(opts: {
             : `<p style="font-style: italic; color: #0d0d0d; text-align: center; margin: 32px 0 12px; font-size: 17px; line-height: 1.5;">The ${piece} is how you meet them.<br>$25 a month is how you stay.</p>
           <p style="text-align: center; color: #555; font-size: 15px; margin-top: 0;">Sponsors keep writing, see their handwritten replies, watch them grow up in monthly photos, and get their report card when school lets out. $25 a month covers school, meals, medical care, and mentorship.</p>`}
           <p style="color: #666; font-size: 14px; margin-top: 28px;">Is it a gift? Forward this email to whoever is opening it. The steps work the same for them.</p>
-          ${youth ? YOUTH_NOTE : ''}
+          ${youth ? youthNote(piece) : ''}
           <p style="margin-top: 28px;">Thanks for being part of this,<br><strong>Kevin</strong></p>
           <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
           <p style="font-size: 12px; color: #999; line-height: 1.6;">Be A Number, International is a US 501(c)(3) that funds school, meals, and medical care for kids in Northern Uganda. Every child has a Number. Every Number has a name.<br><a href="${SITE}" style="color: ${GOLD};">beanumber.org</a></p>

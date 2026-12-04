@@ -46,15 +46,19 @@ export interface ShirtConfirmationData {
 
 const GOLD = '#D4A843';
 
-/** Kevin's adult founder letter, as it reads on the paper in the bag. */
-const FOUNDER_LETTER = `
+/**
+ * Kevin's adult founder letter, as it reads on the paper in the bag.
+ * `onItsWay` names what is coming: "The shirt", "The mug", or
+ * "Everything" for a cart of several.
+ */
+const founderLetter = (onItsWay: string) => `
               <p style="color: ${GOLD}; font-weight: bold; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; margin: 32px 0 14px;">A note from me while you wait</p>
               <div style="border-left: 3px solid ${GOLD}; padding: 2px 0 2px 18px; color: #444;">
                 <p style="margin-top: 0;">Howdy!</p>
                 <p>Somehow I started this thing about 16 years ago in my college dorm and never stopped.</p>
                 <p>It took me all over the world and eventually I found myself in the post-war zone of Northern Uganda, by myself, living for free with immigrants. It was a profound experience. I started a bakery to help women escape prostitution, distributed micro-loans, and helped people start small businesses with the help of local leaders.</p>
                 <p>My Ugandan friend, who experienced the bloody civil war first-hand, and I were able to purchase a rural 6 acre patch of land with no running water or electricity. Over time we have built up a growing campus, partnering with tribal leaders and elders. Our campus includes an elementary school with the capacity for 360 students, a medical facility, and a guest house (come visit!).</p>
-                <p>The shirt on its way to you is a product of many sleepless nights and failed experiments. Thank you for believing in doing good, human connection, and making the world a smaller, more peaceful place.</p>
+                <p>${onItsWay} on its way to you is a product of many sleepless nights and failed experiments. Thank you for believing in doing good, human connection, and making the world a smaller, more peaceful place.</p>
                 <p>Reach out anytime and I am so happy you&rsquo;re a Number.</p>
                 <p>Welcome to the family.</p>
                 <p style="margin-bottom: 0;">Ever,<br>Kevin Hershock<br><span style="color: #888;">Founder, Be A Number</span></p>
@@ -77,7 +81,10 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
               <p>This one ships with <strong>#${orderData.shirtNumber || ''}</strong> ${orderData.printful ? 'printed' : 'pressed'} on the back, the same number you already know, connected to ${orderData.childDisplayName || 'your kid'}. Free shipping, no new sponsorship, same kid.</p>
     `
     : `
-              ${multi
+              ${multi && where !== 'on the back'
+                ? `<p>When they arrive, find the number on each one. Every piece has its own number, and every number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter each number, and meet them: their names, their faces, their stories.</p>
+              <p>Your order supports school, meals, and medical care for the kids on that campus. The numbers are your way in.</p>`
+                : multi
                 ? `<p>When they arrive, look at the back of each one. Every piece has its own number ${orderData.printful ? 'printed' : 'pressed'} below the main design, and every number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter each number, and meet them: their names, their faces, their stories.</p>
               <p>Your order supports school, meals, and medical care for the kids on that campus. The numbers on the back are your way in.</p>`
                 : where !== 'on the back'
@@ -98,7 +105,7 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
 
               <p>You opted to keep sponsoring after this ${multi ? 'order' : piece}, so ${monthlies > 1 ? `$${25 * monthlies} ($25 for each of ${monthlies} kids)` : 'another $25'} will be charged each month going forward. It goes straight to school, meals, and medical care at the campus.</p>
 
-              <p>When ${multi ? 'they arrive, enter the numbers on the back' : `the ${piece} arrives, enter the number ${where}`} at <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a> and sign in with this email. Your sponsor view opens right there on the kid&rsquo;s page. That&rsquo;s where updates, photos, and letters live going forward.</p>
+              <p>When ${multi ? `they arrive, enter the numbers${where === 'on the back' ? ' on the back' : ''}` :`the ${piece} arrives, enter the number ${where}`} at <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a> and sign in with this email. Your sponsor view opens right there on the kid&rsquo;s page. That&rsquo;s where updates, photos, and letters live going forward.</p>
 
               <p>You can cancel anytime, no questions asked.</p>
     `
@@ -135,7 +142,7 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
 
               ${revealBlock}
               ${sponsorBlock}
-              ${orderData.printful && !orderData.isPortalRepeat ? FOUNDER_LETTER : ''}
+              ${orderData.printful && !orderData.isPortalRepeat ? founderLetter(multi ? 'Everything' : `The ${piece}`) : ''}
 
               <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
 

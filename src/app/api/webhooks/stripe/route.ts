@@ -1897,7 +1897,11 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           alreadySponsoring: monthlyOptIns.length > 0,
           printful: assignments.length > 0 && assignments.every(a => a.source === 'printful'),
           piece: pieceName(assignments[0]?.productId ?? null),
-          where: numberPlace(assignments[0]?.productId ?? null),
+          // Where the number is: the same place on every piece, or "on it"
+          // for a cart that mixes (a hoodie's back and a mug's side).
+          where: new Set(assignments.map(a => numberPlace(a.productId ?? null))).size > 1
+            ? 'on it'
+            : numberPlace(assignments[0]?.productId ?? null),
           monthlyCount: monthlyOptIns.length,
           // A tee's name is its color ("Onyx"), so the color is not said twice.
           lines: assignments.map(a => [a.shirtName, a.shirtColor !== a.shirtName ? a.shirtColor : null, a.shirtSize !== 'One size' ? a.shirtSize : null].filter(Boolean).join(' · ')),

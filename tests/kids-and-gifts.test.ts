@@ -101,7 +101,12 @@ const mugShipped = shippedEmail({ name: 'Ronna Smith', productId: 'mug' });
 assert.match(mugShipped.subject, /Your mug shipped/);
 assert.match(mugShipped.html, /Find the number on the side\./);
 assert.doesNotMatch(mugShipped.html, /on the back|The shirt is/);
-assert.match(shippedEmail({ name: 'R', productId: 'youth-hoodie', size: 'Youth M' }).html, /For the kid wearing it/);
+const youthHoodie = shippedEmail({ name: 'R', productId: 'youth-hoodie', size: 'Youth M' }).html;
+assert.match(youthHoodie, /For the kid wearing it/);
+// The youth note says their piece.
+assert.match(youthHoodie, /you have your hoodie!/);
+assert.match(youthHoodie, /with this hoodie you/);
+assert.doesNotMatch(youthHoodie, /your shirt|this shirt/);
 
 // The confirmation says where to look on a mug or a sticker.
 const conf = shirtConfirmationEmail(
@@ -111,6 +116,28 @@ const conf = shirtConfirmationEmail(
 assert.match(conf.subject, /Your sticker is being made/);
 assert.match(conf.html, /find the number on it\./);
 assert.doesNotMatch(conf.html, /look at the back/);
+// Kevin's founder letter names the piece on its way.
+assert.match(conf.html, /The sticker on its way to you/);
+assert.doesNotMatch(conf.html, /The shirt on its way/);
+
+// A cart that mixes a hoodie and a mug never says every number is on the back.
+const mixedConf = shirtConfirmationEmail(
+  {
+    name: 'Ronna Smith', email: 'r@x.co', shirtName: 'Hoodie', shirtColor: 'Navy', shirtSize: 'L', amount: 70, printful: true,
+    piece: 'hoodie', where: 'on it', alreadySponsoring: true, lines: ['Hoodie · Navy · L', 'Mug · 11 oz'],
+  } as never,
+  'https://www.beanumber.org'
+);
+assert.match(mixedConf.html, /find the number on each one\./);
+assert.match(mixedConf.html, /enter the numbers at/);
+assert.match(mixedConf.html, /Everything on its way to you/);
+assert.doesNotMatch(mixedConf.html, /on the back/);
+// Tees alone read as before.
+const teesConf = shirtConfirmationEmail(
+  { name: 'R', email: 'r@x.co', shirtName: 'Onyx', shirtColor: 'Onyx', shirtSize: 'L', amount: 50, printful: true, piece: 'shirt', where: 'on the back', lines: ['Onyx · L', 'Meadow · M'] } as never,
+  'https://www.beanumber.org'
+);
+assert.match(teesConf.html, /look at the back of each one/);
 
 // Drip emails written for tees read right for other pieces.
 const tee = 'When it arrives, check the back of the shirt. There&rsquo;s a number printed below the main design, and that number belongs';
@@ -129,8 +156,35 @@ assert.equal(
 // Links stay links.
 const link = '<a href="https://www.beanumber.org/shirts">beanumber.org/shirts</a> Every Shirt has a Number';
 assert.equal(swapPieceWords(link, 'tote', 'on the back', false), '<a href="https://www.beanumber.org/shirts">beanumber.org/shirts</a> Every Tote has a Number');
-assert.deepEqual(dripPiece([{ piece: 'mug', worn: false }, { piece: 'hoodie', worn: true }]), { piece: 'hoodie', worn: true });
-assert.deepEqual(dripPiece([{ piece: 'mug', worn: false }, { piece: 'shirt', worn: true }]), { piece: 'shirt', worn: true });
+// Grammar and the words that only fit something worn.
+assert.equal(swapPieceWords('You bought a shirt and signed up', 'ornament', 'on the back', false), 'You bought an ornament and signed up');
+assert.equal(swapPieceWords('You bought a shirt and signed up', 'mug', 'on the side', false), 'You bought a mug and signed up');
+assert.equal(swapPieceWords('Wear the shirts with pride.', 'mug', 'on the side', false), 'Enjoy the mugs.');
+assert.equal(
+  swapPieceWords('Open the bag, find the number. The kids see who&rsquo;s wearing their number.', 'mug', 'on the side', false),
+  'Open it up, find the number. The kids see who has their number.'
+);
+assert.equal(swapPieceWords('Shirt buyers and sponsors here keep it stocked.', 'hoodie', 'on the back', true), 'Buyers and sponsors here keep it stocked.');
+assert.equal(swapPieceWords('Shirt buyers and sponsors here keep it stocked.', 'shirt', 'on the back', true), 'Shirt buyers and sponsors here keep it stocked.');
+
+// One kind of piece is that piece; a mixed cart is "pieces", and only
+// says "on the back" or "with pride" when every piece fits it.
+const hoodie = { piece: 'hoodie', where: 'on the back', worn: true };
+const mug = { piece: 'mug', where: 'on the side', worn: false };
+const shirt = { piece: 'shirt', where: 'on the back', worn: true };
+assert.deepEqual(dripPiece([hoodie, hoodie]), hoodie);
+assert.deepEqual(dripPiece([mug, hoodie]), { piece: 'piece', where: 'on it', worn: false });
+assert.deepEqual(dripPiece([shirt, hoodie]), { piece: 'piece', where: 'on the back', worn: true });
 assert.equal(dripPiece([]), null);
+const mixed = dripPiece([mug, hoodie])!;
+assert.equal(
+  swapPieceWords(
+    'When they arrive, check the back of each one. Every shirt has a different number printed below the main design, and every number belongs',
+    mixed.piece,
+    mixed.where,
+    mixed.worn
+  ),
+  'When they arrive, look at each one. Every one has its own number, and every number belongs'
+);
 
 console.log('kids-and-gifts: ok');
