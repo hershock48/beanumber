@@ -113,15 +113,16 @@ export const PRODUCTS: Product[] = [
     name: 'Long sleeve',
     design: 'Long Sleeve',
     garment: 'long-sleeve',
-    // PLACEHOLDER price: lands at about $28 from Printful (base $18.66,
-    // back print $5.25, US shipping $3.99). Kevin to confirm.
+    // Gildan 2400 (switched from the Bella+Canvas 3501 on 2026-12-03).
+    // PLACEHOLDER price: lands at about $26 from Printful (base $15.09,
+    // back print $5.95, US shipping from $4.95). Kevin to confirm.
     price: 38,
     description: SEASONAL_DESCRIPTION,
     sizes: ADULT_SIZES,
     colors: printfulColors('longSleeve', {
       Black: 'white',
       Navy: 'white',
-      'Heather Forest': 'white',
+      'Forest Green': 'white',
       White: 'black',
     }),
     fulfillment: 'printful',
@@ -134,8 +135,8 @@ export const PRODUCTS: Product[] = [
     name: 'Hoodie',
     design: 'Hoodie',
     garment: 'hoodie',
-    // PLACEHOLDER price: lands at about $35 from Printful (base $22.63,
-    // back print $5.25, US shipping $7.19). Kevin to confirm.
+    // PLACEHOLDER price: lands at about $36 from Printful (base $22.63,
+    // back print $5.95, US shipping $7.19). Kevin to confirm.
     price: 50,
     description: SEASONAL_DESCRIPTION,
     sizes: ADULT_SIZES,
