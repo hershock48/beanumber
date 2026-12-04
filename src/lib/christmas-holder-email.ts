@@ -693,9 +693,9 @@ export function renderChristmasEmail(
     const text = gaveAllAway
       ? `${
           r.passedOn > 1
-            ? 'The shirts you bought went out as gifts, and the people who have them have already met their kids.'
-            : 'The shirt you bought went out as a gift, and whoever has it has already met their kid.'
-        } If you kept one for yourself, <a href="${esc(checkUrl)}" style="${linkStyle}">tell us its number</a> or reply to this email.`
+            ? `The shirts you bought went out as gifts, and the people who have them have already met their kids. If you kept one for yourself, <a href="${esc(checkUrl)}" style="${linkStyle}">tell us its number</a> or reply to this email.`
+            : `Someone else has already met the kid behind the shirt you bought, so it looks like it went out as a gift. If that shirt is with you, <a href="${esc(checkUrl)}" style="${linkStyle}">tell us its number</a> or reply to this email.`
+        }`
       : held.length
       ? `We moved to a new system this year and want to make sure our records are right. We have you down for <strong>${heldList}</strong>. ${
           held.length > 1

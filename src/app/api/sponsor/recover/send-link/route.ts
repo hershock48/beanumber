@@ -76,7 +76,8 @@ import {
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 import { materializeHolderSponsorshipsForBuyer } from '@/lib/db/mutations';
 import { decideSecondClaim } from '@/lib/claim-guard';
-import { bindOrCreateHolderClaim } from '@/lib/claim-number';
+
+import { alertKevinBlockedClaim } from '@/lib/number-alerts';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
 
@@ -116,6 +117,9 @@ const recentSends = new Map<string, number>();
  * 20-second window, so a user who mistyped their shirt number and
  * corrected it seconds later got a silent no-op and a "check your
  * email" for an email that was never going to come.
+ *
+ * Keyed by email AND number (2026-12-04): a corrected number sent
+ * seconds after a wrong one is a different request and goes through.
  */
 function isThrottled(emailLower: string): boolean {
   const last = recentSends.get(emailLower);
@@ -144,6 +148,8 @@ async function sendSecondClaimConfirmEmail(args: {
   email: string;
   typedNumber: number;
   heldNumbers: number[];
+  /** The one number they hold is a live $25/mo sponsorship. */
+  heldPays?: boolean;
 }): Promise<void> {
   const { email, typedNumber, heldNumbers } = args;
   const emailLower = email.toLowerCase();
@@ -165,13 +171,22 @@ async function sendSecondClaimConfirmEmail(args: {
       ? held.shirtNumber
       : heldNumbers[0];
 
+  // "My shirt says #typed, not #held": offered when they hold exactly
+  // one number, since then we know which one the mistake is.
+  const switchFrom = heldNumbers.length === 1 ? heldNumbers[0] : null;
+
   let signInUrl: string;
   let confirmUrl: string;
+  let switchUrl: string | null = null;
   try {
     const signInToken = makeRecoveryToken(held.sponsorCode, heldNumber);
     const confirmToken = makeClaimConfirmToken(email, typedNumber);
     signInUrl = `${SITE_URL}/api/sponsor/recover/callback?t=${encodeURIComponent(signInToken)}`;
     confirmUrl = `${SITE_URL}/api/sponsor/recover/confirm-claim?t=${encodeURIComponent(confirmToken)}`;
+    if (switchFrom) {
+      const switchToken = makeClaimConfirmToken(email, typedNumber, undefined, switchFrom);
+      switchUrl = `${SITE_URL}/api/sponsor/recover/confirm-claim?t=${encodeURIComponent(switchToken)}`;
+    }
   } catch (err) {
     console.error(
       `[Recovery] ATTENTION second-claim token gen FAILED for ${email} #${typedNumber}:`,
@@ -197,20 +212,34 @@ async function sendSecondClaimConfirmEmail(args: {
       <body style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
         <p style="margin-top: 0;">Hey there,</p>
         <p>You asked to claim #${typedNumber}, but this email already holds ${heldLabel}${heldKid}. Most of the time that means a mistyped number, so we held off on claiming #${typedNumber}.</p>
-        <p>If you were signing in, tap this and you&rsquo;ll land on your page.</p>
+        <p>If you were signing in, tap this and you&rsquo;ll land on your page. Nothing changes.</p>
         <p style="text-align: center; margin: 24px 0;">
           <a href="${signInUrl}" style="display: inline-block; background: #D4A843; color: #0d0d0d; font-weight: bold; text-decoration: none; padding: 14px 32px; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase;">
             ${signInLabel}
           </a>
         </p>
+        ${
+          switchUrl
+            ? `<p>If your shirt says #${typedNumber} and #${switchFrom} was never yours, tap this. #${typedNumber} becomes yours${
+                args.heldPays
+                  ? `, and Kevin moves your monthly sponsorship over from #${switchFrom}.`
+                  : `, and #${switchFrom} goes back so whoever has that shirt can claim it.`
+              }</p>
+        <p style="text-align: center; margin: 24px 0;">
+          <a href="${switchUrl}" style="display: inline-block; background: #D4A843; color: #0d0d0d; font-weight: bold; text-decoration: none; padding: 14px 32px; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase;">
+            Switch to #${typedNumber}
+          </a>
+        </p>`
+            : ''
+        }
         <p>If #${typedNumber} is on a second shirt, tap this instead and it becomes yours too.</p>
         <p style="text-align: center; margin: 24px 0;">
           <a href="${confirmUrl}" style="display: inline-block; background: #ffffff; color: #0d0d0d; font-weight: bold; text-decoration: none; padding: 13px 31px; font-size: 15px; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid #0d0d0d;">
-            Yes, claim #${typedNumber}
+            Yes, claim #${typedNumber} too
           </a>
         </p>
         <p style="color: #888; font-size: 13px;">
-          Both links are good for 24 hours. If you didn&rsquo;t request this, ignore it and nothing changes.
+          ${switchUrl ? 'All three links are' : 'Both links are'} good for 24 hours. If you didn&rsquo;t request this, ignore it and nothing changes.
         </p>
         <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 24px 0;">
         <p style="font-size: 12px; color: #999; line-height: 1.5;">
@@ -223,7 +252,7 @@ async function sendSecondClaimConfirmEmail(args: {
   console.log(
     `[Recovery] second-claim confirm send: to=${email} typed=#${typedNumber} held=#${heldNumber} from=${fromEmail}`
   );
-  markSend(emailLower);
+  markSend(`${emailLower}|${typedNumber}`);
   const result = await sendEmail({
     to: { email, name: '' },
     from: { email: fromEmail, name: 'Be A Number' },
@@ -267,7 +296,7 @@ export async function POST(request: NextRequest) {
     // client-side UX still shows "check your email" — the previous
     // send should be arriving. Client also has a cooldown timer on
     // the resend button; this is belt-and-suspenders.
-    if (isThrottled(email.toLowerCase())) {
+    if (isThrottled(`${email.toLowerCase()}|${shirtNumber ?? ''}`)) {
       console.log(`[Recovery] Throttled resend for ${email}`);
       return NextResponse.json(responseShape);
     }
@@ -403,7 +432,7 @@ export async function POST(request: NextRequest) {
             </body>
           </html>
         `;
-        markSend(email.toLowerCase());
+        markSend(`${email.toLowerCase()}|`);
         const sendResult = await sendEmail({
           to: { email, name: '' },
           from: { email: fromEmail, name: 'Be A Number' },
@@ -441,13 +470,15 @@ export async function POST(request: NextRequest) {
     // number past the canonical roster silently no-op'd — Postgres
     // has no rows for them.
     const identity = await resolveShirtNumberForClaim(shirtNumber);
+    // Said out loud, never "check your email" for an email that won't
+    // come (same reasoning as number_claimed below).
     if (!identity) {
       console.log(`[Recovery] No kid resolves for #${shirtNumber}; nothing to send.`);
-      return NextResponse.json(responseShape);
+      return NextResponse.json({ success: true, code: 'number_unknown' });
     }
     if (identity.reservedForAuction) {
       console.log(`[Recovery] #${shirtNumber} is reserved; nothing to send.`);
-      return NextResponse.json(responseShape);
+      return NextResponse.json({ success: true, code: 'number_reserved' });
     }
     const { firstName } = identity;
     const childContext = {
@@ -462,7 +493,7 @@ export async function POST(request: NextRequest) {
     const existing =
       (await findSponsorshipForEmailAndClaimedNumber(email, shirtNumber)) ??
       (await findSponsorshipForEmailAndChild(email, childContext));
-    let sponsorCode = existing?.sponsorCode ?? null;
+    const sponsorCode = existing?.sponsorCode ?? null;
     let isFreshClaim = false;
 
     // 3. FIRST-TIME CLAIM PATH: no existing row for this email + kid.
@@ -498,7 +529,10 @@ export async function POST(request: NextRequest) {
           `[Recovery] #${shirtNumber} is already claimed by someone else; ` +
             `blocked claim attempt by ${email} (surfaced to user).`
         );
-        return NextResponse.json({ success: true, code: 'number_claimed' });
+        // Never a dead end: Kevin hears about it with a link to fix it,
+        // and the page tells them he has (lib/number-alerts).
+        const told = await alertKevinBlockedClaim(email, shirtNumber, 'send-link');
+        return NextResponse.json({ success: true, code: 'number_claimed', told });
       }
 
       // 3b. SECOND-CLAIM GUARD. Does this email already hold a
@@ -533,6 +567,12 @@ export async function POST(request: NextRequest) {
           email,
           typedNumber: shirtNumber,
           heldNumbers,
+          heldPays: viewerRows.some(
+            r =>
+              r.claimedShirtNumber === heldNumbers[0] &&
+              r.status === 'Active' &&
+              Number(r.monthlyAmount || 0) > 0
+          ),
         });
         return NextResponse.json(responseShape);
       }
@@ -542,28 +582,26 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // 3c. WRITE. Bind a childless checkout row or mint a Holder.
-      try {
-        const written = await bindOrCreateHolderClaim(email, identity);
-        sponsorCode = written.sponsorCode;
-        isFreshClaim = true;
-      } catch (err) {
-        // Holder creation failed (DB error, FK violation, etc.). Log
-        // and return privacy success so the user sees the expected
-        // "check your email" path; the failure surfaces in Vercel
-        // logs for Kevin to act on.
-        console.error(
-          `[Recovery] Could not create Holder row for ${email} on #${shirtNumber}:`,
-          err
-        );
-        return NextResponse.json(responseShape);
-      }
+      // 3c. NOTHING WRITTEN YET. The claim is written when they tap
+      // the link in this email (/api/sponsor/recover/confirm-claim,
+      // the same bind-or-mint as before, with the taken check re-run).
+      // Writing on submit put the number on whatever address was
+      // typed: one typo in the email and the shirt's real owner was
+      // locked out of their own number (review, 2026-12-04). The tap
+      // proves the inbox is theirs.
+      isFreshClaim = true;
     }
 
     // 4. Build + send the magic-link email.
-    let token: string;
+    let callbackUrl: string;
     try {
-      token = makeRecoveryToken(sponsorCode, shirtNumber);
+      if (isFreshClaim) {
+        const claimToken = makeClaimConfirmToken(email, shirtNumber);
+        callbackUrl = `${SITE_URL}/api/sponsor/recover/confirm-claim?t=${encodeURIComponent(claimToken)}${intentSuffix}`;
+      } else {
+        const token = makeRecoveryToken(sponsorCode as string, shirtNumber);
+        callbackUrl = `${SITE_URL}/api/sponsor/recover/callback?t=${encodeURIComponent(token)}${intentSuffix}`;
+      }
     } catch (err) {
       // Missing CRON_SECRET or other signing failure. ATTENTION-tag
       // so Vercel logs surface it alongside the send-failure logs.
@@ -573,7 +611,6 @@ export async function POST(request: NextRequest) {
       );
       return NextResponse.json(responseShape);
     }
-    const callbackUrl = `${SITE_URL}/api/sponsor/recover/callback?t=${encodeURIComponent(token)}${intentSuffix}`;
 
     // Same FROM alignment as the email-only branch above — one source
     // of truth via getEmailConfig(), matching the transactional paths
@@ -583,16 +620,15 @@ export async function POST(request: NextRequest) {
       `[Recovery] claim-path send: to=${email} #${shirtNumber} from=${fromEmail}`
     );
     const subject = isFreshClaim
-      ? `#${shirtNumber} is yours. Open ${firstName}'s page`
+      ? `Claim #${shirtNumber}: open ${firstName}'s page`
       : `Sign in to ${firstName}'s page`;
     const headline = isFreshClaim
-      ? `#${shirtNumber} is yours now.`
+      ? `One tap and #${shirtNumber} is yours.`
       : `Hey there,`;
     const body = isFreshClaim
-      ? `<p>You just claimed #${shirtNumber} on
-          <a href="https://www.beanumber.org" style="color: #D4A843; font-weight: bold;">beanumber.org</a>.
-          The kid behind that number is ${firstName}. Tap the button
-          below to open their page. You&rsquo;ll be signed in, and
+      ? `<p>The kid behind #${shirtNumber} is ${firstName}. Tap the
+          button below to finish claiming your number and open
+          ${firstName}&rsquo;s page. You&rsquo;ll be signed in, and
           this device will remember you.</p>`
       : `<p>Tap the button below to sign in and open
           ${firstName}&rsquo;s page on
@@ -628,7 +664,7 @@ export async function POST(request: NextRequest) {
       </html>
     `;
 
-    markSend(email.toLowerCase());
+    markSend(`${email.toLowerCase()}|${shirtNumber}`);
     const result = await sendEmail({
       to: { email, name: '' },
       from: { email: fromEmail, name: 'Be A Number' },

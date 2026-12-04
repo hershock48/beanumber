@@ -55,3 +55,21 @@ test('expired or tampered number-check tokens fail', () => {
     assert.equal(verifyNumberCheckToken(null), null);
   });
 });
+
+test('claim token carries a signed switch-from number', () => {
+  withSecret(() => {
+    const plain = makeClaimConfirmToken('A@x.com', 88);
+    assert.deepEqual(verifyClaimConfirmToken(plain), { email: 'a@x.com', shirtNumber: 88 });
+    const sw = makeClaimConfirmToken('a@x.com', 88, undefined, 55);
+    assert.deepEqual(verifyClaimConfirmToken(sw), { email: 'a@x.com', shirtNumber: 88, switchFrom: 55 });
+    // Editing the switch number breaks the signature.
+    const [p, s] = sw.split('.');
+    const edited = Buffer.from(
+      JSON.stringify({ ...JSON.parse(Buffer.from(p, 'base64url').toString()), s: 7 })
+    ).toString('base64url');
+    assert.equal(verifyClaimConfirmToken(`${edited}.${s}`), null);
+    // Switching to the same number is ignored.
+    const same = makeClaimConfirmToken('a@x.com', 88, undefined, 88);
+    assert.deepEqual(verifyClaimConfirmToken(same), { email: 'a@x.com', shirtNumber: 88 });
+  });
+});
