@@ -57,9 +57,12 @@ export function shippedEmail(opts: {
   size?: string | null;
   trackingUrl?: string;
   carrier?: string;
+  /** The buyer started the $25 a month with this piece: thank, don't ask. */
+  sponsoring?: boolean;
 }): { subject: string; html: string } {
   const first = (opts.name || 'there').trim().split(/\s+/)[0] || 'there';
   const piece = pieceName(opts.productId);
+  const sponsoring = !!opts.sponsoring;
   const youth = /^youth\b/i.test(opts.size || '');
   const track = opts.trackingUrl
     ? `<p style="margin: 24px 0;"><a href="${esc(opts.trackingUrl)}" style="display: inline-block; background: ${GOLD}; color: #0d0d0d; padding: 14px 28px; font-weight: bold; text-decoration: none; font-size: 14px; letter-spacing: 0.05em;">Track the package</a></p>`
@@ -80,12 +83,15 @@ export function shippedEmail(opts: {
           <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
             ${step(1, 'Find the number on the back.', 'That number belongs to a real kid at our school.')}
             ${step(2, 'Meet them.', `Go to ${link(SITE, 'beanumber.org')}, enter the number, and you&rsquo;ll see who they are: their name, their face, their story.`)}
-            ${step(3, 'Write to them.', `Your ${piece} comes with one letter to them and one letter back. Ask them a question: what they love at school, what they eat for breakfast, what makes them laugh. Tell them about you: your family, your dog, what you did today. Draw a picture or glue in a photo. Any paper works, or ${link(`${SITE}/letter`, 'print our letter sheet')}.`)}
+            ${step(3, 'Write to them.', `${sponsoring ? '' : `Your ${piece} comes with one letter to them and one letter back. `}Ask them a question: what they love at school, what they eat for breakfast, what makes them laugh. Tell them about you: your family, your dog, what you did today. Draw a picture or glue in a photo. Any paper works, or ${link(`${SITE}/letter`, 'print our letter sheet')}.`)}
             ${step(4, 'Send it to them.', 'Take a photo of the whole page, lit well enough to read. On their page, sign in with your email and upload the photo. The rest is on us.')}
           </table>
           <p>Our team walks the letter to your kid and reads it aloud. Your kid writes back by hand, and we email you when their reply lands on their page.</p>
-          <p style="font-style: italic; color: #0d0d0d; text-align: center; margin: 32px 0 12px; font-size: 17px; line-height: 1.5;">The shirt is how you meet them.<br>$25 a month is how you stay.</p>
-          <p style="text-align: center; color: #555; font-size: 15px; margin-top: 0;">Sponsors keep writing, see their handwritten replies, watch them grow up in monthly photos, and get their report card when school lets out. $25 a month covers school, meals, medical care, and mentorship.</p>
+          ${sponsoring
+            ? `<p style="font-style: italic; color: #0d0d0d; text-align: center; margin: 32px 0 12px; font-size: 17px; line-height: 1.5;">You&rsquo;re already sponsoring them.</p>
+          <p style="text-align: center; color: #555; font-size: 15px; margin-top: 0;">Your $25 a month covers their school, meals, medical care, and mentorship. Write to them whenever you like, and their updates show up on their page.</p>`
+            : `<p style="font-style: italic; color: #0d0d0d; text-align: center; margin: 32px 0 12px; font-size: 17px; line-height: 1.5;">The shirt is how you meet them.<br>$25 a month is how you stay.</p>
+          <p style="text-align: center; color: #555; font-size: 15px; margin-top: 0;">Sponsors keep writing, see their handwritten replies, watch them grow up in monthly photos, and get their report card when school lets out. $25 a month covers school, meals, medical care, and mentorship.</p>`}
           <p style="color: #666; font-size: 14px; margin-top: 28px;">Is it a gift? Forward this email to whoever is opening it. The steps work the same for them.</p>
           ${youth ? YOUTH_NOTE : ''}
           <p style="margin-top: 28px;">Thanks for being part of this,<br><strong>Kevin</strong></p>

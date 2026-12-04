@@ -28,6 +28,7 @@ import { legacyIdForShirtNumber } from '@/lib/claim-resolve';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
+import { MONTHLY_NOTE } from '@/lib/printful/orders-copy';
 import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
@@ -182,6 +183,8 @@ async function createFulfillmentRecord(opts: {
    */
   productId?: string;
   fulfillmentSource?: 'inhouse' | 'printful';
+  /** Name on Stripe's shipping form, when it differs from the buyer (a gift). */
+  shipName?: string | null;
 }): Promise<string | null> {
   const vinylFront = vinylColorForShirt(opts.shirtColor);
   const vinylBack = vinylColorForShirt(opts.shirtColor);
@@ -226,7 +229,9 @@ async function createFulfillmentRecord(opts: {
       vinylBack,
       buyerName: opts.buyerName,
       buyerEmail: opts.buyerEmail,
-      shipName: opts.address ? opts.buyerName : null,
+      // The name typed on Stripe's shipping form wins: a gift goes out
+      // addressed to the person receiving it, not the buyer.
+      shipName: opts.address ? (opts.shipName?.trim() || opts.buyerName) : null,
       shipStreet1: opts.address?.line1 || null,
       shipStreet2: opts.address?.line2 || null,
       shipCity: opts.address?.city || null,
@@ -1706,8 +1711,9 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             buyerName: name,
             buyerEmail: email,
             address: address || null,
+            shipName: shipping.name,
             orderDate: donationDate,
-            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? 'Printful dropship' : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}`,
+            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${a.continueMonthly ? ` ${MONTHLY_NOTE}` : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}`,
             // Idempotency: session + line-item index. Prevents Stripe
             // webhook retries from double-inserting the same cart row.
             stripeSessionId: session.id,

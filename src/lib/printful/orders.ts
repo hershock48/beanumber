@@ -20,7 +20,7 @@ import { sendEmail } from '@/lib/email';
 import { getProduct, getProductColor, printfulVariantId } from '@/lib/products';
 import { assignNumberToFulfillment } from '@/lib/shirt-numbers';
 import { notifyWatchers } from '@/lib/number-watch';
-import { PACKING_SLIP_LOGO, packingSlipMessage } from './orders-copy';
+import { PACKING_SLIP_LOGO, notesSayMonthly, packingSlipMessage } from './orders-copy';
 import { pieceName } from './shipped-email';
 import { backAreaFor, backPlacementUrl, frontAreaFor, frontPlacementUrl } from './print-files';
 import {
@@ -110,7 +110,8 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
       retail_costs: { currency: 'USD', subtotal: product.price.toFixed(2) },
       packing_slip: {
         email: 'kevin@beanumber.org',
-        message: packingSlipMessage(pieceName(row.productId)),
+        // Garment and monthly opt-in both change the slip: see orders-copy.ts.
+        message: packingSlipMessage(pieceName(row.productId), { sponsoring: notesSayMonthly(row.notes) }),
         logo_url: PACKING_SLIP_LOGO,
         store_name: 'Be A Number',
         custom_order_id: `#${shirtNumber}`,

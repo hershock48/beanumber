@@ -25,6 +25,7 @@ import { donors, fulfillments } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
 import { getEmailConfig } from '@/lib/env';
 import { shippedEmail } from '@/lib/printful/shipped-email';
+import { notesSayMonthly } from '@/lib/printful/orders-copy';
 
 interface PrintfulEvent {
   type: string;
@@ -99,7 +100,7 @@ export async function POST(request: NextRequest) {
           })
           .where(eq(fulfillments.id, row.id));
         await startDripClock(row.buyerEmail);
-        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, row.size, s.tracking_url, s.carrier);
+        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, row.size, s.tracking_url, s.carrier, notesSayMonthly(row.notes));
         break;
       }
       case 'order_failed':
@@ -168,10 +169,11 @@ async function emailBuyerShipped(
   productId: string | null,
   size: string | null,
   trackingUrl: string | undefined,
-  carrier: string | undefined
+  carrier: string | undefined,
+  sponsoring: boolean
 ): Promise<void> {
   if (!email) return;
-  const { subject, html } = shippedEmail({ name, productId, size, trackingUrl, carrier });
+  const { subject, html } = shippedEmail({ name, productId, size, trackingUrl, carrier, sponsoring });
   try {
     await sendEmail({
       to: { email, name: name || email },

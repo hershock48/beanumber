@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { pieceName, shippedEmail } from '../src/lib/printful/shipped-email';
-import { PACKING_SLIP_MESSAGE, packingSlipMessage } from '../src/lib/printful/orders-copy';
+import { MONTHLY_NOTE, PACKING_SLIP_MESSAGE, notesSayMonthly, packingSlipMessage } from '../src/lib/printful/orders-copy';
 import { shirtConfirmationEmail } from '../src/lib/shirt-confirmation-email';
 
 const noStyles = (html: string) => html.replace(/style="[^"]*"/g, '');
@@ -52,6 +52,32 @@ assert.match(PACKING_SLIP_MESSAGE, /\$25 a month is how you stay/);
 assert.doesNotMatch(PACKING_SLIP_MESSAGE, /<|&[a-z]+;/); // plain text only
 assert.doesNotMatch(PACKING_SLIP_MESSAGE, EM_DASH);
 assert.ok(PACKING_SLIP_MESSAGE.length < 450, `slip message is ${PACKING_SLIP_MESSAGE.length} chars`);
+
+// Sponsor slip: thanks them for the $25 a month instead of asking for it.
+for (const piece of ['shirt', 'long sleeve', 'hoodie']) {
+  const slip = packingSlipMessage(piece, { sponsoring: true });
+  assert.match(slip, /^This Number has a name\./);
+  assert.match(slip, /\$25 a month is already going to them/);
+  assert.match(slip, /they write back by hand/);
+  assert.doesNotMatch(slip, /how you stay|one letter back/);
+  assert.doesNotMatch(slip, /<|&[a-z]+;/);
+  assert.doesNotMatch(slip, EM_DASH);
+  assert.ok(slip.length < 450);
+  // Shirt-only names the garment.
+  assert.match(packingSlipMessage(piece), new RegExp(`Your ${piece} comes with one letter`));
+}
+// The monthly marker on fulfillments.notes, as the cart webhook writes it.
+assert.equal(notesSayMonthly(`Printful dropship ${MONTHLY_NOTE}`), true);
+assert.equal(notesSayMonthly('Printful dropship'), false);
+assert.equal(notesSayMonthly(null), false);
+
+// Shipped email for a sponsor: no ask, no one-letter limit.
+const sp = shippedEmail({ name: 'Ronna', productId: 'long-sleeve', size: 'L', sponsoring: true });
+assert.match(sp.html, /already sponsoring them/);
+assert.doesNotMatch(sp.html, /how you stay|one letter back/);
+assert.match(sp.html, /what they eat for breakfast/);
+assert.doesNotMatch(sp.html, EM_DASH);
+assert.doesNotMatch(noStyles(sp.html), /#\d|\b0\d{3}\b/);
 
 // ── Order confirmation: Printful orders get the founder letter; in-house keep it in the bag.
 const base = { email: 'a@b.co', name: 'Ronna Smith', shirtName: 'Christmas Hoodie', shirtColor: 'Sport Grey', shirtSize: 'XL', amount: 45 };
