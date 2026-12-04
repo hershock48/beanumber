@@ -13,6 +13,10 @@ export function NumberCheckForm({
   const [note, setNote] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [error, setError] = useState('');
+  // What they can do with each number they reported (lib/number-status).
+  const [results, setResults] = useState<
+    Array<{ number: number; status: 'yours' | 'free' | 'taken' | 'no_kid' }>
+  >([]);
 
   const onFileText = onFile
     .map(k => (k.firstName ? `#${k.number} (${k.firstName})` : `#${k.number}`))
@@ -39,6 +43,7 @@ export function NumberCheckForm({
         setState('error');
         return;
       }
+      setResults(Array.isArray(data?.results) ? data.results : []);
       setState('sent');
     } catch {
       setError('That didn’t go through. Try again, or email Kevin@beanumber.org.');
@@ -52,7 +57,48 @@ export function NumberCheckForm({
         <h1 className="font-serif text-2xl text-[#0d0d0d] mb-3">Thank you.</h1>
         <p className="text-[#555] leading-relaxed">
           Kevin has your answer and will fix our records.
+          {results.some(r => r.status === 'free') ? ' You don’t have to wait for him.' : ''}
         </p>
+        {results.length > 0 ? (
+          <ul className="mt-5 space-y-4">
+            {results.map(r => (
+              <li key={r.number} className="border-t border-[#e8e0d4] pt-4">
+                <p className="font-bold text-[#0d0d0d] mb-1">#{r.number}</p>
+                {r.status === 'free' ? (
+                  <>
+                    <p className="text-[#555] leading-relaxed mb-3">
+                      Nobody has claimed #{r.number} yet. Open its page to meet your kid, then tap Claim
+                      your Number and type this email. If we have another number for you, we&rsquo;ll
+                      email you a link to confirm.
+                    </p>
+                    <a
+                      href={`/children/${r.number}`}
+                      className="inline-block bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-[0.08em] text-sm px-5 py-3"
+                    >
+                      Claim #{r.number}
+                    </a>
+                  </>
+                ) : r.status === 'yours' ? (
+                  <>
+                    <p className="text-[#555] leading-relaxed mb-2">#{r.number} is already yours.</p>
+                    <a href={`/children/${r.number}`} className="underline font-bold text-[#0d0d0d]">
+                      Go to #{r.number}&rsquo;s page
+                    </a>
+                  </>
+                ) : r.status === 'taken' ? (
+                  <p className="text-[#555] leading-relaxed">
+                    #{r.number} is linked to a different email in our records. Kevin will sort out who
+                    has the shirt and email you. Nothing for you to do.
+                  </p>
+                ) : (
+                  <p className="text-[#555] leading-relaxed">
+                    #{r.number} isn&rsquo;t connected to a kid yet. Kevin will connect it and email you.
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
     );
   }
