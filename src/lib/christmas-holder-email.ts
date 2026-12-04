@@ -538,8 +538,15 @@ export function renderChristmasEmail(
     check = `<div style="background: #FFF8F0; border: 1px solid #e8e0d4; border-radius: 4px; padding: 16px 18px; margin: 28px 0; font-size: 15px;"><p style="margin: 0;">${wave === 'first' ? '<strong>One quick check.</strong> ' : ''}${body}</p></div>`;
   }
 
+  // No single kid to lead with (several kids, or no number on file):
+  // the /christmas hero, four kids in their sandals and flip-flops.
+  // Kevin picked it 2026-12-04. The plain JPEG (372 KB), not Next's
+  // image optimizer: that serves WebP/AVIF to clients that ask, and
+  // desktop Outlook shows neither.
+  const campusPhoto = `<img src="${SITE_URL}/images/story/kids-hugging.jpg" alt="Four kids from the campus standing arm in arm" width="560" style="display:block;width:100%;max-width:560px;height:auto;border-radius:4px;margin:0 0 24px 0;">`;
+
   const html = wrap(`
-    ${one ? photo(one, 160) : ''}
+    ${one ? photo(one, 160) : campusPhoto}
     <p style="margin-top: 0;">${hello}</p>
     ${lead}
     ${presentLine}
