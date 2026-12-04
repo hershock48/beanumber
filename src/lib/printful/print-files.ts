@@ -45,7 +45,7 @@ const DPI = 300;
 export type Ink = 'white' | 'black' | 'gold';
 const INK_HEX: Record<Ink, string> = { white: '#ffffff', black: '#000000', gold: '#D4A843' };
 
-export type Garment = 'tee' | 'long-sleeve' | 'hoodie';
+export type Garment = 'tee' | 'long-sleeve' | 'hoodie' | 'crewneck';
 
 // ── Print areas ─────────────────────────────────────────────────
 
@@ -72,11 +72,16 @@ export interface BackArea {
 export const BACK_AREAS: Record<string, BackArea> = {
   std: { key: 'std', w: 12, h: 16, scale: 1 },
   'youth-sm': { key: 'youth-sm', w: 10, h: 12, scale: YOUTH_SM_SCALE },
+  // Crewneck (Gildan 18000) size S: 11.5 x 15.3in (file guidelines,
+  // checked 2026-12-04). The art fits at full size; M and up are std.
+  'crew-s': { key: 'crew-s', w: 11.5, h: 15.3, scale: 1 },
 };
 export const BACK_AREA = BACK_AREAS.std;
 
 export function backAreaFor(garment: Garment, size: string): BackArea {
-  return garment === 'tee' && YOUTH_SM_SIZES.has(size) ? BACK_AREAS['youth-sm'] : BACK_AREAS.std;
+  if (garment === 'tee' && YOUTH_SM_SIZES.has(size)) return BACK_AREAS['youth-sm'];
+  if (garment === 'crewneck' && size === 'S') return BACK_AREAS['crew-s'];
+  return BACK_AREAS.std;
 }
 
 export function parseBackArea(value: string | null): BackArea | null {
@@ -116,6 +121,11 @@ export const FRONT_AREAS: Record<string, FrontArea> = {
   'tee': { key: 'tee', placement: 'front', w: 12, h: 16, globeTop: 2.585, scale: 1 },
   'youth-sm': { key: 'youth-sm', placement: 'front', w: 10, h: 12, globeTop: 2.585 * YOUTH_SM_SCALE, scale: YOUTH_SM_SCALE },
   'ls': { key: 'ls', placement: 'front', w: 12, h: 16, globeTop: 2.585, scale: 1 },
+  // Crewneck (Gildan 18000): S is 11.5 x 15.3in, M and up 12 x 16in
+  // (file guidelines, checked 2026-12-04). PLACEHOLDER placement: no
+  // crewneck sample yet; the globe sits where it does on the tee.
+  'crew-s': { key: 'crew-s', placement: 'front', w: 11.5, h: 15.3, globeTop: 2.585, scale: 1 },
+  'crew': { key: 'crew', placement: 'front', w: 12, h: 16, globeTop: 2.585, scale: 1 },
   'hoodie-s': { key: 'hoodie-s', placement: 'front', w: 11, h: 11, globeTop: 1, scale: 1 },
   'hoodie-m': { key: 'hoodie-m', placement: 'front', w: 11.5, h: 11.5, globeTop: 1, scale: 1 },
   'hoodie-l': { key: 'hoodie-l', placement: 'front', w: 12, h: 12, globeTop: 1, scale: 1 },
@@ -127,6 +137,7 @@ export const FRONT_AREAS: Record<string, FrontArea> = {
 export function frontAreaFor(garment: Garment, size: string): FrontArea {
   if (garment === 'tee') return FRONT_AREAS[YOUTH_SM_SIZES.has(size) ? 'youth-sm' : 'tee'];
   if (garment === 'long-sleeve') return FRONT_AREAS.ls;
+  if (garment === 'crewneck') return FRONT_AREAS[size === 'S' ? 'crew-s' : 'crew'];
   switch (size) {
     case 'S': return FRONT_AREAS['hoodie-s'];
     case 'M': return FRONT_AREAS['hoodie-m'];

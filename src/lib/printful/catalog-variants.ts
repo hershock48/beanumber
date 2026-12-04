@@ -52,4 +52,15 @@ export const PRINTFUL_VARIANTS: Record<string, { productId: number; model: strin
       "Light Blue": { hex: "#C1D5E6", sizes: { "S": 22369, "M": 22370, "L": 22371, "XL": 22372 } },
     },
   },
+  // Crewneck sweatshirt (added 2026-12-04), the hoodie's four colors.
+  crewneck: {
+    productId: 145,
+    model: "18000",
+    colors: {
+      "Black": { hex: "#0b0b0b", sizes: { "S": 5434, "M": 5435, "L": 5436, "XL": 5437, "2XL": 5438 } },
+      "Navy": { hex: "#050c1d", sizes: { "S": 5498, "M": 5499, "L": 5500, "XL": 5501, "2XL": 5502 } },
+      "Forest Green": { hex: "#1A3626", sizes: { "S": 18763, "M": 18764, "L": 18765, "XL": 18766, "2XL": 18767 } },
+      "Sport Grey": { hex: "#ccccce", sizes: { "S": 5514, "M": 5515, "L": 5516, "XL": 5517, "2XL": 5518 } },
+    },
+  },
 };

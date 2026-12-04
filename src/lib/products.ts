@@ -46,7 +46,7 @@ export interface Product {
   name: string;
   /** What lands in fulfillments.design and on the packing slip. */
   design: string;
-  garment: 'tee' | 'long-sleeve' | 'hoodie';
+  garment: 'tee' | 'long-sleeve' | 'hoodie' | 'crewneck';
   price: number;
   description: string;
   sizes: readonly string[];
@@ -221,6 +221,29 @@ export const PRODUCTS: Product[] = [
     }),
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.hoodie.productId,
+    frontDesign: 'ornament',
+    available: false,
+  },
+  {
+    // Crewneck sweatshirt (2026-12-04), Gildan 18000 in the hoodie's colors.
+    // PLACEHOLDER price: lands at about $32 from Printful (base $19.17,
+    // back print $5.95, US shipping about $7). Kevin to confirm. Hidden
+    // until he does and the Printful mockups are made.
+    id: 'crewneck',
+    name: 'Crewneck',
+    design: 'Crewneck',
+    garment: 'crewneck',
+    price: 45,
+    description: SEASONAL_DESCRIPTION,
+    sizes: ADULT_SIZES,
+    colors: printfulColors('crewneck', {
+      Black: 'white',
+      Navy: 'white',
+      'Forest Green': 'white',
+      'Sport Grey': 'black',
+    }),
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.crewneck.productId,
     frontDesign: 'ornament',
     available: false,
   },

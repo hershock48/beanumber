@@ -19,6 +19,8 @@ assert.equal(pieceName('onyx'), 'shirt');
 assert.equal(pieceName('long-sleeve'), 'long sleeve');
 assert.equal(pieceName('hoodie'), 'hoodie');
 assert.equal(pieceName(null), 'shirt');
+assert.equal(pieceName('crewneck'), 'crewneck');
+assert.equal(pieceName('gold'), 'shirt');
 
 // ── Shipped email: does the job of the card, the letter sheet, and the youth letter.
 const e = shippedEmail({ name: 'Ronna Smith', productId: 'hoodie', size: 'XL', trackingUrl: 'https://t.example/1?a=1&b=2', carrier: 'USPS' });

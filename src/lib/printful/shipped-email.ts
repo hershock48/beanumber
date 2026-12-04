@@ -28,11 +28,12 @@ function esc(s: string | null | undefined): string {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** What the buyer calls the piece: shirt, long sleeve, hoodie. */
+/** What the buyer calls the piece: shirt, long sleeve, hoodie, crewneck. */
 export function pieceName(productId: string | null): string {
   const garment = productId ? getProduct(productId)?.garment : undefined;
   if (garment === 'hoodie') return 'hoodie';
   if (garment === 'long-sleeve') return 'long sleeve';
+  if (garment === 'crewneck') return 'crewneck';
   return 'shirt';
 }
 

@@ -136,6 +136,22 @@ for (const c of gold.colors) {
   assert.equal(c.ink, 'gold');
   for (const z of gold.sizes) assert.equal(typeof c.printfulVariants?.[z], 'number', z);
 }
+// ── Crewneck: S prints on 11.5 x 15.3in, M and up on 12 x 16in.
+assert.equal(backAreaFor('crewneck', 'S').key, 'crew-s');
+assert.equal(backAreaFor('crewneck', 'M'), BACK_AREAS.std);
+assert.equal(backAreaFor('crewneck', '2XL'), BACK_AREAS.std);
+assert.equal(frontAreaFor('crewneck', 'S').key, 'crew-s');
+assert.equal(frontAreaFor('crewneck', 'XL').key, 'crew');
+assert.doesNotThrow(() => backPlacementSvg(318, 'white', BACK_AREAS['crew-s']));
+assert.match(backPlacementSvg(318, 'white', BACK_AREAS['crew-s']), /width="3450" height="4590"/);
+assert.match(backPlacementUrl(318, 'white', BACK_AREAS['crew-s']), /\/print\/back\/318\.png\?ink=white&area=crew-s&v=/);
+assert.equal(parseBackArea('crew-s')?.h, 15.3);
+const crew = PRODUCTS.find(p => p.id === 'crewneck');
+assert.ok(crew, 'crewneck exists');
+assert.equal(crew.available, false);
+assert.equal(crew.fulfillment, 'printful');
+for (const c of crew.colors) for (const z of crew.sizes) assert.equal(typeof c.printfulVariants?.[z], 'number', `${c.name} ${z}`);
+
 // Only the Gold Edition carries a sleeve print.
 for (const p of PRODUCTS) if (p.id !== 'gold') assert.equal(p.sleevePrint, undefined, p.id);
 
