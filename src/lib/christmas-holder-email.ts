@@ -89,6 +89,10 @@ export interface HolderRecipient {
   gave: boolean;
   sentCard: boolean;
   reportedNumber: boolean;
+  /** Numbers they bought that someone else has since claimed: a gift
+   *  that reached its person. Counted so a buyer who gave every shirt
+   *  away isn't asked for "the number on your shirt". */
+  passedOn: number;
 }
 
 // ─── Building the list ──────────────────────────────────────────
@@ -177,6 +181,54 @@ export async function buildChristmasRecipients(
       )
     );
 
+  // Who has claimed each number, across everyone (not only `only`).
+  // A shirt bought by one email and claimed by another was a gift, and
+  // the claimer holds it now (Kevin, 2026-12-04: Chad Crosby bought ten
+  // and may have handed them out). Same rows the claim guard counts:
+  // the claimed number, or a per-number cycle identity.
+  const claimRows = await db
+    .select({
+      email: sponsorshipsTable.sponsorEmail,
+      claimed: sponsorshipsTable.claimedShirtNumber,
+      childIdLegacy: sponsorshipsTable.childIdLegacy,
+    })
+    .from(sponsorshipsTable)
+    .where(
+      and(
+        isNotNull(sponsorshipsTable.sponsorEmail),
+        inArray(sponsorshipsTable.status, ['Active', 'Holder', 'Cancelled']),
+        or(
+          isNotNull(sponsorshipsTable.claimedShirtNumber),
+          sql`${sponsorshipsTable.childIdLegacy} ~ '^HSP/BAN-[0-9]+$'`
+        )
+      )
+    );
+  const claimedBy = new Map<number, Set<string>>();
+  for (const r of claimRows) {
+    const fromLegacy = legacyNumber(r.childIdLegacy);
+    const n =
+      r.claimed ?? (fromLegacy != null && fromLegacy > CANONICAL_ROSTER_MAX ? fromLegacy : null);
+    if (n == null || !r.email) continue;
+    // BAN's own inbox claimed market-sale shirts on buyers' behalf; those
+    // claims never take a number away from the person who bought it.
+    if (NEVER_EMAIL.has(r.email.trim().toLowerCase())) continue;
+    const set = claimedBy.get(n) ?? new Set<string>();
+    set.add(r.email.trim().toLowerCase());
+    claimedBy.set(n, set);
+  }
+  const passedOnBy = new Map<string, Set<number>>();
+  /** True when someone other than `email` has claimed number `n`. */
+  const claimedByOther = (email: string, n: number): boolean => {
+    const set = claimedBy.get(n);
+    if (!set) return false;
+    const key = email.trim().toLowerCase();
+    if (set.has(key)) return false;
+    const mine = passedOnBy.get(key) ?? new Set<number>();
+    mine.add(n);
+    passedOnBy.set(key, mine);
+    return true;
+  };
+
   // Kid rows behind sponsorships that carry no claimed number.
   const uuids = Array.from(
     new Set(sponsorRows.filter(r => r.claimed == null && r.childId).map(r => r.childId as string))
@@ -250,13 +302,15 @@ export async function buildChristmasRecipients(
   for (const r of orderRows) {
     if (!r.email) continue;
     const p = person(r.email, r.name);
-    if (r.number != null && r.number > 0) {
+    if (r.number != null && r.number > 0 && !claimedByOther(r.email, r.number)) {
       p.entries.push({ number: r.number, holds: true, sponsorCode: null });
     }
   }
   for (const r of buyerRows) {
     if (!r.email || r.number == null) continue;
-    person(r.email, r.name).entries.push({ number: r.number, holds: true, sponsorCode: null });
+    const p = person(r.email, r.name);
+    if (claimedByOther(r.email, r.number)) continue;
+    p.entries.push({ number: r.number, holds: true, sponsorCode: null });
   }
 
   // Resolve every number to its kid once.
@@ -343,6 +397,8 @@ export async function buildChristmasRecipients(
       gave: gaveSet.has(email),
       sentCard: cardSet.has(email),
       reportedNumber: reportedSet.has(email),
+      // A number they still hold under another row isn't passed on.
+      passedOn: Array.from(passedOnBy.get(email) ?? []).filter(n => !byNumber.has(n)).length,
     });
   }
   out.sort((a, b) => a.email.localeCompare(b.email));
@@ -593,7 +649,10 @@ export function renderChristmasEmail(
     makeNumberCheckToken(opts.numberCheckEmail)
   )}`;
   let check = '';
-  if (!r.reportedNumber) {
+  // A buyer whose every shirt was claimed by someone else gave them all
+  // away: there's no number of theirs to ask for.
+  const gaveAllAway = held.length === 0 && r.passedOn > 0;
+  if (!r.reportedNumber && !gaveAllAway) {
     const heldList = joinNames(held.map(k => `#${k.number}`));
     const linkStyle = 'color: #0d0d0d; font-weight: bold;';
     const text = held.length
@@ -601,7 +660,13 @@ export function renderChristmasEmail(
           held.length > 1
             ? `If those aren&rsquo;t the numbers on your shirts, <a href="${esc(checkUrl)}" style="${linkStyle}">tell us the right ones</a>`
             : `If that&rsquo;s not the number on your shirt, <a href="${esc(checkUrl)}" style="${linkStyle}">tell us the right one</a>`
-        } or reply to this email.`
+        } or reply to this email.${
+          // Several shirts are often presents (Kevin, 2026-12-04). The
+          // shirt is the key: whoever has it claims the kid themselves.
+          held.length > 1
+            ? ' Gave some of these shirts as gifts? Whoever has the shirt can type its number at beanumber.org and meet their kid.'
+            : ''
+        }`
       : `We moved to a new system this year and don&rsquo;t have the number on your shirt in our records. <a href="${esc(checkUrl)}" style="${linkStyle}">Tell us your number</a> or reply to this email with it, and we&rsquo;ll connect you to your kid&rsquo;s page.`;
     check = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 22px 0;"><tr><td bgcolor="#FFF8F0" style="background: #FFF8F0; border: 1px solid #e8e0d4; border-left: 3px solid ${GOLD}; padding: 16px 18px; font-size: 15px; line-height: 1.6;">${wave === 'first' ? '<strong>One quick check.</strong> ' : ''}${text}</td></tr></table>`;
   }
@@ -637,7 +702,7 @@ export interface ChristmasSendResult {
     oneTap: number;
   };
   /** Dry runs only: who would get it and with which numbers. */
-  preview?: Array<{ email: string; held: number[]; sponsorOnly: number[]; gave: boolean }>;
+  preview?: Array<{ email: string; held: number[]; sponsorOnly: number[]; passedOn: number; gave: boolean }>;
   testsSent?: string[];
 }
 
@@ -691,6 +756,7 @@ export async function sendChristmasHolderEmails(opts: {
       email: r.email,
       held: r.kids.filter(k => k.holds).map(k => k.number),
       sponsorOnly: r.kids.filter(k => !k.holds).map(k => k.number),
+      passedOn: r.passedOn,
       gave: r.gave,
     }));
     return result;
