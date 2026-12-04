@@ -33,6 +33,15 @@ ALTER TABLE number_holds ADD COLUMN IF NOT EXISTS custom boolean NOT NULL DEFAUL
 CREATE INDEX IF NOT EXISTS number_holds_session_idx ON number_holds (stripe_session_id);
 CREATE INDEX IF NOT EXISTS number_holds_hold_idx ON number_holds (hold_id);
 
+-- Belt and braces under the advisory lock in assignNumberToFulfillment:
+-- the database itself refuses a second Printful order on a number. A
+-- clash fails that one order into the admin Retry tab instead of
+-- printing two shirts with one number. Printful rows only: in-house
+-- numbers are typed by hand at packing. No duplicates exist today.
+CREATE UNIQUE INDEX IF NOT EXISTS fulfillments_printful_number_uq
+  ON fulfillments (order_number)
+  WHERE fulfillment_source = 'printful' AND order_number IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS number_watches (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email text NOT NULL,
