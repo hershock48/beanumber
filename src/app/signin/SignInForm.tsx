@@ -102,7 +102,18 @@ export function SignInForm() {
       if (data?.code === 'number_claimed') {
         setState('error');
         setErrorMessage(
-          `#${n} is already linked to a different email. If that could be you, try the email you used when you got the shirt. Stuck? Email Kevin@beanumber.org and I'll sort it out.`
+          data?.told
+            ? `#${n} is already linked to a different email. If you used another email when you got the shirt, try that one. If not, there's nothing else to do: Kevin has been told and will email you at ${email} to sort it out.`
+            : `#${n} is already linked to a different email. If that could be you, try the email you used when you got the shirt. Stuck? Email Kevin@beanumber.org and I'll sort it out.`
+        );
+        return;
+      }
+      if (data?.code === 'number_unknown' || data?.code === 'number_reserved') {
+        setState('error');
+        setErrorMessage(
+          data.code === 'number_reserved'
+            ? `#${n} isn't open to claim right now. Email Kevin@beanumber.org and I'll sort it out.`
+            : `We couldn't find a kid for #${n}. Check the number on the back of your shirt. If it's right, email Kevin@beanumber.org and I'll connect it.`
         );
         return;
       }
@@ -274,7 +285,10 @@ export function SignInForm() {
     // The confirm-claim callback found the number taken by another
     // email between the confirmation email and the tap.
     headline = 'That number is already claimed.';
-    body = `${arrivedWithNumber ? `#${params.get('n')}` : 'That number'} is linked to a different email. If that could be you, try the email you used when you got the shirt. Stuck? Email Kevin@beanumber.org and I'll sort it out.`;
+    body =
+      params.get('told') === '1'
+        ? `${arrivedWithNumber ? `#${params.get('n')}` : 'That number'} is linked to a different email. Kevin has been told and will email you to sort it out. Nothing else to do.`
+        : `${arrivedWithNumber ? `#${params.get('n')}` : 'That number'} is linked to a different email. If that could be you, try the email you used when you got the shirt. Stuck? Email Kevin@beanumber.org and I'll sort it out.`;
   }
 
   return (

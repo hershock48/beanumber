@@ -19,14 +19,11 @@
  * themselves. Rows paying $25 a month are refused (lib/number-status
  * isReleasable): moving one changes who they sponsor.
  */
-import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
 import { requireAdminAuth } from '@/lib/auth';
 import { getAdminRole } from '@/lib/admin-session';
-import { db } from '@/lib/db/client';
-import { auditLog, sponsorships } from '@/lib/db/schema';
 import { isReleasable, lookupNumber } from '@/lib/number-status';
+import { releaseNumberHold } from '@/lib/number-release';
 
 export async function POST(request: NextRequest) {
   try {
@@ -69,47 +66,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const [row] = await db.select().from(sponsorships).where(eq(sponsorships.id, id)).limit(1);
+  const row = await releaseNumberHold({
+    sponsorshipId: id,
+    number: n,
+    email: hold.email,
+    status: hold.status,
+    actor: 'admin',
+  });
   if (!row) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
-  const previous = [row.previousChildIds, row.childIdLegacy]
-    .filter((s): s is string => !!s && s.trim().length > 0)
-    .join(',');
-
-  await db
-    .update(sponsorships)
-    .set({
-      claimedShirtNumber: null,
-      childId: null,
-      childIdLegacy: null,
-      childDisplayName: null,
-      childRevealedAt: null,
-      previousChildIds: previous || null,
-      lastReassignedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(sponsorships.id, id));
-
-  await db.insert(auditLog).values({
-    tableName: 'number_release',
-    recordId: randomUUID(),
-    action: 'UPDATE',
-    changedFields: {
-      sponsorshipId: id,
-      number: n,
-      email: hold.email,
-      status: hold.status,
-      before: {
-        claimedShirtNumber: row.claimedShirtNumber,
-        childId: row.childId,
-        childIdLegacy: row.childIdLegacy,
-        childDisplayName: row.childDisplayName,
-      },
-    },
-    actorId: 'admin',
-    actorType: 'admin',
-  });
 
   return NextResponse.json({ ok: true, released: { number: n, email: hold.email } });
 }

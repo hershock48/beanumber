@@ -68,8 +68,9 @@ export function NumberCheckForm({
                   <>
                     <p className="text-[#555] leading-relaxed mb-3">
                       Nobody has claimed #{r.number} yet. Open its page to meet your kid, then tap Claim
-                      your Number and type this email. If we have another number for you, we&rsquo;ll
-                      email you a link to confirm.
+                      your Number and type this email. We&rsquo;ll email you a link: tap it and
+                      #{r.number} is yours. If we have a different number for you, that email lets you
+                      switch.
                     </p>
                     <a
                       href={`/children/${r.number}`}
@@ -105,8 +106,7 @@ export function NumberCheckForm({
         ) : null}
         {results.filter(r => r.status === 'free').length > 1 ? (
           <p className="text-sm text-[#777] leading-relaxed mt-5 border-t border-[#e8e0d4] pt-4">
-            Claim them one at a time. If we already have a number for you, we email a link to confirm
-            the new one, so check your inbox after each.
+            Claim them one at a time, and tap the link we email you after each one.
           </p>
         ) : null}
       </div>
