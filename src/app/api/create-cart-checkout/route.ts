@@ -9,7 +9,8 @@ import { getProduct, isPurchasable } from '@/lib/products';
 import { shippingDollarsFor } from '@/lib/shipping';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { isActiveMonthlySponsor } from '@/lib/db/queries';
-import { attachHoldToSession, holdNextNumbers, releaseHold, type Hold } from '@/lib/shirt-numbers';
+import { CustomNumberUnavailableError, attachHoldToSession, holdNextNumbers, releaseHold, type Hold } from '@/lib/shirt-numbers';
+import { CUSTOM_NUMBER_PREMIUM, canPickNumber, customNumberMessage, formatShirtNumber } from '@/lib/custom-numbers';
 import { GIFT_NOTE_FIELD, GIFT_NOTE_MAX } from '@/lib/printful/orders-copy';
 import type Stripe from 'stripe';
 
@@ -38,6 +39,9 @@ const cartItemSchema = z
     size: z.string().min(1).max(20),
     color: z.string().min(1).max(40),
     continueMonthly: z.boolean().optional().default(false),
+    // A number the buyer picked (src/lib/custom-numbers.ts). Checked
+    // against the rules below and held with the checkout.
+    customNumber: z.number().int().min(1).max(99999).optional(),
   })
   .refine(item => isPurchasable(item.shirtId, item.color, item.size), {
     message: 'That product, color, or size is not available.',
@@ -77,6 +81,27 @@ export async function POST(request: NextRequest) {
     }
 
     const { items, email, name, ref_code, promo_code, previous_session_id } = parsed.data;
+
+    // Picked numbers: Printful pieces with the $25 a month only, one
+    // piece per number, and only while CUSTOM_NUMBERS_ON.
+    const wantedNumbers: number[] = [];
+    for (const item of items) {
+      if (item.customNumber == null) continue;
+      const p = getProduct(item.shirtId);
+      if (!canPickNumber({ fulfillment: p?.fulfillment, continueMonthly: item.continueMonthly })) {
+        return NextResponse.json(
+          { error: 'Picking a number comes with the $25 a month on that piece.' },
+          { status: 400 }
+        );
+      }
+      if (wantedNumbers.includes(item.customNumber)) {
+        return NextResponse.json(
+          { error: `${formatShirtNumber(item.customNumber)} is in your cart twice. Each number goes on one piece.` },
+          { status: 400 }
+        );
+      }
+      wantedNumbers.push(item.customNumber);
+    }
     const origin = request.headers.get('origin') || 'https://www.beanumber.org';
 
     const hasMonthlyForPromo = items.some(i => i.continueMonthly);
@@ -135,6 +160,8 @@ export async function POST(request: NextRequest) {
         ...(p && p.colors.length > 1 ? { c: item.color } : {}),
         z: item.size,
         m: item.continueMonthly ? 1 : 0,
+        // `n` is taken: older sessions used it for the name.
+        ...(item.customNumber != null ? { k: item.customNumber } : {}),
       };
     });
 
@@ -218,10 +245,24 @@ export async function POST(request: NextRequest) {
     let hold: Hold | null = null;
     if (printfulCount > 0) {
       try {
-        hold = await holdNextNumbers(printfulCount, previousSession);
+        hold = await holdNextNumbers(printfulCount - wantedNumbers.length, previousSession, wantedNumbers);
       } catch (err) {
+        if (err instanceof CustomNumberUnavailableError) {
+          return NextResponse.json(
+            { error: customNumberMessage(err.shirtNumber, err.verdict, err.lo, err.hi), customNumber: err.shirtNumber },
+            { status: 409 }
+          );
+        }
         console.error('[Cart Checkout] number hold failed, continuing without one', err);
       }
+    }
+    // A pick that could not be held could be lost to another buyer, and
+    // it was paid for. Refuse it rather than take the money.
+    if (wantedNumbers.length > 0 && !hold) {
+      return NextResponse.json(
+        { error: 'Picking a number is closed right now. Take it off and your piece gets the next number up.' },
+        { status: 409 }
+      );
     }
     if (hold) metadata.held_numbers = hold.numbers.join(',');
 
@@ -321,8 +362,25 @@ export async function POST(request: NextRequest) {
           },
           quantity: 1,
         };
+        // A picked number is its own one-time line, never discounted.
+        const numberLine =
+          item.customNumber != null
+            ? [
+                {
+                  price_data: {
+                    currency: 'usd' as const,
+                    product_data: {
+                      name: `Your number: ${formatShirtNumber(item.customNumber)}`,
+                      description: 'The number you picked, printed on the back of your piece.',
+                    },
+                    unit_amount: CUSTOM_NUMBER_PREMIUM * 100,
+                  },
+                  quantity: 1,
+                },
+              ]
+            : [];
         if (!item.continueMonthly) {
-          return [shirtLine];
+          return [shirtLine, ...numberLine];
         }
         // The recurring line is deliberately never discounted — even if
         // a future promo with appliesTo='any-shirt' ships, the monthly
@@ -340,7 +398,7 @@ export async function POST(request: NextRequest) {
           },
           quantity: 1,
         };
-        return [shirtLine, monthlyLine];
+        return [shirtLine, ...numberLine, monthlyLine];
       });
 
       session = await createSession({

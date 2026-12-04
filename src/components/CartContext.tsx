@@ -15,6 +15,10 @@ import {
 } from '@/lib/promo-codes';
 import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
 import { shippingDollarsFor } from '@/lib/shipping';
+import { CUSTOM_NUMBER_PREMIUM } from '@/lib/custom-numbers';
+
+/** The monthly sponsorship is $25 whatever the piece cost. */
+const MONTHLY_PRICE = 25;
 
 export type CartItem = {
   id: string;           // unique key (generated on add)
@@ -23,7 +27,9 @@ export type CartItem = {
   color: string;
   size: string;
   continueMonthly: boolean;
-  price: number;        // always 25
+  price: number;        // the piece's catalog price
+  /** A number the buyer picked (src/lib/custom-numbers.ts). Needs continueMonthly. */
+  customNumber?: number;
 };
 
 /**
@@ -44,6 +50,8 @@ type CartContextType = {
   addItem: (item: Omit<CartItem, 'id'>) => void;
   removeItem: (id: string) => void;
   toggleMonthly: (id: string) => void;
+  /** Set or clear a line's picked number. */
+  setCustomNumber: (id: string, n: number | null) => void;
   clearCart: () => void;
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
@@ -149,8 +157,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const toggleMonthly = useCallback((id: string) => {
     setItems(prev =>
-      prev.map(i => (i.id === id ? { ...i, continueMonthly: !i.continueMonthly } : i))
+      // A picked number comes with the $25 a month: turning it off lets the number go.
+      prev.map(i =>
+        i.id === id
+          ? { ...i, continueMonthly: !i.continueMonthly, ...(i.continueMonthly ? { customNumber: undefined } : {}) }
+          : i
+      )
     );
+  }, []);
+
+  const setCustomNumber = useCallback((id: string, n: number | null) => {
+    setItems(prev => prev.map(i => (i.id === id ? { ...i, customNumber: n ?? undefined } : i)));
   }, []);
 
   const clearCart = useCallback(() => {
@@ -158,8 +175,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setIsOpen(false);
   }, []);
 
-  const totalOneTime = items.reduce((sum, i) => sum + i.price, 0);
-  const totalMonthly = items.filter(i => i.continueMonthly).reduce((sum, i) => sum + i.price, 0);
+  // Pieces, then picked numbers: the promo only ever comes off the pieces.
+  const piecesOneTime = items.reduce((sum, i) => sum + i.price, 0);
+  const numbersOneTime = items.filter(i => i.customNumber != null).length * CUSTOM_NUMBER_PREMIUM;
+  const totalOneTime = piecesOneTime + numbersOneTime;
+  const totalMonthly = items.filter(i => i.continueMonthly).length * MONTHLY_PRICE;
   const itemCount = items.length;
   const hasMonthly = items.some(i => i.continueMonthly);
   // Same rule the checkout charges (src/lib/shipping.ts). The
@@ -182,7 +202,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // Discount only the one-time portion of the cart. Per-cent off
       // calculated in cents on the line-item subtotal to stay in
       // sync with the server-side checkout pricing.
-      const subtotalCents = totalOneTime * 100;
+      const subtotalCents = piecesOneTime * 100;
       const discountedCents = discountedAmountCents(
         subtotalCents,
         result.code.percentOff
@@ -213,6 +233,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         addItem,
         removeItem,
         toggleMonthly,
+        setCustomNumber,
         clearCart,
         isOpen,
         setIsOpen,

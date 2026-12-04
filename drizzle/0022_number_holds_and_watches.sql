@@ -21,9 +21,14 @@ CREATE TABLE IF NOT EXISTS number_holds (
   shirt_number integer PRIMARY KEY,
   hold_id text NOT NULL,
   stripe_session_id text,
+  custom boolean NOT NULL DEFAULT false,
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- A number the buyer picked (custom numbers). Added the same day; the
+-- ALTER covers a table made before this line was in the file.
+ALTER TABLE number_holds ADD COLUMN IF NOT EXISTS custom boolean NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS number_holds_session_idx ON number_holds (stripe_session_id);
 CREATE INDEX IF NOT EXISTS number_holds_hold_idx ON number_holds (hold_id);

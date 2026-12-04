@@ -29,6 +29,7 @@ import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
 import { GIFT_NOTE_FIELD, MONTHLY_NOTE, giftNoteNotesLine } from '@/lib/printful/orders-copy';
+import { customNumberNotesLine } from '@/lib/custom-numbers';
 import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
@@ -1644,6 +1645,8 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
         c?: string;
         z: string;
         m: number;
+        /** A number the buyer picked (src/lib/custom-numbers.ts). */
+        k?: number;
       }> = [];
       try {
         cartItems = JSON.parse(itemsJson);
@@ -1678,6 +1681,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
         shirtColor: string;
         shirtSize: string;
         continueMonthly: boolean;
+        customNumber: number | null;
         source: 'inhouse' | 'printful';
       }> = cartItems.map(item => {
         const product = getProduct(item.s);
@@ -1690,6 +1694,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           shirtColor: item.c ?? singleColor ?? item.s,
           shirtSize: item.z,
           continueMonthly: item.m === 1,
+          customNumber: typeof item.k === 'number' ? item.k : null,
           // A market booth sale is handed over at the booth, so it never
           // goes to Printful, even once the tees do (TEES_VIA_PRINTFUL).
           source: session.metadata?.sold_in_person === 'true' ? 'inhouse' : (product?.fulfillment ?? 'inhouse'),
@@ -1719,7 +1724,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             // MONTHLY_NOTE only when Stripe actually made the subscription:
             // it turns the packing slip into the "already sponsoring" one.
             // A missing sub alerts Kevin below and gets the shirt-only slip.
-            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${a.continueMonthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}${giftNote}`,
+            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${a.continueMonthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}${a.source === 'printful' ? customNumberNotesLine(a.customNumber) : ''}${giftNote}`,
             // Idempotency: session + line-item index. Prevents Stripe
             // webhook retries from double-inserting the same cart row.
             stripeSessionId: session.id,
@@ -1741,7 +1746,8 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // — matches resolved post-shipment.
       const assignmentNotes = assignments.map(a => {
         const monthlyNote = a.continueMonthly ? ' +monthly' : '';
-        return `${a.shirtName} / ${a.shirtColor} / ${a.shirtSize} -> pending stockpile match${monthlyNote}`;
+        const pickedNote = a.customNumber != null ? ` (picked #${a.customNumber})` : '';
+        return `${a.shirtName} / ${a.shirtColor} / ${a.shirtSize} -> pending stockpile match${monthlyNote}${pickedNote}`;
       });
 
       console.log('[WH] S4: upsert donation (cart)');

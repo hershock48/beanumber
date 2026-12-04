@@ -20,6 +20,7 @@ import { sendEmail } from '@/lib/email';
 import { getProduct, getProductColor, printfulVariantId } from '@/lib/products';
 import { assignNumberToFulfillment } from '@/lib/shirt-numbers';
 import { notifyWatchers } from '@/lib/number-watch';
+import { CUSTOM_NUMBER_PREMIUM, customNumberFromNotes, formatShirtNumber } from '@/lib/custom-numbers';
 import { PACKING_SLIP_LOGO, giftNoteFromNotes, notesSayMonthly, packingSlipMessage } from './orders-copy';
 import { pieceName } from './shipped-email';
 import { backAreaFor, backPlacementUrl, frontAreaFor, frontPlacementUrl } from './print-files';
@@ -76,6 +77,16 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
 
     // The number goes on the file, so it is assigned before the order.
     const shirtNumber = await assignNumberToFulfillment(fulfillmentId);
+    // A picked number someone else got first: the piece still ships on
+    // the next number, and Kevin refunds the premium.
+    const wanted = customNumberFromNotes(row.notes);
+    if (wanted != null && wanted !== shirtNumber) {
+      await alertKevin(
+        `[BAN] Picked number ${formatShirtNumber(wanted)} was gone: refund ${CUSTOM_NUMBER_PREMIUM}`,
+        `<p>${esc(row.buyerName)} &lt;${esc(row.buyerEmail)}&gt; paid to pick ${formatShirtNumber(wanted)}, but another order had it by the time theirs was paid. Their piece is printing on ${formatShirtNumber(shirtNumber)} instead.</p>
+         <p>Refund the ${CUSTOM_NUMBER_PREMIUM} "Your number" line in Stripe and let them know.</p>`
+      );
+    }
     // The next number up just moved: tell anyone watching for it.
     await notifyWatchers();
 

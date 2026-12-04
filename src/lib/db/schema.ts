@@ -1747,6 +1747,8 @@ export const numberHolds = pgTable('number_holds', {
   /** Groups the numbers held by one checkout before Stripe names the session. */
   holdId: text('hold_id').notNull(),
   stripeSessionId: text('stripe_session_id'),
+  /** A number the buyer picked (src/lib/custom-numbers.ts), not the next one up. */
+  custom: boolean('custom').notNull().default(false),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()

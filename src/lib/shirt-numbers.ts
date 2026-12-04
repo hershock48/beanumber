@@ -32,6 +32,7 @@ import { db, type DbClient } from './db/client';
 import { children, fulfillments, numberHolds, sponsorships, stockedNumbers } from './db/schema';
 import { listBatches, type BatchRecord } from './cycle';
 import { CANONICAL_ROSTER_MAX } from './roster-config';
+import { customNumberFromNotes, judgeCustomNumber, type CustomNumberVerdict } from './custom-numbers';
 
 const LOCK_KEY = 48_211_7; // arbitrary, only has to be stable
 
@@ -46,6 +47,14 @@ export class BatchExhaustedError extends Error {
   constructor(batch: BatchRecord) {
     super(`Batch "${batch.name}" (${batch.startShirtNumber} to ${batch.endShirtNumber}) has no free numbers left.`);
     this.name = 'BatchExhaustedError';
+  }
+}
+
+/** A picked number someone else got to first, found while opening the checkout. */
+export class CustomNumberUnavailableError extends Error {
+  constructor(public readonly shirtNumber: number, public readonly verdict: Exclude<CustomNumberVerdict, 'ok'>, public readonly lo: number, public readonly hi: number) {
+    super(`Custom number ${shirtNumber} is ${verdict}`);
+    this.name = 'CustomNumberUnavailableError';
   }
 }
 
@@ -129,11 +138,13 @@ export function lowestFree(lo: number, hi: number, taken: Set<number>, count = 1
 
 /**
  * Stamp a number on the fulfillment row, in the same transaction that
- * picks it. If the checkout that paid for this row held numbers, the
- * row gets the lowest of those (so the buyer gets the number the
- * checkout page showed them); otherwise the lowest free number in the
- * active batch that no open checkout is holding. If the row already
- * has a number (a retry), that number is returned untouched.
+ * picks it. A row whose buyer picked a number (src/lib/custom-numbers.ts)
+ * gets that number while nobody else has it. Otherwise, if the checkout
+ * that paid for this row held numbers, the row gets the lowest of those
+ * (so the buyer gets the number the checkout page showed them), leaving
+ * picked numbers to their own rows; failing that, the lowest free number
+ * in the active batch that no open checkout is holding. If the row
+ * already has a number (a retry), that number is returned untouched.
  */
 export async function assignNumberToFulfillment(fulfillmentId: string): Promise<number> {
   const batch = await activeBatch();
@@ -142,33 +153,47 @@ export async function assignNumberToFulfillment(fulfillmentId: string): Promise<
     await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KEY})`);
 
     const existing = await tx
-      .select({ orderNumber: fulfillments.orderNumber, sessionId: fulfillments.stripeSessionId })
+      .select({ orderNumber: fulfillments.orderNumber, sessionId: fulfillments.stripeSessionId, notes: fulfillments.notes })
       .from(fulfillments)
       .where(eq(fulfillments.id, fulfillmentId))
       .limit(1);
     if (!existing[0]) throw new Error(`Fulfillment ${fulfillmentId} not found`);
     if (existing[0].orderNumber != null) return existing[0].orderNumber;
     const sessionId = existing[0].sessionId;
+    const wanted = customNumberFromNotes(existing[0].notes);
 
     const lo = batch.startShirtNumber;
     const hi = batch.endShirtNumber;
     const taken = await takenInRange(tx, lo, hi);
+    const hasHolds = await holdsTableExists(tx);
 
     let pick: number | null = null;
 
-    // The checkout's own holds come first.
-    if (sessionId && (await holdsTableExists(tx))) {
+    // The buyer's own pick, unless someone else has it now.
+    if (wanted != null) {
+      const unavailable = new Set(taken);
+      for (const n of await activeHolds(tx, lo, hi, sessionId)) unavailable.add(n);
+      if (judgeCustomNumber(wanted, lo, hi, unavailable) === 'ok') {
+        pick = wanted;
+        if (hasHolds) await tx.delete(numberHolds).where(eq(numberHolds.shirtNumber, pick));
+      }
+    }
+
+    // Then the checkout's own holds, other than the numbers it picked.
+    if (pick == null && sessionId && hasHolds) {
       const mine = await tx
         .select({ n: numberHolds.shirtNumber })
         .from(numberHolds)
-        .where(eq(numberHolds.stripeSessionId, sessionId))
+        .where(and(eq(numberHolds.stripeSessionId, sessionId), eq(numberHolds.custom, false)))
         .orderBy(numberHolds.shirtNumber);
       pick = mine.map(r => r.n).find(n => !taken.has(n)) ?? null;
       if (pick != null) await tx.delete(numberHolds).where(eq(numberHolds.shirtNumber, pick));
     }
 
     if (pick == null) {
-      for (const n of await activeHolds(tx, lo, hi, sessionId)) taken.add(n);
+      // Every open hold stays out, this checkout's too: what is left of
+      // its own holds is a number another of its rows picked.
+      for (const n of await activeHolds(tx, lo, hi)) taken.add(n);
       pick = lowestFree(lo, hi, taken)[0] ?? null;
     }
     if (pick == null) throw new BatchExhaustedError(batch);
@@ -197,14 +222,16 @@ export interface Hold {
 }
 
 /**
- * Hold the next `count` numbers for a checkout about to open. Releases
- * `releaseSessionId`'s holds first (the buyer's earlier checkout), so a
- * buyer who goes back and forth keeps the same numbers. Returns null
- * when there is nothing to hold from: no Active batch, migration 0022
- * not applied, or the batch has run out.
+ * Hold the next `count` numbers for a checkout about to open, plus the
+ * numbers the buyer picked (`wanted`). Releases `releaseSessionId`'s
+ * holds first (the buyer's earlier checkout), so a buyer who goes back
+ * and forth keeps the same numbers. Returns null when there is nothing
+ * to hold from: no Active batch, migration 0022 not applied, or the
+ * batch has run out. A picked number someone else has throws
+ * CustomNumberUnavailableError, and nothing is held.
  */
-export async function holdNextNumbers(count: number, releaseSessionId?: string | null): Promise<Hold | null> {
-  if (count <= 0) return null;
+export async function holdNextNumbers(count: number, releaseSessionId?: string | null, wanted: number[] = []): Promise<Hold | null> {
+  if (count <= 0 && wanted.length === 0) return null;
   let batch: BatchRecord;
   try {
     batch = await activeBatch();
@@ -227,12 +254,42 @@ export async function holdNextNumbers(count: number, releaseSessionId?: string |
     const hi = batch.endShirtNumber;
     const taken = await takenInRange(tx, lo, hi);
     for (const n of await activeHolds(tx, lo, hi)) taken.add(n);
+    for (const n of wanted) {
+      const verdict = judgeCustomNumber(n, lo, hi, taken);
+      if (verdict !== 'ok') throw new CustomNumberUnavailableError(n, verdict, lo, hi);
+      taken.add(n);
+    }
     const numbers = lowestFree(lo, hi, taken, count);
     if (numbers.length < count) return null;
 
-    await tx.insert(numberHolds).values(numbers.map(n => ({ shirtNumber: n, holdId, expiresAt: holdExpires })));
-    return { holdId, numbers, checkoutExpiresAt: checkoutExpires.toISOString() };
+    await tx.insert(numberHolds).values([
+      ...wanted.map(n => ({ shirtNumber: n, holdId, custom: true, expiresAt: holdExpires })),
+      ...numbers.map(n => ({ shirtNumber: n, holdId, expiresAt: holdExpires })),
+    ]);
+    return { holdId, numbers: [...wanted, ...numbers].sort((a, b) => a - b), checkoutExpiresAt: checkoutExpires.toISOString() };
   });
+}
+
+/**
+ * Whether a buyer can pick `n` right now, for the cart's number box.
+ * Open checkouts count as taken. `lo`/`hi` are the Active batch, for
+ * the message; null when no batch is Active or migration 0022 is not
+ * applied, because a pick could not be held.
+ */
+export async function checkCustomNumber(n: number): Promise<{ verdict: CustomNumberVerdict; lo: number; hi: number } | null> {
+  let batch: BatchRecord;
+  try {
+    batch = await activeBatch();
+  } catch {
+    return null;
+  }
+  if (!(await holdsTableExists(db))) return null;
+  const lo = batch.startShirtNumber;
+  const hi = batch.endShirtNumber;
+  if (n < lo || n > hi) return { verdict: 'outside', lo, hi };
+  const taken = await takenInRange(db, n, n);
+  for (const h of await activeHolds(db, n, n)) taken.add(h);
+  return { verdict: judgeCustomNumber(n, lo, hi, taken), lo, hi };
 }
 
 /** Tie a hold to the Stripe session it was made for. */
