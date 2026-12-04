@@ -8,6 +8,7 @@ import { Logo } from '@/components/Logo';
 import { CartProvider, useCart } from '@/components/CartContext';
 import { CartDrawer, CartButton } from '@/components/CartDrawer';
 import { SeasonalDrop } from './SeasonalDrop';
+import { HeldBanner, NextUpPill, RestoreCapture } from './NumberStatus';
 import { getProduct, TEES_VIA_PRINTFUL } from '@/lib/products';
 import { mockupPhoto } from '@/lib/mockups';
 import Image from 'next/image';
@@ -799,13 +800,16 @@ export default function ShirtsPageContent() {
     <CartProvider>
     <RefCapture />
     <PromoCapture />
+    <RestoreCapture />
     <div className="min-h-screen bg-[#FFF8F0]">
       <BANNavigation currentPath="/shirts" />
+      <HeldBanner />
       <PromoPill />
 
       {/* Hero */}
       <section className="py-12 md:py-28 px-5">
         <div className="max-w-4xl mx-auto text-center">
+          <NextUpPill />
           <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-6">The Collection</p>
           <h1
             className="text-4xl md:text-5xl lg:text-6xl text-[#0d0d0d] mb-6 leading-tight"

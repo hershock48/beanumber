@@ -1732,3 +1732,49 @@ export const stockedNumbers = pgTable('stocked_numbers', {
 });
 
 export type StockedNumber = typeof stockedNumbers.$inferSelect;
+
+// ── NUMBER HOLDS ──────────────────────────────────────────────────
+//
+// While a buyer is on the Stripe checkout page, the numbers their
+// Printful pieces will get are held for them, so two people paying at
+// the same moment cannot land on the same number and the "next up"
+// number on /shirts stays true. One row per held number; the row goes
+// away when the number is printed on their order, when the checkout
+// expires, or when they start a new checkout. Migration 0022.
+
+export const numberHolds = pgTable('number_holds', {
+  shirtNumber: integer('shirt_number').primaryKey(),
+  /** Groups the numbers held by one checkout before Stripe names the session. */
+  holdId: text('hold_id').notNull(),
+  stripeSessionId: text('stripe_session_id'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .default(sql`now()`),
+});
+
+export type NumberHold = typeof numberHolds.$inferSelect;
+
+// ── NUMBER WATCHES ────────────────────────────────────────────────
+//
+// "Tell me when we get there." Someone looked up a number the shirts
+// have not reached yet and left their email. When that number becomes
+// the next one up, they get one email. Migration 0022.
+
+export const numberWatches = pgTable(
+  'number_watches',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    email: text('email').notNull(),
+    shirtNumber: integer('shirt_number').notNull(),
+    notifiedAt: timestamp('notified_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  table => ({
+    emailNumberUnique: uniqueIndex('number_watches_email_number_uq').on(table.email, table.shirtNumber),
+  })
+);
+
+export type NumberWatch = typeof numberWatches.$inferSelect;

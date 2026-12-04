@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useCart } from './CartContext';
+import { clearHeldCheckout, readHeldCheckout, saveHeldCheckout } from '@/lib/checkout-hold-client';
 
 export function CartDrawer() {
   const {
@@ -39,6 +40,7 @@ export function CartDrawer() {
     if (items.length === 0) return;
     setLoading(true);
     setError(null);
+    const previous = readHeldCheckout();
 
     try {
       const res = await fetch('/api/create-cart-checkout', {
@@ -62,6 +64,9 @@ export function CartDrawer() {
           ...(promo?.applicable
             ? { promo_code: promo.code.code }
             : {}),
+          // An earlier checkout from this tab: the server closes it and
+          // hands its held numbers straight to this one.
+          ...(previous ? { previous_session_id: previous.sessionId } : {}),
         }),
       });
 
@@ -69,6 +74,12 @@ export function CartDrawer() {
 
       if (!res.ok) {
         throw new Error(data.error || 'Something went wrong.');
+      }
+
+      if (data.held && data.sessionId && data.url) {
+        saveHeldCheckout({ sessionId: data.sessionId, url: data.url, numbers: data.held.numbers, expiresAt: data.held.expiresAt });
+      } else {
+        clearHeldCheckout();
       }
 
       if (data.url) {

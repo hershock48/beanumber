@@ -19,6 +19,7 @@ import { fulfillments } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
 import { getProduct, getProductColor, printfulVariantId } from '@/lib/products';
 import { assignNumberToFulfillment } from '@/lib/shirt-numbers';
+import { notifyWatchers } from '@/lib/number-watch';
 import { PACKING_SLIP_LOGO, packingSlipMessage } from './orders-copy';
 import { pieceName } from './shipped-email';
 import { backAreaFor, backPlacementUrl, frontAreaFor, frontPlacementUrl } from './print-files';
@@ -75,6 +76,8 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
 
     // The number goes on the file, so it is assigned before the order.
     const shirtNumber = await assignNumberToFulfillment(fulfillmentId);
+    // The next number up just moved: tell anyone watching for it.
+    await notifyWatchers();
 
     const input: PrintfulOrderInput = {
       external_id: fulfillmentId,

@@ -9,6 +9,8 @@ import { getProduct, isPurchasable } from '@/lib/products';
 import { shippingDollarsFor } from '@/lib/shipping';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { isActiveMonthlySponsor } from '@/lib/db/queries';
+import { attachHoldToSession, holdNextNumbers, releaseHold, type Hold } from '@/lib/shirt-numbers';
+import type Stripe from 'stripe';
 
 async function getStripe() {
   const StripeModule = (await import('stripe')).default;
@@ -49,7 +51,17 @@ const cartSchema = z.object({
   // cart context uses, so an out-of-date client cart can&rsquo;t bypass
   // the shirt-only rule. Trimmed + uppercased before validation.
   promo_code: z.string().max(50).optional().default(''),
+  // The buyer's earlier checkout in this tab, if they came back and
+  // went again. Its page is closed and its held numbers come straight
+  // back to this checkout.
+  previous_session_id: z.string().max(200).optional().default(''),
 });
+
+/** "#0318", "#0318 and #0319", "#0318, #0319 and #0320". */
+function heldNumbersText(numbers: number[]): string {
+  const labels = numbers.map(n => `#${String(n).padStart(4, '0')}`);
+  return labels.length <= 1 ? labels.join('') : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -63,7 +75,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { items, email, name, ref_code, promo_code } = parsed.data;
+    const { items, email, name, ref_code, promo_code, previous_session_id } = parsed.data;
     const origin = request.headers.get('origin') || 'https://www.beanumber.org';
 
     const hasMonthlyForPromo = items.some(i => i.continueMonthly);
@@ -181,6 +193,68 @@ export async function POST(request: NextRequest) {
         : {}),
     };
 
+    // ── Number hold ──────────────────────────────────────────────
+    // Printful pieces get their number at order time. While the buyer
+    // is on the checkout page, the numbers their pieces will get are
+    // held for them (src/lib/shirt-numbers.ts), so two buyers paying
+    // at once never collide and the page can name the number. The
+    // checkout page closes when the hold ends. In-house tees come off
+    // a pile, so they hold nothing. A hold that cannot be made (no
+    // Active batch, migration 0022 not applied) never blocks checkout:
+    // the order still gets the next free number when it is paid.
+    const printfulCount = items.filter(i => getProduct(i.shirtId)?.fulfillment === 'printful').length;
+    const previousSession = /^cs_[A-Za-z0-9_]+$/.test(previous_session_id) ? previous_session_id : null;
+    if (previousSession) {
+      // Close the earlier page so it can't be paid with numbers this
+      // checkout is about to take. Already paid or expired is fine.
+      try {
+        const prev = await stripe.checkout.sessions.retrieve(previousSession);
+        if (prev.status === 'open') await stripe.checkout.sessions.expire(previousSession);
+      } catch (err) {
+        console.warn('[Cart Checkout] could not close the earlier checkout', err instanceof Error ? err.message : err);
+      }
+    }
+    let hold: Hold | null = null;
+    if (printfulCount > 0) {
+      try {
+        hold = await holdNextNumbers(printfulCount, previousSession);
+      } catch (err) {
+        console.error('[Cart Checkout] number hold failed, continuing without one', err);
+      }
+    }
+    if (hold) metadata.held_numbers = hold.numbers.join(',');
+
+    // Shared by both session shapes below. The opt-in box ("keep me
+    // updated") is what lets the abandoned-checkout email go out.
+    const sessionExtras = {
+      consent_collection: { promotions: 'auto' as const },
+      ...(hold
+        ? {
+            expires_at: Math.floor(new Date(hold.checkoutExpiresAt).getTime() / 1000),
+            custom_text: {
+              submit: {
+                message: `${heldNumbersText(hold.numbers)} ${hold.numbers.length === 1 ? 'is' : 'are'} held for you for the next 30 minutes. When your shirt arrives, enter the number at beanumber.org to meet the kid behind it.`,
+              },
+            },
+          }
+        : {}),
+    };
+
+    // Stripe may refuse the opt-in box on some accounts. A refused
+    // extra must never cost a sale, so try once more without it.
+    const createSession = async (params: Stripe.Checkout.SessionCreateParams) => {
+      try {
+        return await stripe.checkout.sessions.create(params);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (!/consent/i.test(message)) throw err;
+        console.warn('[Cart Checkout] Stripe refused consent_collection, retrying without it:', message);
+        const { consent_collection: _omit, ...rest } = params;
+        void _omit;
+        return await stripe.checkout.sessions.create(rest);
+      }
+    };
+
     // Two shapes depending on whether the cart contains a monthly opt-in.
     //
     // 1) No monthly  → payment-mode session. Shirts charged once. Card
@@ -207,7 +281,8 @@ export async function POST(request: NextRequest) {
     //                  a recurring item it can&rsquo;t verify is shippable.
     //                  Splitting the line items removes the ambiguity.
 
-    let session;
+    let session: Stripe.Checkout.Session;
+    try {
     if (hasMonthly) {
       // Build flattened line items: one one-time shirt line per item,
       // plus one recurring sponsorship line per item.continueMonthly.
@@ -248,7 +323,8 @@ export async function POST(request: NextRequest) {
         return [shirtLine, monthlyLine];
       });
 
-      session = await stripe.checkout.sessions.create({
+      session = await createSession({
+        ...sessionExtras,
         payment_method_types: ['card', 'link'],
         line_items: lineItems,
         // shipping_options is intentionally NOT set on subscription-mode
@@ -304,7 +380,8 @@ export async function POST(request: NextRequest) {
         };
       });
 
-      session = await stripe.checkout.sessions.create({
+      session = await createSession({
+        ...sessionExtras,
         payment_method_types: ['card', 'link'],
         line_items: lineItems,
         shipping_options: shippingOptions,
@@ -333,7 +410,27 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({ sessionId: session.id, url: session.url });
+    } catch (err) {
+      // The page never opened: give the held numbers straight back.
+      if (hold) await releaseHold(hold.holdId).catch(() => {});
+      throw err;
+    }
+
+    if (hold) {
+      try {
+        await attachHoldToSession(hold.holdId, session.id);
+      } catch (err) {
+        // The numbers stay held until the hold runs out; the order
+        // still gets the next free number. Not worth failing a sale.
+        console.error('[Cart Checkout] could not tie the hold to the session', err);
+      }
+    }
+
+    return NextResponse.json({
+      sessionId: session.id,
+      url: session.url,
+      held: hold ? { numbers: hold.numbers, expiresAt: hold.checkoutExpiresAt } : null,
+    });
   } catch (error: any) {
     console.error('[Cart Checkout] Error:', error);
     return NextResponse.json(

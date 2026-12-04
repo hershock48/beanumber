@@ -18,14 +18,18 @@
  *   - it is in stocked_numbers (printed on an in-house tee, ever)
  *   - it is a canonical number whose kid is reserved for auction
  *
+ * A number held by an open checkout (number_holds) is skipped too, and
+ * goes to that checkout when it is paid.
+ *
  * Concurrency: the pick and the write happen inside one transaction
  * under a Postgres advisory lock, so two webhook deliveries that land
  * together cannot pick the same number.
  */
 
-import { and, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
-import { db } from './db/client';
-import { children, fulfillments, sponsorships, stockedNumbers } from './db/schema';
+import { randomUUID } from 'node:crypto';
+import { and, eq, gt, gte, isNotNull, lt, lte, sql } from 'drizzle-orm';
+import { db, type DbClient } from './db/client';
+import { children, fulfillments, numberHolds, sponsorships, stockedNumbers } from './db/schema';
 import { listBatches, type BatchRecord } from './cycle';
 import { CANONICAL_ROSTER_MAX } from './roster-config';
 
@@ -54,10 +58,82 @@ async function activeBatch(): Promise<BatchRecord> {
   return active[0];
 }
 
+// Anything that can run a query: the db itself or an open transaction.
+type Q = Pick<DbClient, 'select' | 'execute'>;
+
+/** Every number in [lo, hi] already spoken for: printed, ordered, claimed, or held for auction. Holds are separate. */
+async function takenInRange(q: Q, lo: number, hi: number): Promise<Set<number>> {
+  const taken = new Set<number>();
+
+  const usedRows = await q
+    .select({ n: fulfillments.orderNumber })
+    .from(fulfillments)
+    .where(and(isNotNull(fulfillments.orderNumber), gte(fulfillments.orderNumber, lo), lte(fulfillments.orderNumber, hi)));
+  for (const r of usedRows) if (r.n != null) taken.add(r.n);
+
+  const claimedRows = await q
+    .select({ n: sponsorships.claimedShirtNumber })
+    .from(sponsorships)
+    .where(and(isNotNull(sponsorships.claimedShirtNumber), gte(sponsorships.claimedShirtNumber, lo), lte(sponsorships.claimedShirtNumber, hi)));
+  for (const r of claimedRows) if (r.n != null) taken.add(r.n);
+
+  const stocked = await q
+    .select({ n: stockedNumbers.shirtNumber })
+    .from(stockedNumbers)
+    .where(and(gte(stockedNumbers.shirtNumber, lo), lte(stockedNumbers.shirtNumber, hi)));
+  for (const r of stocked) taken.add(r.n);
+
+  if (lo <= CANONICAL_ROSTER_MAX) {
+    const reserved = await q
+      .select({ n: children.shirtNumber })
+      .from(children)
+      .where(and(eq(children.reservedForAuction, true), isNotNull(children.shirtNumber)));
+    for (const r of reserved) if (r.n != null) taken.add(r.n);
+  }
+
+  return taken;
+}
+
 /**
- * Pick the lowest free number in the active batch and stamp it on the
- * fulfillment row in the same transaction. If the row already has a
- * number (a retry), that number is returned untouched.
+ * True once migration 0022 has made number_holds. Asked before any
+ * holds query, because a failed query inside a transaction would abort
+ * the whole number assignment. Cached once it is true.
+ */
+let holdsTableSeen = false;
+async function holdsTableExists(q: Q): Promise<boolean> {
+  if (holdsTableSeen) return true;
+  const res = await q.execute(sql`select to_regclass('public.number_holds') is not null as ok`);
+  const rows = (Array.isArray(res) ? res : (res as { rows?: unknown[] }).rows ?? []) as { ok?: boolean }[];
+  holdsTableSeen = Boolean(rows[0]?.ok);
+  return holdsTableSeen;
+}
+
+/** Numbers held by checkouts still open, other than `exceptSession`'s own. */
+async function activeHolds(q: Q, lo: number, hi: number, exceptSession?: string | null): Promise<Set<number>> {
+  const held = new Set<number>();
+  if (!(await holdsTableExists(q))) return held;
+  const rows = await q
+    .select({ n: numberHolds.shirtNumber, sid: numberHolds.stripeSessionId })
+    .from(numberHolds)
+    .where(and(gte(numberHolds.shirtNumber, lo), lte(numberHolds.shirtNumber, hi), gt(numberHolds.expiresAt, new Date())));
+  for (const r of rows) if (!exceptSession || r.sid !== exceptSession) held.add(r.n);
+  return held;
+}
+
+/** The `count` lowest numbers in [lo, hi] not in `taken`. Fewer if the range runs out. */
+export function lowestFree(lo: number, hi: number, taken: Set<number>, count = 1): number[] {
+  const out: number[] = [];
+  for (let n = lo; n <= hi && out.length < count; n++) if (!taken.has(n)) out.push(n);
+  return out;
+}
+
+/**
+ * Stamp a number on the fulfillment row, in the same transaction that
+ * picks it. If the checkout that paid for this row held numbers, the
+ * row gets the lowest of those (so the buyer gets the number the
+ * checkout page showed them); otherwise the lowest free number in the
+ * active batch that no open checkout is holding. If the row already
+ * has a number (a retry), that number is returned untouched.
  */
 export async function assignNumberToFulfillment(fulfillmentId: string): Promise<number> {
   const batch = await activeBatch();
@@ -66,49 +142,34 @@ export async function assignNumberToFulfillment(fulfillmentId: string): Promise<
     await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KEY})`);
 
     const existing = await tx
-      .select({ orderNumber: fulfillments.orderNumber })
+      .select({ orderNumber: fulfillments.orderNumber, sessionId: fulfillments.stripeSessionId })
       .from(fulfillments)
       .where(eq(fulfillments.id, fulfillmentId))
       .limit(1);
     if (!existing[0]) throw new Error(`Fulfillment ${fulfillmentId} not found`);
     if (existing[0].orderNumber != null) return existing[0].orderNumber;
+    const sessionId = existing[0].sessionId;
 
     const lo = batch.startShirtNumber;
     const hi = batch.endShirtNumber;
-    const taken = new Set<number>();
-
-    const usedRows = await tx
-      .select({ n: fulfillments.orderNumber })
-      .from(fulfillments)
-      .where(and(isNotNull(fulfillments.orderNumber), gte(fulfillments.orderNumber, lo), lte(fulfillments.orderNumber, hi)));
-    for (const r of usedRows) if (r.n != null) taken.add(r.n);
-
-    const claimedRows = await tx
-      .select({ n: sponsorships.claimedShirtNumber })
-      .from(sponsorships)
-      .where(and(isNotNull(sponsorships.claimedShirtNumber), gte(sponsorships.claimedShirtNumber, lo), lte(sponsorships.claimedShirtNumber, hi)));
-    for (const r of claimedRows) if (r.n != null) taken.add(r.n);
-
-    const stocked = await tx
-      .select({ n: stockedNumbers.shirtNumber })
-      .from(stockedNumbers)
-      .where(and(gte(stockedNumbers.shirtNumber, lo), lte(stockedNumbers.shirtNumber, hi)));
-    for (const r of stocked) taken.add(r.n);
-
-    if (lo <= CANONICAL_ROSTER_MAX) {
-      const reserved = await tx
-        .select({ n: children.shirtNumber })
-        .from(children)
-        .where(and(eq(children.reservedForAuction, true), isNotNull(children.shirtNumber)));
-      for (const r of reserved) if (r.n != null) taken.add(r.n);
-    }
+    const taken = await takenInRange(tx, lo, hi);
 
     let pick: number | null = null;
-    for (let n = lo; n <= hi; n++) {
-      if (!taken.has(n)) {
-        pick = n;
-        break;
-      }
+
+    // The checkout's own holds come first.
+    if (sessionId && (await holdsTableExists(tx))) {
+      const mine = await tx
+        .select({ n: numberHolds.shirtNumber })
+        .from(numberHolds)
+        .where(eq(numberHolds.stripeSessionId, sessionId))
+        .orderBy(numberHolds.shirtNumber);
+      pick = mine.map(r => r.n).find(n => !taken.has(n)) ?? null;
+      if (pick != null) await tx.delete(numberHolds).where(eq(numberHolds.shirtNumber, pick));
+    }
+
+    if (pick == null) {
+      for (const n of await activeHolds(tx, lo, hi, sessionId)) taken.add(n);
+      pick = lowestFree(lo, hi, taken)[0] ?? null;
     }
     if (pick == null) throw new BatchExhaustedError(batch);
 
@@ -119,6 +180,91 @@ export async function assignNumberToFulfillment(fulfillmentId: string): Promise<
 
     return pick;
   });
+}
+
+// ── Holds and the next number up ───────────────────────────────
+
+/** How long a checkout holds its numbers. Stripe's shortest checkout window is 30 minutes. */
+export const HOLD_MINUTES = 31;
+/** Extra time a hold outlives its checkout, for a payment that lands right at the end. */
+const HOLD_GRACE_MINUTES = 10;
+
+export interface Hold {
+  holdId: string;
+  numbers: number[];
+  /** When the Stripe checkout page closes (ISO). */
+  checkoutExpiresAt: string;
+}
+
+/**
+ * Hold the next `count` numbers for a checkout about to open. Releases
+ * `releaseSessionId`'s holds first (the buyer's earlier checkout), so a
+ * buyer who goes back and forth keeps the same numbers. Returns null
+ * when there is nothing to hold from: no Active batch, migration 0022
+ * not applied, or the batch has run out.
+ */
+export async function holdNextNumbers(count: number, releaseSessionId?: string | null): Promise<Hold | null> {
+  if (count <= 0) return null;
+  let batch: BatchRecord;
+  try {
+    batch = await activeBatch();
+  } catch {
+    return null;
+  }
+  const now = Date.now();
+  const checkoutExpires = new Date(now + HOLD_MINUTES * 60_000);
+  const holdExpires = new Date(checkoutExpires.getTime() + HOLD_GRACE_MINUTES * 60_000);
+  const holdId = randomUUID();
+
+  return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KEY})`);
+    if (!(await holdsTableExists(tx))) return null;
+
+    if (releaseSessionId) await tx.delete(numberHolds).where(eq(numberHolds.stripeSessionId, releaseSessionId));
+    await tx.delete(numberHolds).where(lt(numberHolds.expiresAt, new Date(now)));
+
+    const lo = batch.startShirtNumber;
+    const hi = batch.endShirtNumber;
+    const taken = await takenInRange(tx, lo, hi);
+    for (const n of await activeHolds(tx, lo, hi)) taken.add(n);
+    const numbers = lowestFree(lo, hi, taken, count);
+    if (numbers.length < count) return null;
+
+    await tx.insert(numberHolds).values(numbers.map(n => ({ shirtNumber: n, holdId, expiresAt: holdExpires })));
+    return { holdId, numbers, checkoutExpiresAt: checkoutExpires.toISOString() };
+  });
+}
+
+/** Tie a hold to the Stripe session it was made for. */
+export async function attachHoldToSession(holdId: string, sessionId: string): Promise<void> {
+  await db.update(numberHolds).set({ stripeSessionId: sessionId }).where(eq(numberHolds.holdId, holdId));
+}
+
+/** Let a hold go (its checkout failed to open). */
+export async function releaseHold(holdId: string): Promise<void> {
+  await db.delete(numberHolds).where(eq(numberHolds.holdId, holdId));
+}
+
+/** Let a checkout's holds go (it expired). Quiet when migration 0022 is not applied. */
+export async function releaseHoldsForSession(sessionId: string): Promise<void> {
+  if (!(await holdsTableExists(db))) return;
+  await db.delete(numberHolds).where(eq(numberHolds.stripeSessionId, sessionId));
+}
+
+/** Where the active batch starts and the number the next shirt gets. Null when no batch is Active. */
+export async function numberFrontier(): Promise<{ batchStart: number; nextUp: number } | null> {
+  let batch: BatchRecord;
+  try {
+    batch = await activeBatch();
+  } catch {
+    return null;
+  }
+  const lo = batch.startShirtNumber;
+  const hi = batch.endShirtNumber;
+  const taken = await takenInRange(db, lo, hi);
+  for (const n of await activeHolds(db, lo, hi)) taken.add(n);
+  const next = lowestFree(lo, hi, taken)[0];
+  return next == null ? null : { batchStart: lo, nextUp: next };
 }
 
 // ── Stocked numbers (admin) ─────────────────────────────────────

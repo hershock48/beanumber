@@ -32,6 +32,7 @@ import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
 import { isShippable, shippingFromSessionOrStripe } from '@/lib/stripe-shipping';
+import { handleCheckoutSessionExpired } from '@/lib/abandoned-checkout';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -3192,6 +3193,14 @@ export async function POST(request: NextRequest) {
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
         await handleCheckoutSessionCompleted(session);
+        break;
+      }
+
+      // A checkout page closed without a payment: free its held
+      // numbers and, if the buyer opted in, send one cart reminder.
+      case 'checkout.session.expired': {
+        const session = event.data.object as Stripe.Checkout.Session;
+        await handleCheckoutSessionExpired(session);
         break;
       }
 

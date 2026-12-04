@@ -33,6 +33,7 @@ import { logger } from '@/lib/logger';
 import { requireMobileAuth } from '@/lib/auth';
 import { getViewerEmails } from '@/lib/mobile-viewer';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { getNumberLock } from '@/lib/number-lock';
 import {
   findChildlessSponsorshipForEmail,
   findSponsorshipForEmailAndChild,
@@ -79,6 +80,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
     }
     const { shirtNumber } = parsed.data;
+
+    // A number not yet out cannot be claimed (src/lib/number-lock.ts).
+    if ((await getNumberLock(shirtNumber)).state !== 'open') {
+      return NextResponse.json({ error: `#${shirtNumber} doesn't resolve to a kid.` }, { status: 404 });
+    }
 
     // 1. Resolve.
     const identity = await resolveShirtNumberForClaim(shirtNumber);

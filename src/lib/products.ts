@@ -88,6 +88,14 @@ const PRINTFUL_TEE_DESCRIPTION =
  * Before flipping: sample approved, stocked_numbers holds every number
  * Kevin has printed, PRINTFUL_API_KEY set, and the /shirts photos
  * match the Printful garment colors.
+ *
+ * The same switch turns on the number lock (src/lib/number-lock.ts:
+ * a number not yet out shows a locked page, never its kid) and the
+ * "Next shirt out" line on /shirts. That is why stocked_numbers must
+ * be complete first: an in-house number missing from it would lock
+ * a real buyer out. Migration 0022 (number holds and watches) and the
+ * checkout.session.expired event on the Stripe webhook should be in
+ * place by then too.
  */
 export const TEES_VIA_PRINTFUL = false;
 
