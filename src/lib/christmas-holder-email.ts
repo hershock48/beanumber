@@ -1,0 +1,720 @@
+/**
+ * Christmas 2026: one personal email to every person who holds a
+ * number, about their kid.
+ *
+ * Kevin, 2026-12-04: the number page is each giver's way in, so the
+ * email names their kid, shows the kid's photo, and has one button to
+ * that kid's page. The button signs them in with one tap (the same
+ * signed callback the campus newsletter uses), so the Christmas card
+ * composer is ready when the page opens.
+ *
+ * The same email asks each person to confirm the number we have on
+ * file. We changed systems this year (Airtable to Postgres, market
+ * sales typed in by hand), so some records are wrong or missing. The
+ * "That's not my number" link opens /number-check, which sends Kevin
+ * the correction. Nothing is changed automatically: Kevin never
+ * assigns numbers (CLAUDE.md), he fixes a record the holder reported.
+ *
+ * Who gets it: everyone with an Active or Holder sponsorship, a
+ * Cancelled one that still carries a claimed number (cancelling never
+ * frees the number), every shirt buyer in fulfillments, and every
+ * children.shirt_buyer_email. One email per person, every kid in it.
+ *
+ * Three waves, each sent at most once per person (communications
+ * rows with email_type "Christmas 2026 <wave>"):
+ *   first     everyone
+ *   reminder  people who have not given and have not sent a card
+ *   last      people who have not given
+ *
+ * The gift is pooled (lib/christmas.ts): copy says "$30 buys {kid} a
+ * Christmas present" and "every kid gets the same present from one
+ * fund", the same words the kid page uses. Never that this gift goes
+ * to this kid.
+ */
+import { and, eq, gte, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { db } from '@/lib/db/client';
+import {
+  children as childrenTable,
+  communications as communicationsTable,
+  donations as donationsTable,
+  fulfillments as fulfillmentsTable,
+  kidMessages as kidMessagesTable,
+  sponsorships as sponsorshipsTable,
+  auditLog as auditLogTable,
+} from '@/lib/db/schema';
+import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
+import { CHRISTMAS, christmasClosesLabel, christmasIsOpen } from '@/lib/christmas';
+import { makeNumberCheckToken, makeRecoveryToken } from '@/lib/recovery-tokens';
+import { sendEmail } from '@/lib/email';
+import { logger } from '@/lib/logger';
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
+
+// Same window as the campus newsletter's sign-in links.
+const SIGN_IN_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+export type ChristmasWave = 'first' | 'reminder' | 'last';
+export const CHRISTMAS_WAVES: ChristmasWave[] = ['first', 'reminder', 'last'];
+
+export function waveEmailType(wave: ChristmasWave): string {
+  return `Christmas ${CHRISTMAS.year} ${wave}`;
+}
+
+/** The audit_log table_name for reports from /number-check. */
+export const NUMBER_REPORT_TABLE = 'number_report';
+
+export interface HolderKid {
+  /** The number the link goes to: the shirt's number when they hold
+   *  it, the kid's roster number when they only sponsor the kid. */
+  number: number;
+  /** Null when no kid resolves for the number. */
+  firstName: string | null;
+  photoUrl: string | null;
+  /** True when we believe this number is printed on their shirt. */
+  holds: boolean;
+  /** For the one-tap sign-in link. Null for shirt buyers who have no
+   *  sponsorship row yet: their link is the plain kid page. */
+  sponsorCode: string | null;
+}
+
+export interface HolderRecipient {
+  email: string;
+  firstName: string;
+  kids: HolderKid[];
+  gave: boolean;
+  sentCard: boolean;
+  reportedNumber: boolean;
+}
+
+// ─── Building the list ──────────────────────────────────────────
+
+type KidInfo = {
+  firstName: string | null;
+  photoUrl: string | null;
+  canonicalKey: string;
+};
+
+function firstNameOf(name: string | null | undefined): string {
+  const first = (name || '').trim().split(/\s+/)[0] || '';
+  // Market sales sometimes typed the whole name in caps or lowercase.
+  if (!first) return '';
+  if (first === first.toUpperCase() || first === first.toLowerCase()) {
+    return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+  }
+  return first;
+}
+
+function legacyNumber(childIdLegacy: string | null): number | null {
+  const m = /^HSP\/BAN-(\d+)$/.exec(childIdLegacy || '');
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Everyone who should get the Christmas email, with their kids.
+ * Pass `onlyEmail` to build one person's entry (the /number-check page).
+ */
+export async function buildChristmasRecipients(
+  onlyEmail?: string
+): Promise<HolderRecipient[]> {
+  const only = onlyEmail ? onlyEmail.trim().toLowerCase() : null;
+
+  const sponsorRows = await db
+    .select({
+      email: sponsorshipsTable.sponsorEmail,
+      name: sponsorshipsTable.sponsorName,
+      code: sponsorshipsTable.sponsorCode,
+      status: sponsorshipsTable.status,
+      childId: sponsorshipsTable.childId,
+      childIdLegacy: sponsorshipsTable.childIdLegacy,
+      claimed: sponsorshipsTable.claimedShirtNumber,
+    })
+    .from(sponsorshipsTable)
+    .where(
+      and(
+        isNotNull(sponsorshipsTable.sponsorEmail),
+        or(
+          inArray(sponsorshipsTable.status, ['Active', 'Holder']),
+          and(
+            eq(sponsorshipsTable.status, 'Cancelled'),
+            isNotNull(sponsorshipsTable.claimedShirtNumber)
+          )
+        ),
+        only ? sql`lower(${sponsorshipsTable.sponsorEmail}) = ${only}` : undefined
+      )
+    );
+
+  const orderRows = await db
+    .select({
+      email: fulfillmentsTable.buyerEmail,
+      name: fulfillmentsTable.buyerName,
+      number: fulfillmentsTable.orderNumber,
+    })
+    .from(fulfillmentsTable)
+    .where(
+      and(
+        isNotNull(fulfillmentsTable.buyerEmail),
+        only ? sql`lower(${fulfillmentsTable.buyerEmail}) = ${only}` : undefined
+      )
+    );
+
+  const buyerRows = await db
+    .select({
+      email: childrenTable.shirtBuyerEmail,
+      name: childrenTable.shirtBuyerName,
+      number: childrenTable.shirtNumber,
+    })
+    .from(childrenTable)
+    .where(
+      and(
+        isNotNull(childrenTable.shirtBuyerEmail),
+        isNotNull(childrenTable.shirtNumber),
+        only ? sql`lower(${childrenTable.shirtBuyerEmail}) = ${only}` : undefined
+      )
+    );
+
+  // Kid rows behind sponsorships that carry no claimed number.
+  const uuids = Array.from(
+    new Set(sponsorRows.filter(r => r.claimed == null && r.childId).map(r => r.childId as string))
+  );
+  const legacies = Array.from(
+    new Set(
+      sponsorRows
+        .filter(r => r.claimed == null && !r.childId && r.childIdLegacy)
+        .map(r => r.childIdLegacy as string)
+    )
+  );
+  const kidRows =
+    uuids.length || legacies.length
+      ? await db
+          .select({
+            id: childrenTable.id,
+            childId: childrenTable.childId,
+            shirtNumber: childrenTable.shirtNumber,
+            buyerEmail: childrenTable.shirtBuyerEmail,
+          })
+          .from(childrenTable)
+          .where(
+            or(
+              uuids.length ? inArray(childrenTable.id, uuids) : undefined,
+              legacies.length ? inArray(childrenTable.childId, legacies) : undefined
+            )
+          )
+      : [];
+  const kidByUuid = new Map(kidRows.map(k => [k.id, k]));
+  const kidByLegacy = new Map(kidRows.map(k => [k.childId, k]));
+
+  type Entry = { number: number; holds: boolean; sponsorCode: string | null };
+  const people = new Map<string, { firstName: string; entries: Entry[] }>();
+  const person = (email: string, name: string | null) => {
+    const key = email.trim().toLowerCase();
+    let p = people.get(key);
+    if (!p) {
+      p = { firstName: '', entries: [] };
+      people.set(key, p);
+    }
+    if (!p.firstName && name) p.firstName = firstNameOf(name);
+    return p;
+  };
+
+  for (const r of sponsorRows) {
+    if (!r.email) continue;
+    const p = person(r.email, r.name);
+    const code = r.code || null;
+    if (r.claimed != null) {
+      p.entries.push({ number: r.claimed, holds: true, sponsorCode: code });
+      continue;
+    }
+    const fromLegacy = legacyNumber(r.childIdLegacy);
+    if (fromLegacy != null && fromLegacy > CANONICAL_ROSTER_MAX) {
+      // A per-number cycle identity: only a claim writes these.
+      p.entries.push({ number: fromLegacy, holds: true, sponsorCode: code });
+      continue;
+    }
+    const kid =
+      (r.childId ? kidByUuid.get(r.childId) : undefined) ||
+      (r.childIdLegacy ? kidByLegacy.get(r.childIdLegacy) : undefined);
+    if (kid?.shirtNumber != null) {
+      const holds =
+        r.status === 'Holder' ||
+        (kid.buyerEmail || '').trim().toLowerCase() === r.email.trim().toLowerCase();
+      p.entries.push({ number: kid.shirtNumber, holds, sponsorCode: code });
+    }
+    // No number and no kid: the person still gets the email, and the
+    // email asks for the number on their shirt.
+  }
+  for (const r of orderRows) {
+    if (!r.email) continue;
+    const p = person(r.email, r.name);
+    if (r.number != null && r.number > 0) {
+      p.entries.push({ number: r.number, holds: true, sponsorCode: null });
+    }
+  }
+  for (const r of buyerRows) {
+    if (!r.email || r.number == null) continue;
+    person(r.email, r.name).entries.push({ number: r.number, holds: true, sponsorCode: null });
+  }
+
+  // Resolve every number to its kid once.
+  const kidInfo = new Map<number, KidInfo | null>();
+  const allNumbers = Array.from(
+    new Set(Array.from(people.values()).flatMap(p => p.entries.map(e => e.number)))
+  );
+  for (const n of allNumbers) {
+    try {
+      const resolved = await resolveShirtNumberForClaim(n);
+      kidInfo.set(
+        n,
+        resolved
+          ? {
+              firstName: resolved.firstName || null,
+              photoUrl: resolved.canonicalRow.profilePhotoUrl || null,
+              canonicalKey: resolved.canonicalRow.id,
+            }
+          : null
+      );
+    } catch (err) {
+      logger.warn('[christmas-email] number did not resolve', {
+        number: n,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      kidInfo.set(n, null);
+    }
+  }
+
+  const emails = Array.from(people.keys());
+  const [gaveSet, cardSet, reportedSet] = await Promise.all([
+    emailsThatGave(emails),
+    emailsThatSentCards(emails),
+    emailsThatReported(emails),
+  ]);
+
+  const out: HolderRecipient[] = [];
+  for (const [email, p] of people) {
+    // One entry per number. A number held in any row is held.
+    const byNumber = new Map<number, Entry>();
+    for (const e of p.entries) {
+      const prev = byNumber.get(e.number);
+      if (!prev) {
+        byNumber.set(e.number, { ...e });
+      } else {
+        prev.holds = prev.holds || e.holds;
+        prev.sponsorCode = prev.sponsorCode || e.sponsorCode;
+      }
+    }
+    // A kid they hold a number for never also shows under the kid's
+    // roster number (the $25/mo row behind a claimed cycle number
+    // points at the canonical kid, whose roster number is someone
+    // else's shirt). Same rule as the campus newsletter.
+    const heldKids = new Set(
+      Array.from(byNumber.values())
+        .filter(e => e.holds)
+        .map(e => kidInfo.get(e.number)?.canonicalKey)
+        .filter((k): k is string => !!k)
+    );
+    const kids: HolderKid[] = [];
+    for (const e of byNumber.values()) {
+      const info = kidInfo.get(e.number) ?? null;
+      if (!e.holds && info && heldKids.has(info.canonicalKey)) continue;
+      kids.push({
+        number: e.number,
+        firstName: info?.firstName ?? null,
+        photoUrl: info?.photoUrl ?? null,
+        holds: e.holds,
+        sponsorCode: e.sponsorCode,
+      });
+    }
+    // Held numbers first, then lowest number.
+    kids.sort((a, b) => Number(b.holds) - Number(a.holds) || a.number - b.number);
+    // A sign-in code from any of their rows works for every kid link:
+    // the session is the person, the page matches them by email.
+    const anyCode = kids.find(k => k.sponsorCode)?.sponsorCode ?? null;
+    for (const k of kids) if (!k.sponsorCode) k.sponsorCode = anyCode;
+
+    out.push({
+      email,
+      firstName: p.firstName,
+      kids,
+      gave: gaveSet.has(email),
+      sentCard: cardSet.has(email),
+      reportedNumber: reportedSet.has(email),
+    });
+  }
+  out.sort((a, b) => a.email.localeCompare(b.email));
+  return out;
+}
+
+async function emailsThatGave(emails: string[]): Promise<Set<string>> {
+  if (!emails.length) return new Set();
+  const rows = await db
+    .select({ e: sql<string>`lower(${donationsTable.donorEmailAtDonation})` })
+    .from(donationsTable)
+    .where(
+      and(
+        eq(donationsTable.donationSource, `Christmas ${CHRISTMAS.year}`),
+        eq(donationsTable.paymentStatus, 'Succeeded'),
+        isNotNull(donationsTable.donorEmailAtDonation)
+      )
+    );
+  return new Set(rows.map(r => r.e));
+}
+
+async function emailsThatSentCards(emails: string[]): Promise<Set<string>> {
+  if (!emails.length) return new Set();
+  const rows = await db
+    .select({ e: sql<string>`lower(${kidMessagesTable.sponsorEmail})` })
+    .from(kidMessagesTable)
+    .where(
+      and(
+        eq(kidMessagesTable.kind, 'christmas_card'),
+        ne(kidMessagesTable.status, 'declined'),
+        gte(kidMessagesTable.createdAt, new Date(`${CHRISTMAS.year}-01-01T00:00:00Z`))
+      )
+    );
+  return new Set(rows.map(r => r.e));
+}
+
+async function emailsThatReported(emails: string[]): Promise<Set<string>> {
+  if (!emails.length) return new Set();
+  const rows = await db
+    .select({ e: sql<string>`lower(${auditLogTable.actorId})` })
+    .from(auditLogTable)
+    .where(eq(auditLogTable.tableName, NUMBER_REPORT_TABLE));
+  return new Set(rows.map(r => r.e));
+}
+
+export function inWave(r: HolderRecipient, wave: ChristmasWave): boolean {
+  if (wave === 'first') return true;
+  if (wave === 'reminder') return !r.gave && !r.sentCard;
+  return !r.gave;
+}
+
+// ─── The email ──────────────────────────────────────────────────
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function kidName(k: HolderKid): string {
+  return k.firstName || `#${k.number}`;
+}
+
+function possessive(name: string): string {
+  return /s$/i.test(name) ? `${name}&rsquo;` : `${name}&rsquo;s`;
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] || '';
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+function kidLink(k: HolderKid, signIn: boolean): string {
+  if (signIn && k.sponsorCode) {
+    const t = makeRecoveryToken(k.sponsorCode, k.number, SIGN_IN_TTL_SECONDS);
+    return `${SITE_URL}/api/sponsor/recover/callback?t=${encodeURIComponent(t)}`;
+  }
+  return `${SITE_URL}/children/${k.number}`;
+}
+
+function button(href: string, label: string): string {
+  return `<p style="margin: 24px 0;"><a href="${esc(href)}" style="display: inline-block; background: #D4A843; color: #0d0d0d; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; padding: 14px 28px; text-decoration: none; font-size: 13px; font-family: Georgia, serif;">${label}</a></p>`;
+}
+
+function photo(k: HolderKid, size: number): string {
+  if (!k.photoUrl) return '';
+  return `<img src="${esc(k.photoUrl)}" alt="${esc(kidName(k))}" width="${size}" height="${size}" style="display:block;width:${size}px;height:${size}px;object-fit:cover;border-radius:6px;margin:0 0 20px 0;">`;
+}
+
+function wrap(body: string): string {
+  return `<!DOCTYPE html>
+<html>
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+  <body style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
+    ${body}
+    <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
+    <p style="font-size: 12px; color: #999; line-height: 1.5;">
+      Be A Number, International<br>
+      <a href="${SITE_URL}" style="color: #D4A843;">beanumber.org</a> &nbsp;&middot;&nbsp;
+      <a href="mailto:Kevin@beanumber.org" style="color: #D4A843;">Kevin@beanumber.org</a>
+    </p>
+  </body>
+</html>`;
+}
+
+export interface RenderOptions {
+  /** One-tap sign-in links. Off for test copies sent to Kevin, so a
+   *  test click never signs him in as someone else. */
+  signIn: boolean;
+  /** Who the "not my number" link reports as. Test copies use the
+   *  test inbox so a test click never files a report for someone. */
+  numberCheckEmail: string;
+}
+
+export function renderChristmasEmail(
+  r: HolderRecipient,
+  wave: ChristmasWave,
+  opts: RenderOptions
+): { subject: string; html: string } {
+  const held = r.kids.filter(k => k.holds);
+  const kids = r.kids;
+  const one = kids.length === 1 ? kids[0] : null;
+  const names = kids.map(kidName);
+  const closes = christmasClosesLabel();
+  const hello = r.firstName ? `Hey ${esc(r.firstName)},` : 'Hey,';
+
+  // Subject
+  let subject: string;
+  if (wave === 'first') {
+    subject = one
+      ? `Christmas for ${kidName(one)} (#${one.number})`
+      : kids.length === 2
+        ? `Christmas for ${names[0]} and ${names[1]}`
+        : kids.length > 2
+          ? `Christmas for your ${kids.length} kids at the campus`
+          : 'Christmas at the campus, and one question';
+  } else if (wave === 'reminder') {
+    subject = one
+      ? `There’s still time for ${kidName(one)}’s Christmas`
+      : 'There’s still time for Christmas at the campus';
+  } else {
+    subject = `Christmas giving closes ${closes}`;
+  }
+
+  // Opening paragraph: the present.
+  const presentLine = r.gave
+    ? `<p>Thank you for giving toward Christmas at the campus. Every kid there gets a new set of clothes and a pair of shoes this year, and you helped buy them.</p>`
+    : one
+      ? `<p>$${CHRISTMAS.perKidCost} buys ${esc(kidName(one))} a Christmas present this year: a new set of clothes and a pair of shoes. Every kid at the campus gets the same present, paid for from one fund.</p>`
+      : `<p>$${CHRISTMAS.perKidCost} buys one kid at the campus a Christmas present this year: a new set of clothes and a pair of shoes. Every kid gets the same present, paid for from one fund.</p>`;
+
+  const lead =
+    wave === 'last' && !r.gave
+      ? `<p>Christmas giving for the campus closes ${esc(closes)}.</p>`
+      : wave === 'reminder'
+        ? `<p>Christmas giving for the campus is open until ${esc(closes)}.</p>`
+        : '';
+
+  // The card.
+  const cardLine = one
+    ? `<p>${r.gave ? 'One more thing you can do: ' : 'You can also '}send ${esc(kidName(one))} a Christmas card. Type it on ${possessive(esc(kidName(one)))} page or upload a photo of a card you made, and ${esc(kidName(one))} writes back by hand.</p>`
+    : kids.length > 1
+      ? `<p>${r.gave ? 'One more thing you can do: ' : 'You can also '}send ${esc(joinNames(names))} a Christmas card. Type it on their page or upload a photo of a card you made, and they write back by hand.</p>`
+      : '';
+
+  // Links.
+  let links: string;
+  if (one) {
+    links = button(kidLink(one, opts.signIn), `Go to ${possessive(esc(kidName(one)))} page`);
+  } else if (kids.length > 1) {
+    links = kids
+      .map(k => {
+        const img = k.photoUrl
+          ? `<td width="64" style="padding: 0 14px 0 0; vertical-align: middle;"><img src="${esc(k.photoUrl)}" alt="${esc(kidName(k))}" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:cover;border-radius:6px;"></td>`
+          : '';
+        return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 12px 0;"><tr>${img}<td style="vertical-align: middle;"><a href="${esc(kidLink(k, opts.signIn))}" style="color: #0d0d0d; font-weight: bold;">Go to ${possessive(esc(kidName(k)))} page</a><br><span style="font-size: 13px; color: #777;">#${k.number}</span></td></tr></table>`;
+      })
+      .join('');
+    links = `<div style="margin: 24px 0;">${links}</div>`;
+  } else {
+    links = button(`${SITE_URL}/christmas`, 'Give a Christmas present');
+  }
+
+  // The number check.
+  const checkUrl = `${SITE_URL}/number-check?t=${encodeURIComponent(
+    makeNumberCheckToken(opts.numberCheckEmail)
+  )}`;
+  let check = '';
+  if (!r.reportedNumber) {
+    const heldList = joinNames(held.map(k => `#${k.number}`));
+    const body = held.length
+      ? `We moved to a new system this year and want to make sure our records are right. We have you down for <strong>${heldList}</strong>. If that&rsquo;s not the number on your shirt, <a href="${esc(checkUrl)}" style="color: #0d0d0d; font-weight: bold;">tell us the right one</a> or reply to this email.`
+      : `We moved to a new system this year and don&rsquo;t have the number on your shirt in our records. <a href="${esc(checkUrl)}" style="color: #0d0d0d; font-weight: bold;">Tell us your number</a> or reply to this email with it, and we&rsquo;ll connect you to your kid&rsquo;s page.`;
+    check = `<div style="background: #FFF8F0; border: 1px solid #e8e0d4; border-radius: 4px; padding: 16px 18px; margin: 28px 0; font-size: 15px;"><p style="margin: 0;">${wave === 'first' ? '<strong>One quick check.</strong> ' : ''}${body}</p></div>`;
+  }
+
+  // No single kid to lead with (several kids, or no number on file):
+  // the /christmas hero, four kids in their sandals and flip-flops.
+  // Kevin picked it 2026-12-04. The plain JPEG (372 KB), not Next's
+  // image optimizer: that serves WebP/AVIF to clients that ask, and
+  // desktop Outlook shows neither.
+  const campusPhoto = `<img src="${SITE_URL}/images/story/kids-hugging.jpg" alt="Four kids from the campus standing arm in arm" width="560" style="display:block;width:100%;max-width:560px;height:auto;border-radius:4px;margin:0 0 24px 0;">`;
+
+  const html = wrap(`
+    ${one ? photo(one, 160) : campusPhoto}
+    <p style="margin-top: 0;">${hello}</p>
+    ${lead}
+    ${presentLine}
+    ${cardLine}
+    ${links}
+    ${check}
+    <p>Kevin</p>
+  `);
+
+  return { subject, html };
+}
+
+// ─── Sending ────────────────────────────────────────────────────
+
+export interface ChristmasSendResult {
+  wave: ChristmasWave;
+  mode: 'dry' | 'test' | 'send';
+  total: number;
+  inWave: number;
+  alreadySent: number;
+  sent: number;
+  failed: Array<{ email: string; error: string }>;
+  remaining: number;
+  counts: {
+    oneKid: number;
+    severalKids: number;
+    noNumber: number;
+    gave: number;
+    sentCard: number;
+    oneTap: number;
+  };
+  /** Dry runs only: who would get it and with which numbers. */
+  preview?: Array<{ email: string; held: number[]; sponsorOnly: number[]; gave: boolean }>;
+  testsSent?: string[];
+}
+
+export async function sendChristmasHolderEmails(opts: {
+  mode: 'dry' | 'test' | 'send';
+  wave: ChristmasWave;
+  testTo?: string;
+  /** Stop starting new sends after this many ms; call again for the rest. */
+  budgetMs?: number;
+}): Promise<ChristmasSendResult> {
+  const { mode, wave } = opts;
+  if (mode === 'send' && !christmasIsOpen()) {
+    throw new Error('Christmas giving is closed; nothing to send.');
+  }
+  const all = await buildChristmasRecipients();
+  const audience = all.filter(r => inWave(r, wave));
+
+  const sentRows = await db
+    .select({ e: sql<string>`lower(${communicationsTable.recipientEmail})` })
+    .from(communicationsTable)
+    .where(
+      and(
+        eq(communicationsTable.emailType, waveEmailType(wave)),
+        eq(communicationsTable.status, 'Sent')
+      )
+    );
+  const alreadySent = new Set(sentRows.map(r => r.e));
+  const todo = audience.filter(r => !alreadySent.has(r.email));
+
+  const result: ChristmasSendResult = {
+    wave,
+    mode,
+    total: all.length,
+    inWave: audience.length,
+    alreadySent: audience.length - todo.length,
+    sent: 0,
+    failed: [],
+    remaining: todo.length,
+    counts: {
+      oneKid: audience.filter(r => r.kids.length === 1).length,
+      severalKids: audience.filter(r => r.kids.length > 1).length,
+      noNumber: audience.filter(r => r.kids.length === 0).length,
+      gave: audience.filter(r => r.gave).length,
+      sentCard: audience.filter(r => r.sentCard).length,
+      oneTap: audience.filter(r => r.kids.some(k => k.sponsorCode)).length,
+    },
+  };
+
+  if (mode === 'dry') {
+    result.preview = audience.map(r => ({
+      email: r.email,
+      held: r.kids.filter(k => k.holds).map(k => k.number),
+      sponsorOnly: r.kids.filter(k => !k.holds).map(k => k.number),
+      gave: r.gave,
+    }));
+    return result;
+  }
+
+  if (mode === 'test') {
+    const to = (opts.testTo || 'Kevin@beanumber.org').trim();
+    // One copy of each kind of email, rendered from a real person's
+    // record, with links that sign no one in and report as the test
+    // inbox.
+    const picks: Array<[string, HolderRecipient | undefined]> = [
+      ['one kid', all.find(r => r.kids.length === 1 && r.kids[0].photoUrl && !r.gave)],
+      ['several kids', all.find(r => r.kids.length > 1 && !r.gave)],
+      ['already gave', all.find(r => r.gave && r.kids.length > 0)],
+      ['no number on file', all.find(r => r.kids.length === 0)],
+    ];
+    result.testsSent = [];
+    for (const [label, r] of picks) {
+      if (!r) continue;
+      const { subject, html } = renderChristmasEmail(r, wave, {
+        signIn: false,
+        numberCheckEmail: to,
+      });
+      const res = await sendEmail({
+        to: { email: to, name: 'Kevin' },
+        subject: `[TEST, ${label}] ${subject}`,
+        html,
+      });
+      if (res.success) result.testsSent.push(label);
+      else result.failed.push({ email: to, error: `${label}: ${res.error || 'send failed'}` });
+    }
+    return result;
+  }
+
+  // The real send.
+  const started = Date.now();
+  const budget = opts.budgetMs ?? 240_000;
+  const today = new Date().toISOString().slice(0, 10);
+  for (const r of todo) {
+    if (Date.now() - started > budget) break;
+    const { subject, html } = renderChristmasEmail(r, wave, {
+      signIn: true,
+      numberCheckEmail: r.email,
+    });
+    let ok = false;
+    let error = '';
+    try {
+      const res = await sendEmail({
+        to: { email: r.email, name: r.firstName || r.email },
+        subject,
+        html,
+      });
+      ok = res.success;
+      if (!ok) error = res.error || 'send failed';
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+    await db
+      .insert(communicationsTable)
+      .values({
+        subject,
+        sendDate: today,
+        status: ok ? 'Sent' : 'Failed',
+        recipientEmail: r.email,
+        emailType: waveEmailType(wave),
+      })
+      .catch(err => {
+        logger.warn('[christmas-email] could not record send', {
+          email: r.email,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+    if (ok) result.sent += 1;
+    else result.failed.push({ email: r.email, error });
+    await new Promise(res => setTimeout(res, 50));
+  }
+  result.remaining = todo.length - result.sent - result.failed.length;
+  logger.info('[christmas-email] send finished', {
+    wave,
+    sent: result.sent,
+    failed: result.failed.length,
+    remaining: result.remaining,
+  });
+  return result;
+}
