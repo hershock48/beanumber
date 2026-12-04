@@ -23,6 +23,7 @@ import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { requireAdminAuth } from '@/lib/auth';
+import { getAdminRole } from '@/lib/admin-session';
 import { db } from '@/lib/db/client';
 import { auditLog, sponsorships } from '@/lib/db/schema';
 import { isReleasable, lookupNumber } from '@/lib/number-status';
@@ -32,6 +33,10 @@ export async function POST(request: NextRequest) {
     requireAdminAuth(request);
   } catch {
     return NextResponse.json({ error: 'Admin authentication required' }, { status: 401 });
+  }
+  // Same gate as the page: the campus login never changes who holds a number.
+  if ((await getAdminRole()) === 'simon') {
+    return NextResponse.json({ error: 'Not allowed' }, { status: 403 });
   }
 
   let body: { sponsorshipId?: unknown; number?: unknown };

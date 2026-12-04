@@ -47,7 +47,10 @@ import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { CHRISTMAS, christmasClosesLabel, christmasIsOpen } from '@/lib/christmas';
 import { makeNumberCheckToken, makeRecoveryToken } from '@/lib/recovery-tokens';
 import { sendEmail } from '@/lib/email';
+import { buildUnsubscribeUrl } from '@/lib/unsubscribe-token';
+import { emailsThatUnsubscribed } from '@/lib/unsubscribes';
 import { logger } from '@/lib/logger';
+import { BAN_INBOX_EMAILS } from '@/lib/number-status-rules';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
 
@@ -56,7 +59,8 @@ const SIGN_IN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 // BAN's own inbox. Market sales were typed in under it, so it shows
 // up holding numbers that belong to people who paid cash at the booth.
-const NEVER_EMAIL = new Set(['kevin@beanumber.org']);
+// Same list the claim guard skips (lib/number-status-rules).
+const NEVER_EMAIL = new Set(BAN_INBOX_EMAILS);
 
 export type ChristmasWave = 'first' | 'reminder' | 'last';
 export const CHRISTMAS_WAVES: ChristmasWave[] = ['first', 'reminder', 'last'];
@@ -216,6 +220,23 @@ export async function buildChristmasRecipients(
     set.add(r.email.trim().toLowerCase());
     claimedBy.set(n, set);
   }
+  // Numbers Kevin released from an email on /admin/numbers: that person
+  // told us it isn't their shirt, so their order or roster row for it
+  // no longer puts it in their email.
+  const releaseRows = await db
+    .select({ fields: auditLogTable.changedFields })
+    .from(auditLogTable)
+    .where(eq(auditLogTable.tableName, 'number_release'));
+  const released = new Set<string>();
+  for (const r of releaseRows) {
+    const f = (r.fields || {}) as { email?: unknown; number?: unknown };
+    if (typeof f.email === 'string' && typeof f.number === 'number') {
+      released.add(`${f.email.trim().toLowerCase()}|${f.number}`);
+    }
+  }
+  const wasReleased = (email: string, n: number): boolean =>
+    released.has(`${email.trim().toLowerCase()}|${n}`);
+
   const passedOnBy = new Map<string, Set<number>>();
   /** True when someone other than `email` has claimed number `n`. */
   const claimedByOther = (email: string, n: number): boolean => {
@@ -276,8 +297,13 @@ export async function buildChristmasRecipients(
   for (const r of sponsorRows) {
     if (!r.email) continue;
     const p = person(r.email, r.name);
-    const code = r.code || null;
+    // The one-tap link only signs in Active and Holder codes
+    // (/api/sponsor/recover/callback); a Cancelled code would land on an
+    // error page, so those people get the plain kid page.
+    const code = r.status === 'Active' || r.status === 'Holder' ? r.code || null : null;
     if (r.claimed != null) {
+      // A cancelled claim someone else has since claimed is theirs now.
+      if (r.status === 'Cancelled' && claimedByOther(r.email, r.claimed)) continue;
       p.entries.push({ number: r.claimed, holds: true, sponsorCode: code });
       continue;
     }
@@ -302,13 +328,15 @@ export async function buildChristmasRecipients(
   for (const r of orderRows) {
     if (!r.email) continue;
     const p = person(r.email, r.name);
-    if (r.number != null && r.number > 0 && !claimedByOther(r.email, r.number)) {
+    if (r.number == null || r.number <= 0 || wasReleased(r.email, r.number)) continue;
+    if (!claimedByOther(r.email, r.number)) {
       p.entries.push({ number: r.number, holds: true, sponsorCode: null });
     }
   }
   for (const r of buyerRows) {
     if (!r.email || r.number == null) continue;
     const p = person(r.email, r.name);
+    if (wasReleased(r.email, r.number)) continue;
     if (claimedByOther(r.email, r.number)) continue;
     p.entries.push({ number: r.number, holds: true, sponsorCode: null });
   }
@@ -515,7 +543,7 @@ function campusPhoto(): string {
   return `<img src="${CAMPUS_PHOTO_URL}" alt="Four kids from the campus standing arm in arm" width="496" style="display:block;width:100%;max-width:496px;height:auto;border-radius:4px;margin:0 0 22px 0;">`;
 }
 
-function wrap(header: string, body: string): string {
+function wrap(header: string, body: string, unsubscribeUrl: string): string {
   return `<!DOCTYPE html>
 <html>
   <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
@@ -535,7 +563,8 @@ function wrap(header: string, body: string): string {
           <tr><td style="padding: 18px 32px; font-family: Georgia, serif; font-size: 12px; line-height: 1.5; color: #8a8072;">
             Be A Number, International<br>
             <a href="${SITE_URL}" style="color: #8a8072;">beanumber.org</a> &nbsp;&middot;&nbsp;
-            <a href="mailto:Kevin@beanumber.org" style="color: #8a8072;">Kevin@beanumber.org</a>
+            <a href="mailto:Kevin@beanumber.org" style="color: #8a8072;">Kevin@beanumber.org</a><br>
+            <a href="${esc(unsubscribeUrl)}" style="color: #8a8072;">Unsubscribe</a>
           </td></tr>
         </table>
       </td></tr>
@@ -551,6 +580,9 @@ export interface RenderOptions {
   /** Who the "not my number" link reports as. Test copies use the
    *  test inbox so a test click never files a report for someone. */
   numberCheckEmail: string;
+  /** Whose unsubscribe link the footer carries: the recipient's own
+   *  address, so a click takes that person off the later waves. */
+  unsubscribeEmail: string;
 }
 
 export function renderChristmasEmail(
@@ -571,8 +603,10 @@ export function renderChristmasEmail(
   // Subject
   let subject: string;
   if (wave === 'first') {
+    // "#N" only for a number on their shirt: a kid they sponsor without
+    // the shirt shows under the roster number, which is someone else's.
     subject = one
-      ? `Christmas for ${kidName(one)} (#${one.number})`
+      ? `Christmas for ${kidName(one)}${one.holds ? ` (#${one.number})` : ''}`
       : kids.length === 2
         ? `Christmas for ${names[0]} and ${names[1]}`
         : kids.length > 2
@@ -639,7 +673,7 @@ export function renderChristmasEmail(
         const img = k.photoUrl
           ? `<td width="66" style="padding: 0 14px 0 0; vertical-align: middle;"><img src="${esc(k.photoUrl)}" alt="${esc(kidName(k))}" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:cover;border-radius:6px;border:2px solid ${GOLD};"></td>`
           : '';
-        return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 12px 0;"><tr>${img}<td style="vertical-align: middle;"><a href="${esc(kidLink(k, opts.signIn))}" style="color: #0d0d0d; font-weight: bold;">Go to ${possessive(esc(kidName(k)))} page</a><br><span style="font-size: 13px; color: #777;">#${k.number}</span></td></tr></table>`;
+        return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 12px 0;"><tr>${img}<td style="vertical-align: middle;"><a href="${esc(kidLink(k, opts.signIn))}" style="color: #0d0d0d; font-weight: bold;">Go to ${possessive(esc(kidName(k)))} page</a>${k.holds ? `<br><span style="font-size: 13px; color: #777;">#${k.number}</span>` : ''}</td></tr></table>`;
       })
       .join('');
     kidRows = `<div style="margin: 20px 0 8px 0;">${kidRows}</div>`;
@@ -650,12 +684,19 @@ export function renderChristmasEmail(
   )}`;
   let check = '';
   // A buyer whose every shirt was claimed by someone else gave them all
-  // away: there's no number of theirs to ask for.
+  // away. They still get the box (one might be theirs after all), but it
+  // says the gifts landed instead of "we don't have your number".
   const gaveAllAway = held.length === 0 && r.passedOn > 0;
-  if (!r.reportedNumber && !gaveAllAway) {
+  if (!r.reportedNumber) {
     const heldList = joinNames(held.map(k => `#${k.number}`));
     const linkStyle = 'color: #0d0d0d; font-weight: bold;';
-    const text = held.length
+    const text = gaveAllAway
+      ? `${
+          r.passedOn > 1
+            ? 'The shirts you bought went out as gifts, and the people who have them have already met their kids.'
+            : 'The shirt you bought went out as a gift, and whoever has it has already met their kid.'
+        } If you kept one for yourself, <a href="${esc(checkUrl)}" style="${linkStyle}">tell us its number</a> or reply to this email.`
+      : held.length
       ? `We moved to a new system this year and want to make sure our records are right. We have you down for <strong>${heldList}</strong>. ${
           held.length > 1
             ? `If those aren&rsquo;t the numbers on your shirts, <a href="${esc(checkUrl)}" style="${linkStyle}">tell us the right ones</a>`
@@ -679,20 +720,33 @@ export function renderChristmasEmail(
     <p style="margin: 22px 0 0 0;">Merry Christmas,<br>Kevin</p>
   `;
 
-  return { subject, html: wrap(header, body) };
+  return {
+    subject,
+    html: wrap(header, body, buildUnsubscribeUrl(opts.unsubscribeEmail, SITE_URL)),
+  };
 }
 
 // ─── Sending ────────────────────────────────────────────────────
 
 export interface ChristmasSendResult {
   wave: ChristmasWave;
-  mode: 'dry' | 'test' | 'send';
+  mode: 'dry' | 'test' | 'send' | 'preview';
   total: number;
   inWave: number;
   alreadySent: number;
   sent: number;
   failed: Array<{ email: string; error: string }>;
   remaining: number;
+  /** In this wave but skipped because they clicked unsubscribe. */
+  unsubscribed: number;
+  /** Preview only: one person's email as it would go out. */
+  rendered?: {
+    email: string;
+    inWave: boolean;
+    kids: HolderKid[];
+    subject: string;
+    html: string;
+  };
   counts: {
     oneKid: number;
     severalKids: number;
@@ -707,9 +761,11 @@ export interface ChristmasSendResult {
 }
 
 export async function sendChristmasHolderEmails(opts: {
-  mode: 'dry' | 'test' | 'send';
+  mode: 'dry' | 'test' | 'send' | 'preview';
   wave: ChristmasWave;
   testTo?: string;
+  /** Preview only: whose email to render. */
+  previewEmail?: string;
   /** Stop starting new sends after this many ms; call again for the rest. */
   budgetMs?: number;
 }): Promise<ChristmasSendResult> {
@@ -718,7 +774,45 @@ export async function sendChristmasHolderEmails(opts: {
     throw new Error('Christmas giving is closed; nothing to send.');
   }
   const all = await buildChristmasRecipients();
-  const audience = all.filter(r => inWave(r, wave));
+
+  if (mode === 'preview') {
+    // Exactly what one person would get, for Kevin to read before a
+    // send. Links sign no one in; the number check reports as them, so
+    // the admin can open it and see their page (opening writes nothing).
+    const who = (opts.previewEmail || '').trim().toLowerCase();
+    const r = all.find(x => x.email === who);
+    const result: ChristmasSendResult = {
+      wave,
+      mode,
+      total: all.length,
+      inWave: 0,
+      alreadySent: 0,
+      sent: 0,
+      failed: [],
+      remaining: 0,
+      unsubscribed: 0,
+      counts: { oneKid: 0, severalKids: 0, noNumber: 0, gave: 0, sentCard: 0, oneTap: 0 },
+    };
+    if (r) {
+      result.rendered = {
+        email: r.email,
+        inWave: inWave(r, wave),
+        kids: r.kids,
+        ...renderChristmasEmail(r, wave, {
+          signIn: false,
+          numberCheckEmail: r.email,
+          unsubscribeEmail: r.email,
+        }),
+      };
+    }
+    return result;
+  }
+
+  // Anyone who clicked unsubscribe (on any of our emails) is off every
+  // wave from then on.
+  const unsubscribed = await emailsThatUnsubscribed();
+  const inThisWave = all.filter(r => inWave(r, wave));
+  const audience = inThisWave.filter(r => !unsubscribed.has(r.email));
 
   const sentRows = await db
     .select({ e: sql<string>`lower(${communicationsTable.recipientEmail})` })
@@ -741,6 +835,7 @@ export async function sendChristmasHolderEmails(opts: {
     sent: 0,
     failed: [],
     remaining: todo.length,
+    unsubscribed: inThisWave.length - audience.length,
     counts: {
       oneKid: audience.filter(r => r.kids.length === 1).length,
       severalKids: audience.filter(r => r.kids.length > 1).length,
@@ -779,6 +874,7 @@ export async function sendChristmasHolderEmails(opts: {
       const { subject, html } = renderChristmasEmail(r, wave, {
         signIn: false,
         numberCheckEmail: to,
+        unsubscribeEmail: to,
       });
       const res = await sendEmail({
         to: { email: to, name: 'Kevin' },
@@ -795,11 +891,31 @@ export async function sendChristmasHolderEmails(opts: {
   const started = Date.now();
   const budget = opts.budgetMs ?? 240_000;
   const today = new Date().toISOString().slice(0, 10);
+  let sentElsewhere = 0;
   for (const r of todo) {
     if (Date.now() - started > budget) break;
+    // Read fresh: a second call running at the same time (a double
+    // click, a retry) may have sent this one since the list was built.
+    const [dupe] = await db
+      .select({ id: communicationsTable.id })
+      .from(communicationsTable)
+      .where(
+        and(
+          sql`lower(${communicationsTable.recipientEmail}) = ${r.email}`,
+          eq(communicationsTable.emailType, waveEmailType(wave)),
+          eq(communicationsTable.status, 'Sent')
+        )
+      )
+      .limit(1);
+    if (dupe) {
+      result.alreadySent += 1;
+      sentElsewhere += 1;
+      continue;
+    }
     const { subject, html } = renderChristmasEmail(r, wave, {
       signIn: true,
       numberCheckEmail: r.email,
+      unsubscribeEmail: r.email,
     });
     let ok = false;
     let error = '';
@@ -808,6 +924,12 @@ export async function sendChristmasHolderEmails(opts: {
         to: { email: r.email, name: r.firstName || r.email },
         subject,
         html,
+        // RFC 8058 one-click: Gmail and Outlook show their own
+        // Unsubscribe button and POST here; /api/unsubscribe records it.
+        headers: {
+          'List-Unsubscribe': `<${buildUnsubscribeUrl(r.email, SITE_URL)}>, <mailto:Kevin@beanumber.org?subject=Unsubscribe>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
       });
       ok = res.success;
       if (!ok) error = res.error || 'send failed';
@@ -833,7 +955,7 @@ export async function sendChristmasHolderEmails(opts: {
     else result.failed.push({ email: r.email, error });
     await new Promise(res => setTimeout(res, 50));
   }
-  result.remaining = todo.length - result.sent - result.failed.length;
+  result.remaining = todo.length - result.sent - result.failed.length - sentElsewhere;
   logger.info('[christmas-email] send finished', {
     wave,
     sent: result.sent,

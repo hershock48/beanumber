@@ -15,7 +15,7 @@ export function NumberCheckForm({
   const [error, setError] = useState('');
   // What they can do with each number they reported (lib/number-status).
   const [results, setResults] = useState<
-    Array<{ number: number; status: 'yours' | 'free' | 'taken' | 'no_kid' }>
+    Array<{ number: number; status: 'yours' | 'free' | 'taken' | 'no_kid' | 'unknown' }>
   >([]);
 
   const onFileText = onFile
@@ -90,14 +90,24 @@ export function NumberCheckForm({
                     #{r.number} is linked to a different email in our records. Kevin will sort out who
                     has the shirt and email you. Nothing for you to do.
                   </p>
-                ) : (
+                ) : r.status === 'no_kid' ? (
                   <p className="text-[#555] leading-relaxed">
                     #{r.number} isn&rsquo;t connected to a kid yet. Kevin will connect it and email you.
+                  </p>
+                ) : (
+                  <p className="text-[#555] leading-relaxed">
+                    We couldn&rsquo;t check #{r.number} just now. Kevin will check it and email you.
                   </p>
                 )}
               </li>
             ))}
           </ul>
+        ) : null}
+        {results.filter(r => r.status === 'free').length > 1 ? (
+          <p className="text-sm text-[#777] leading-relaxed mt-5 border-t border-[#e8e0d4] pt-4">
+            Claim them one at a time. If we already have a number for you, we email a link to confirm
+            the new one, so check your inbox after each.
+          </p>
         ) : null}
       </div>
     );
