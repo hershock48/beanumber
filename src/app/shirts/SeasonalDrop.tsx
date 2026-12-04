@@ -1,22 +1,28 @@
 'use client';
 
 /**
- * The seasonal line on /shirts: the pieces Printful prints and ships.
+ * The Printful line on /shirts: the pieces Printful prints and ships.
  * Reads the catalog (src/lib/products.ts) and renders one card per
- * available Printful product with a color picker, a size row, and the
- * same two-button add pattern the tees use (Shirt + Stay first).
+ * available Printful product with a color picker, a size row (none for
+ * one-size pieces), and the same two-button add pattern the tees use
+ * (Shirt + Stay first). Cards sit on three shelves: the drop, kids, and
+ * gifts (Product.shelf).
  *
- * Renders nothing while no seasonal product is marked available, so
- * the section can ship dark and light up when Kevin flips the flag.
+ * A shelf with no available product renders nothing, so each can ship
+ * dark and light up when Kevin flips a product on.
  */
 
 import { useState } from 'react';
 import { useCart } from '@/components/CartContext';
-import { PRODUCTS, type Product } from '@/lib/products';
+import { PRODUCTS, numberPlaceOf, type Product } from '@/lib/products';
+import { mockupPanel, mockupPhoto } from '@/lib/mockups';
+import Image from 'next/image';
 
 function SeasonalCard({ product }: { product: Product }) {
   const [color, setColor] = useState(product.colors[0]);
-  const [size, setSize] = useState<string | null>(null);
+  // One-size pieces (the tote, mug, ornament, sticker) need no pick.
+  const oneSize = product.sizes.length === 1;
+  const [size, setSize] = useState<string | null>(oneSize ? product.sizes[0] : null);
   const [error, setError] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState(false);
   const { addItem } = useCart();
@@ -39,13 +45,37 @@ function SeasonalCard({ product }: { product: Product }) {
     setTimeout(() => setJustAdded(false), 1500);
   }
 
-  const dark = color.ink === 'white';
+  // White and gold ink both go on dark garments.
+  const dark = color.ink !== 'black';
+  const front = mockupPhoto(product.id, color.name, 'front');
+  const back = mockupPhoto(product.id, color.name, 'back');
 
   return (
     <div className="flex flex-col md:flex-row gap-6 md:gap-14 items-center" id={product.id}>
-      {/* Swatch stands in for a mockup: the garment color with the
-          number stamp. Printful's own mockups can replace this later. */}
+      {/* Printful mockups of the picked color, front and back. A color
+          without photos falls back to a swatch with the number stamp. */}
       <div className="flex-1 w-full">
+        {front && back ? (
+          <div className="grid grid-cols-2 gap-2 sm:gap-4">
+            {([['Front', front], ['Back', back]] as const).map(([label, src]) => (
+              <div
+                key={label}
+                className="p-2 sm:p-4 flex flex-col items-center border border-[#e8e0d4]"
+                style={{ backgroundColor: mockupPanel(color.hex) }}
+              >
+                <Image
+                  src={src}
+                  alt={`${product.name} in ${color.name}, ${label.toLowerCase()}`}
+                  width={900}
+                  height={900}
+                  sizes="(min-width: 768px) 25vw, 50vw"
+                  className="w-full h-auto select-none"
+                />
+                <p className="text-xs text-[#999] mt-3 font-bold uppercase tracking-wider">{label}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
         <div
           className="aspect-[4/5] w-full flex flex-col items-center justify-center border transition-colors duration-300"
           style={{ backgroundColor: color.hex, borderColor: dark ? '#333' : '#e8e0d4' }}
@@ -66,8 +96,9 @@ function SeasonalCard({ product }: { product: Product }) {
             {product.name} · {color.name}
           </p>
         </div>
+        )}
         <p className="text-xs text-[#999] mt-3 text-center">
-          Sample shown. Every piece is printed with its own number on the back.
+          Sample shown. Every piece is printed with its own number {numberPlaceOf(product)}.
         </p>
       </div>
 
@@ -79,7 +110,7 @@ function SeasonalCard({ product }: { product: Product }) {
           ${product.price}
         </p>
         <p className="text-sm sm:text-base text-[#666] leading-relaxed mb-2">{product.description}</p>
-        <p className="text-xs text-[#aaa]">Adult S to 2XL · Unisex · Printed to order, ships in about two weeks</p>
+        <p className="text-xs text-[#aaa]">{product.detail ?? 'Adult S to 2XL · Unisex · Printed to order, ships in about two weeks'}</p>
 
         <div className="mt-6">
           <p className="text-xs text-[#999] uppercase tracking-wider font-bold mb-2">Color</p>
@@ -100,6 +131,8 @@ function SeasonalCard({ product }: { product: Product }) {
             <span className="self-center text-xs text-[#666] ml-1">{color.name}</span>
           </div>
 
+          {!oneSize && (
+          <>
           <p className="text-xs text-[#999] uppercase tracking-wider font-bold mb-2">Size</p>
           <div className="flex gap-2 flex-wrap mb-4">
             {product.sizes.map(s => (
@@ -110,7 +143,7 @@ function SeasonalCard({ product }: { product: Product }) {
                   setSize(s);
                   setError(null);
                 }}
-                className={`w-12 h-10 text-sm font-semibold border transition-all cursor-pointer ${
+                className={`min-w-12 px-3 h-10 text-sm font-semibold border transition-all cursor-pointer ${
                   size === s ? 'bg-[#0d0d0d] text-white border-[#0d0d0d]' : 'bg-white text-[#555] border-[#e8e0d4] hover:border-[#999]'
                 }`}
               >
@@ -118,6 +151,8 @@ function SeasonalCard({ product }: { product: Product }) {
               </button>
             ))}
           </div>
+          </>
+          )}
 
           {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
 
@@ -143,22 +178,35 @@ function SeasonalCard({ product }: { product: Product }) {
   );
 }
 
+const SHELVES: { key: NonNullable<Product['shelf']>; eyebrow: string; heading: string }[] = [
+  { key: 'drop', eyebrow: 'The fall drop', heading: 'Same number. Warmer.' },
+  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.' },
+  { key: 'gifts', eyebrow: 'Gifts', heading: 'Small gifts, each with its own number.' },
+];
+
 export function SeasonalDrop() {
-  const seasonal = PRODUCTS.filter(p => p.fulfillment === 'printful' && p.available);
-  if (seasonal.length === 0) return null;
+  // The colorway tees have their own cards above, even once they print
+  // at Printful. The Gold Edition is a tee but shows here with the drop.
+  const printful = PRODUCTS.filter(p => p.fulfillment === 'printful' && p.available && (p.garment !== 'tee' || !!p.sleevePrint));
+  const shelves = SHELVES.map(s => ({ ...s, products: printful.filter(p => (p.shelf ?? 'drop') === s.key) })).filter(s => s.products.length > 0);
+  if (shelves.length === 0) return null;
   return (
-    <section className="px-5 pb-24 border-t border-[#e8e0d4] pt-16">
-      <div className="max-w-6xl mx-auto">
-        <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-3 text-center">The fall drop</p>
-        <h2 className="text-3xl md:text-4xl text-[#0d0d0d] mb-12 text-center" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}>
-          Same number. Warmer.
-        </h2>
-        <div className="space-y-16 md:space-y-28">
-          {seasonal.map(p => (
-            <SeasonalCard key={p.id} product={p} />
-          ))}
-        </div>
-      </div>
-    </section>
+    <>
+      {shelves.map(shelf => (
+        <section key={shelf.key} id={`shelf-${shelf.key}`} className="px-5 pb-24 border-t border-[#e8e0d4] pt-16">
+          <div className="max-w-6xl mx-auto">
+            <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-3 text-center">{shelf.eyebrow}</p>
+            <h2 className="text-3xl md:text-4xl text-[#0d0d0d] mb-12 text-center" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}>
+              {shelf.heading}
+            </h2>
+            <div className="space-y-16 md:space-y-28">
+              {shelf.products.map(p => (
+                <SeasonalCard key={p.id} product={p} />
+              ))}
+            </div>
+          </div>
+        </section>
+      ))}
+    </>
   );
 }

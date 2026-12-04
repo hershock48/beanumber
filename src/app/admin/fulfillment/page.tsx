@@ -445,6 +445,9 @@ export default function FulfillmentDashboard() {
                           {order.hasAddress ? (
                             <div className="text-right text-xs text-gray-600 leading-snug flex-shrink-0">
                               <p className="font-semibold">{order.shipName}</p>
+                              {order.buyer && order.shipName && order.buyer.trim().toLowerCase() !== order.shipName.trim().toLowerCase() && (
+                                <p className="text-gray-400">Ordered by {order.buyer}</p>
+                              )}
                               <p>{order.shipStreet1}</p>
                               {order.shipStreet2 && <p>{order.shipStreet2}</p>}
                               <p>{order.shipCity}, {order.shipState} {order.shipZip}</p>

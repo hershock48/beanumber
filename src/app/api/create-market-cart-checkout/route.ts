@@ -16,6 +16,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { itemsJsonMetadata } from '@/lib/items-meta';
 import { z } from 'zod';
 
 async function getStripe() {
@@ -84,7 +85,8 @@ export async function POST(request: NextRequest) {
       order_type: 'cart',
       item_count: String(items.length),
       monthly_count: String(monthlyCount),
-      items_json: JSON.stringify(itemsMeta),
+      // Split across items_json_2... when a long cart passes 500 chars.
+      ...itemsJsonMetadata(JSON.stringify(itemsMeta)),
       // Market-sale signal. Read by the webhook to pick the right drip
       // pipeline (shirt_nurture_inperson for shirt-only carts) and is
       // available for any future analytics on in-person vs. online sales.

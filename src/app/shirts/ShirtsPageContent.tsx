@@ -8,6 +8,10 @@ import { Logo } from '@/components/Logo';
 import { CartProvider, useCart } from '@/components/CartContext';
 import { CartDrawer, CartButton } from '@/components/CartDrawer';
 import { SeasonalDrop } from './SeasonalDrop';
+import { HeldBanner, NextUpPill, RestoreCapture } from './NumberStatus';
+import { getProduct, TEES_VIA_PRINTFUL } from '@/lib/products';
+import { mockupPhoto } from '@/lib/mockups';
+import Image from 'next/image';
 
 /* ── Color palette + per-color theme ────────────────────────── */
 
@@ -266,8 +270,11 @@ type Shirt = {
 // Shared description across all four — the shirt is the same; the color
 // is the only thing that varies. Names do the differentiation; copy stays
 // honest about the product being one shirt.
-const SHARED_DESCRIPTION =
-  "A heavyweight cotton tee, screen-printed by hand. Every shirt gets a unique number, pressed on after you order. Each is one of a kind. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you'll meet them.";
+// Once the tees print at Printful (TEES_VIA_PRINTFUL), the copy comes
+// from products.ts so the page and checkout say the same thing.
+const SHARED_DESCRIPTION = TEES_VIA_PRINTFUL
+  ? getProduct('onyx')?.description ?? ''
+  : "A heavyweight cotton tee, screen-printed by hand. Every shirt gets a unique number, pressed on after you order. Each is one of a kind. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you'll meet them.";
 
 const SHARED_SPECS = 'Youth S – Adult 2XL · Unisex · Heavyweight cotton';
 
@@ -330,7 +337,7 @@ function shuffle<T>(src: T[]): T[] {
 
 /* ── Per-shirt card ─────────────────────────────────────────── */
 
-// Adult run (Bella+Canvas 3001 base). Standard S–2XL.
+// Adult run. Standard S–2XL.
 const ADULT_SIZES = ['S', 'M', 'L', 'XL', '2XL'] as const;
 
 // Youth run, added July 2026 for kid-sized shirts. Stored as literal
@@ -360,10 +367,15 @@ function PreviewMockup({
   Design,
   theme,
   label,
+  photo,
+  alt,
 }: {
   Design: React.ComponentType<DesignProps>;
   theme: ShirtTheme;
   label: 'Front' | 'Back';
+  /** Printful mockup photo; replaces the drawn tee once the tees print at Printful. */
+  photo?: string | null;
+  alt?: string;
 }) {
   return (
     <div
@@ -371,7 +383,18 @@ function PreviewMockup({
       style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
     >
       <div className="relative w-full select-none">
-        <Design theme={theme} mode="tee" className="w-full rounded-sm transition-colors duration-300" />
+        {photo ? (
+          <Image
+            src={photo}
+            alt={alt ?? label}
+            width={900}
+            height={900}
+            sizes="(min-width: 768px) 25vw, 50vw"
+            className="w-full h-auto"
+          />
+        ) : (
+          <Design theme={theme} mode="tee" className="w-full rounded-sm transition-colors duration-300" />
+        )}
       </div>
       <p className="text-xs text-[#999] mt-3 font-bold uppercase tracking-wider">{label}</p>
     </div>
@@ -388,6 +411,9 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
   const previewTheme = THEMES[shirt.color];
   const Front = shirt.Front;
   const Back = shirt.Back;
+  // Sizes this colorway sells (Meadow has no youth sizes on Printful).
+  const productSizes = getProduct(shirt.id)?.sizes ?? [];
+  const youthSizes = YOUTH_SIZES.filter(({ value }) => productSizes.includes(value));
 
   // Memo §1: active-choice two-button pattern. Caller passes intent
   // explicitly so we don't rely on stale React state between click
@@ -431,11 +457,29 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
         {/* Mockup previews */}
         <div className="flex-1 w-full">
           <div className="grid grid-cols-2 gap-2 sm:gap-4">
-            <PreviewMockup Design={Front} theme={previewTheme} label="Front" />
-            <PreviewMockup Design={Back} theme={previewTheme} label="Back" />
+            <PreviewMockup
+              Design={Front}
+              theme={previewTheme}
+              label="Front"
+              photo={TEES_VIA_PRINTFUL ? mockupPhoto(shirt.id, null, 'front') : null}
+              alt={`${shirt.name} tee, front`}
+            />
+            <PreviewMockup
+              Design={Back}
+              theme={previewTheme}
+              label="Back"
+              photo={TEES_VIA_PRINTFUL ? mockupPhoto(shirt.id, null, 'back') : null}
+              alt={`${shirt.name} tee, back, with the number below the design`}
+            />
           </div>
-          {/* Back-print detail: mini mockup of the order-number stamp that
-              gets heat-pressed on the back below the main design. */}
+          {TEES_VIA_PRINTFUL ? (
+            // The photo already shows the number on the back.
+            <p className="text-xs text-[#999] mt-3 text-center">
+              Sample shown. Every shirt ships with its own number on the back. You meet the kid when it arrives.
+            </p>
+          ) : (
+          /* Back-print detail: mini mockup of the order-number stamp that
+              gets heat-pressed on the back below the main design. */
           <div className="mt-3 sm:mt-5 bg-white border border-dashed border-[#e8e0d4] px-3 sm:px-5 py-3 sm:py-4 flex items-center gap-3 sm:gap-5">
             <div
               className="flex-none bg-[#faf6ee] border border-[#e8e0d4] px-3 py-2 text-center"
@@ -463,6 +507,7 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
               </p>
             </div>
           </div>
+          )}
         </div>
 
         {/* Details */}
@@ -528,10 +573,11 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
             </div>
 
             {/* Youth sizes */}
+            {youthSizes.length > 0 && (
             <div className="flex items-center gap-2 mb-4">
               <span className="text-[10px] text-[#aaa] uppercase tracking-[0.12em] font-semibold w-10 shrink-0">Youth</span>
               <div className="flex gap-2 flex-wrap">
-                {YOUTH_SIZES.map(({ value, label }) => (
+                {youthSizes.map(({ value, label }) => (
                   <button
                     key={value}
                     onClick={() => { setSelectedSize(value); setError(null); }}
@@ -548,6 +594,7 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
                 ))}
               </div>
             </div>
+            )}
 
             {error && (
               <p className="text-sm text-red-600 mb-3">{error}</p>
@@ -753,13 +800,16 @@ export default function ShirtsPageContent() {
     <CartProvider>
     <RefCapture />
     <PromoCapture />
+    <RestoreCapture />
     <div className="min-h-screen bg-[#FFF8F0]">
       <BANNavigation currentPath="/shirts" />
+      <HeldBanner />
       <PromoPill />
 
       {/* Hero */}
       <section className="py-12 md:py-28 px-5">
         <div className="max-w-4xl mx-auto text-center">
+          <NextUpPill />
           <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-6">The Collection</p>
           <h1
             className="text-4xl md:text-5xl lg:text-6xl text-[#0d0d0d] mb-6 leading-tight"
@@ -776,10 +826,9 @@ export default function ShirtsPageContent() {
             The shirt is how you meet them. $25 a month is how you stay.
           </p>
           <p className="text-lg text-[#777] max-w-xl mx-auto leading-relaxed">
-            Heavyweight cotton, screen-printed, handmade to order. Every
-            Shirt ships with a unique Number pressed on the back,
-            and that Number belongs to a real Kid at the campus
-            in Northern Uganda.
+            {TEES_VIA_PRINTFUL
+              ? 'Heavyweight cotton, printed to order. Every Shirt ships with a unique Number printed on the back, and that Number belongs to a real Kid at the campus in Northern Uganda.'
+              : 'Heavyweight cotton, screen-printed, handmade to order. Every Shirt ships with a unique Number pressed on the back, and that Number belongs to a real Kid at the campus in Northern Uganda.'}
           </p>
         </div>
       </section>
@@ -831,7 +880,7 @@ export default function ShirtsPageContent() {
             {[
               {
                 q: 'What actually happens when I buy a Shirt?',
-                a: "You pick your color and size, and we ship you a hand-printed Shirt with a unique Number pressed on the back. That Number belongs to a real Child enrolled in our program in Northern Uganda. When the Shirt arrives, you flip it over, read your Number off the back, come back to the site, enter it, and meet them: their name, their face, their story. $25 supports school, meals, and medical care at the campus. $25 a month is how you stay: write to your Kid and see their handwritten replies, plus photos, report cards, and campus updates.",
+                a: `You pick your color and size, and we ship you a ${TEES_VIA_PRINTFUL ? 'Shirt with a unique Number printed' : 'hand-printed Shirt with a unique Number pressed'} on the back. That Number belongs to a real Child enrolled in our program in Northern Uganda. When the Shirt arrives, you flip it over, read your Number off the back, come back to the site, enter it, and meet them: their name, their face, their story. $25 supports school, meals, and medical care at the campus. $25 a month is how you stay: write to your Kid and see their handwritten replies, plus photos, report cards, and campus updates.`,
               },
               {
                 q: 'Where does the $25 actually go?',

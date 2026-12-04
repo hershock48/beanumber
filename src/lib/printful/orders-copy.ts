@@ -1,0 +1,126 @@
+/**
+ * What the person opening a Printful box reads on the packing slip.
+ *
+ * Printful prints no insert cards for us (Kevin, 2026-12-03: no
+ * pack-ins), so the slip does the job of the folded "This Number has a
+ * name" card: the kid is real, the number on the back is theirs, go meet
+ * them. It also tells them about the included letter, because the person
+ * opening the box may be a gift recipient who never sees our emails.
+ *
+ * Printful prints the message in a box under the item list, keeps line
+ * breaks, and converts nothing else. Plain text only. It does not print
+ * at Printful's backup or partner facilities, which is why the shipped
+ * email repeats all of it.
+ *
+ * Lives apart from orders.ts so tests can read it without the database.
+ */
+
+/**
+ * The slip for one order line. `piece` is "shirt", "long sleeve" or
+ * "hoodie": what the buyer calls it. `sponsoring` is true when the
+ * buyer started the $25 a month with this piece (the cart's monthly
+ * opt-in), so the slip thanks them for it instead of asking for it.
+ */
+export function packingSlipMessage(
+  piece: string,
+  opts: { sponsoring?: boolean; giftNote?: string | null; giftFrom?: string | null; where?: string } = {}
+): string {
+  // Where the number is: "on the back" unless the piece says otherwise (numberPlace).
+  const where = opts.where || 'on the back';
+  const gift = giftNoteLines(opts.giftNote, opts.giftFrom);
+  const opening = [
+    ...gift,
+    'This Number has a name. (Thanks to you!)',
+    '',
+    `There's a kid at our school in Northern Uganda waiting to meet you. The number ${where} is theirs. Go to beanumber.org, enter it, and meet them.`,
+    '',
+  ];
+  if (opts.sponsoring) {
+    return [
+      ...opening,
+      'Your $25 a month is already going to them. Write to them from their page, and they write back by hand.',
+    ].join('\n');
+  }
+  return [
+    ...opening,
+    `Your ${piece} comes with one letter to them and one letter back. The steps are on their page.`,
+    '',
+    `The ${piece} is how you meet them. $25 a month is how you stay.`,
+  ].join('\n');
+}
+
+/**
+ * Marker on fulfillments.notes for a line bought with the monthly
+ * opt-in. The row has no monthly column, and the notes are what the
+ * admin queue already shows, so the marker does both jobs: Kevin sees
+ * it, and a Printful retry from admin still prints the sponsor slip.
+ */
+export const MONTHLY_NOTE = '+monthly';
+
+export function notesSayMonthly(notes: string | null | undefined): boolean {
+  // First line only: the gift note and the picked number ride below it,
+  // and a buyer could type "+monthly" into the gift note.
+  return !!notes && notes.split('\n')[0].includes(MONTHLY_NOTE);
+}
+
+/**
+ * The buyer's gift note. Typed at checkout (Stripe custom field
+ * "gift_note"), kept on fulfillments.notes as its own line, and printed
+ * on the packing slip above our message. The person opening the box may
+ * never see an email from us, so the slip is the only place it can go.
+ */
+export const GIFT_NOTE_FIELD = 'gift_note';
+export const GIFT_NOTE_MAX = 150;
+const GIFT_NOTE_PREFIX = 'Gift note: ';
+
+/** One line, no control characters, no markup, capped. Empty is null. */
+export function cleanGiftNote(raw: string | null | undefined): string | null {
+  const text = String(raw ?? '')
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, GIFT_NOTE_MAX)
+    .trim();
+  return text || null;
+}
+
+/** The notes line the webhook writes. Empty string when there is no note. */
+export function giftNoteNotesLine(raw: string | null | undefined): string {
+  const note = cleanGiftNote(raw);
+  return note ? `\n${GIFT_NOTE_PREFIX}${note}` : '';
+}
+
+/** Reads the note back off fulfillments.notes. */
+export function giftNoteFromNotes(notes: string | null | undefined): string | null {
+  const line = String(notes ?? '')
+    .split('\n')
+    .find(l => l.startsWith(GIFT_NOTE_PREFIX));
+  return line ? cleanGiftNote(line.slice(GIFT_NOTE_PREFIX.length)) : null;
+}
+
+/**
+ * The note as the slip prints it, then a blank line. Signed with the
+ * buyer's first name unless the note already carries it, so the person
+ * opening the box knows who it is from.
+ */
+function giftNoteLines(raw: string | null | undefined, from: string | null | undefined): string[] {
+  const note = cleanGiftNote(raw);
+  if (!note) return [];
+  const first = String(from ?? '').trim().split(/\s+/)[0] || '';
+  // Already signed when the name stands as its own word ("Love, Jo",
+  // not the "jo" inside "Enjoy").
+  const named = first && new RegExp(`(^|[^\\p{L}])${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu').test(note);
+  const signed = first && !named;
+  return [note, ...(signed ? [`From ${first}`] : []), '', '* * *', ''];
+}
+
+/** The tee version, for docs and tests. */
+export const PACKING_SLIP_MESSAGE = packingSlipMessage('shirt');
+
+/**
+ * Logo Printful prints on the packing slip (converted to 1-bit black and
+ * white). Rendered from logo-be-a-number-primary-black.svg; the .jpg of
+ * that name is an old "be." grid, not the mark.
+ */
+export const PACKING_SLIP_LOGO = 'https://www.beanumber.org/packing-slip-logo.png';

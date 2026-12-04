@@ -2,12 +2,17 @@
 
 import { useState } from 'react';
 import { useCart } from './CartContext';
+import { clearHeldCheckout, readHeldCheckout, saveHeldCheckout } from '@/lib/checkout-hold-client';
+import { CUSTOM_NUMBER_PREMIUM, canPickNumber } from '@/lib/custom-numbers';
+import { getProduct } from '@/lib/products';
+import { NumberPicker } from './NumberPicker';
 
 export function CartDrawer() {
   const {
     items,
     removeItem,
     toggleMonthly,
+    setCustomNumber,
     clearCart,
     isOpen,
     setIsOpen,
@@ -39,6 +44,7 @@ export function CartDrawer() {
     if (items.length === 0) return;
     setLoading(true);
     setError(null);
+    const previous = readHeldCheckout();
 
     try {
       const res = await fetch('/api/create-cart-checkout', {
@@ -50,6 +56,7 @@ export function CartDrawer() {
             color: i.color,
             size: i.size,
             continueMonthly: i.continueMonthly,
+            ...(i.customNumber != null ? { customNumber: i.customNumber } : {}),
           })),
           ...(buyerName.trim() ? { name: buyerName.trim() } : {}),
           ...(refCode ? { ref_code: refCode } : {}),
@@ -62,13 +69,27 @@ export function CartDrawer() {
           ...(promo?.applicable
             ? { promo_code: promo.code.code }
             : {}),
+          // An earlier checkout from this tab: the server closes it and
+          // hands its held numbers straight to this one.
+          ...(previous ? { previous_session_id: previous.sessionId } : {}),
         }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
+        // A picked number someone else got first: let it go on that line.
+        if (typeof data.customNumber === 'number') {
+          const line = items.find(i => i.customNumber === data.customNumber);
+          if (line) setCustomNumber(line.id, null);
+        }
         throw new Error(data.error || 'Something went wrong.');
+      }
+
+      if (data.held && data.sessionId && data.url) {
+        saveHeldCheckout({ sessionId: data.sessionId, url: data.url, numbers: data.held.numbers, expiresAt: data.held.expiresAt });
+      } else {
+        clearHeldCheckout();
       }
 
       if (data.url) {
@@ -84,6 +105,7 @@ export function CartDrawer() {
   if (!isOpen) return null;
 
   const monthlyCount = items.filter(i => i.continueMonthly).length;
+  const pickedCount = items.filter(i => i.customNumber != null).length;
 
   return (
     <>
@@ -134,7 +156,7 @@ export function CartDrawer() {
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-[#0d0d0d] text-sm">{item.shirtName}</p>
                   <p className="text-xs text-[#777] mt-0.5">
-                    {item.color} &middot; {item.size}
+                    {[item.color, item.size !== 'One size' ? item.size : null].filter(Boolean).join(' · ')}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -182,6 +204,14 @@ export function CartDrawer() {
                   </p>
                 </div>
               </button>
+
+              {canPickNumber({ fulfillment: getProduct(item.shirtId)?.fulfillment, continueMonthly: item.continueMonthly }) && (
+                <NumberPicker
+                  value={item.customNumber}
+                  onChange={n => setCustomNumber(item.id, n)}
+                  takenElsewhere={items.filter(i => i.id !== item.id && i.customNumber != null).map(i => i.customNumber as number)}
+                />
+              )}
             </div>
           ))}
         </div>
@@ -193,8 +223,14 @@ export function CartDrawer() {
             <div className="space-y-1">
               <div className="flex justify-between text-sm">
                 <span className="text-[#777]">{itemCount} shirt{itemCount !== 1 ? 's' : ''}</span>
-                <span className="font-semibold text-[#0d0d0d]">${totalOneTime}</span>
+                <span className="font-semibold text-[#0d0d0d]">${totalOneTime - pickedCount * CUSTOM_NUMBER_PREMIUM}</span>
               </div>
+              {pickedCount > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-[#777]">Picked number{pickedCount !== 1 ? 's' : ''}</span>
+                  <span className="font-semibold text-[#0d0d0d]">${pickedCount * CUSTOM_NUMBER_PREMIUM}</span>
+                </div>
+              )}
               <div className="flex justify-between text-sm">
                 <span className="text-[#777]">Shipping</span>
                 <span className={`font-semibold ${shippingCost === 0 ? 'text-green-600' : 'text-[#0d0d0d]'}`}>

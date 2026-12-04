@@ -24,6 +24,8 @@ import { db } from '@/lib/db/client';
 import { donors, fulfillments } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
 import { getEmailConfig } from '@/lib/env';
+import { shippedEmail } from '@/lib/printful/shipped-email';
+import { notesSayMonthly } from '@/lib/printful/orders-copy';
 
 interface PrintfulEvent {
   type: string;
@@ -98,7 +100,7 @@ export async function POST(request: NextRequest) {
           })
           .where(eq(fulfillments.id, row.id));
         await startDripClock(row.buyerEmail);
-        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, s.tracking_url, s.carrier);
+        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, row.size, s.tracking_url, s.carrier, notesSayMonthly(row.notes));
         break;
       }
       case 'order_failed':
@@ -165,30 +167,19 @@ async function emailBuyerShipped(
   email: string | null,
   name: string | null,
   productId: string | null,
+  size: string | null,
   trackingUrl: string | undefined,
-  carrier: string | undefined
+  carrier: string | undefined,
+  sponsoring: boolean
 ): Promise<void> {
   if (!email) return;
-  const first = (name || 'there').trim().split(/\s+/)[0] || 'there';
-  const piece = productId === 'hoodie' ? 'hoodie' : productId === 'long-sleeve' ? 'long sleeve' : 'order';
-  const track = trackingUrl
-    ? `<p style="margin: 24px 0;"><a href="${esc(trackingUrl)}" style="display: inline-block; background: #D4A843; color: #0d0d0d; padding: 14px 28px; font-weight: bold; text-decoration: none; font-size: 14px; letter-spacing: 0.05em;">Track the package</a></p>`
-    : '';
+  const { subject, html } = shippedEmail({ name, productId, size, trackingUrl, carrier, sponsoring });
   try {
     await sendEmail({
       to: { email, name: name || email },
       from: { email: getEmailConfig().fromEmail, name: 'Kevin at Be A Number' },
-      subject: `Your ${piece} shipped.`,
-      html: `
-        <div style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
-          <p style="margin-top: 0;">Hey ${esc(first)},</p>
-          <p>Your ${piece} is on its way${carrier ? ` with ${esc(carrier)}` : ''}.</p>
-          ${track}
-          <p>When it arrives, look at the back. The number there belongs to a real child at the campus in Northern Uganda. Go to <a href="https://www.beanumber.org" style="color: #D4A843; font-weight: bold;">beanumber.org</a>, type it in, and meet them.</p>
-          <p>Thanks for being part of this,<br><strong>Kevin</strong></p>
-          <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
-          <p style="font-size: 12px; color: #999; line-height: 1.5;">Be A Number, International<br><a href="https://www.beanumber.org" style="color: #D4A843;">beanumber.org</a></p>
-        </div>`,
+      subject,
+      html,
     });
   } catch (e) {
     console.warn('[printful-webhook] shipped email failed:', e instanceof Error ? e.message : e);
