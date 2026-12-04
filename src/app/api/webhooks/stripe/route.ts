@@ -1713,7 +1713,10 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             address: address || null,
             shipName: shipping.name,
             orderDate: donationDate,
-            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${a.continueMonthly ? ` ${MONTHLY_NOTE}` : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}`,
+            // MONTHLY_NOTE only when Stripe actually made the subscription:
+            // it turns the packing slip into the "already sponsoring" one.
+            // A missing sub alerts Kevin below and gets the shirt-only slip.
+            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${a.continueMonthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}`,
             // Idempotency: session + line-item index. Prevents Stripe
             // webhook retries from double-inserting the same cart row.
             stripeSessionId: session.id,
