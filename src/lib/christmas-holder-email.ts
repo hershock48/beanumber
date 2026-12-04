@@ -51,6 +51,7 @@ import { buildUnsubscribeUrl } from '@/lib/unsubscribe-token';
 import { emailsThatUnsubscribed } from '@/lib/unsubscribes';
 import { logger } from '@/lib/logger';
 import { BAN_INBOX_EMAILS } from '@/lib/number-status-rules';
+import { greetingName } from '@/lib/greeting-name';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
 
@@ -107,15 +108,9 @@ type KidInfo = {
   canonicalKey: string;
 };
 
-function firstNameOf(name: string | null | undefined): string {
-  const first = (name || '').trim().split(/\s+/)[0] || '';
-  // Market sales sometimes typed the whole name in caps or lowercase.
-  if (!first) return '';
-  if (first === first.toUpperCase() || first === first.toLowerCase()) {
-    return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
-  }
-  return first;
-}
+// "Anonymous" from checkout's give-anonymously box is not a name to
+// greet anyone by (three people on 2026-12-04's list); see lib/greeting-name.
+const firstNameOf = greetingName;
 
 function legacyNumber(childIdLegacy: string | null): number | null {
   const m = /^HSP\/BAN-(\d+)$/.exec(childIdLegacy || '');
