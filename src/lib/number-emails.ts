@@ -61,7 +61,8 @@ export function numberWatchEmail(n: number, nextUp: number, siteUrl: string): { 
   };
 }
 
-export function abandonedCheckoutEmail(name: string | null | undefined, restoreUrl: string): { subject: string; html: string } {
+/** `numbersHeld`: the checkout held numbers (metadata.held_numbers); only then is there a number to give back. */
+export function abandonedCheckoutEmail(name: string | null | undefined, restoreUrl: string, numbersHeld = false): { subject: string; html: string } {
   const first = (name || '').trim().split(/\s+/)[0];
   return {
     subject: 'Your shirt is still in your cart.',
@@ -70,7 +71,7 @@ export function abandonedCheckoutEmail(name: string | null | undefined, restoreU
     <p>You got to checkout and stopped. No problem. I saved your cart, so it's one click to pick up where you left off.</p>
     ${button(restoreUrl, 'Finish my order')}
     <p>Every shirt carries a number, and every number belongs to a real kid at our campus in Northern Uganda. When yours arrives, you enter it at beanumber.org and meet them.</p>
-    <p>The number that was held for you has gone back in line, so your shirt gets the next one up when you finish.</p>
+    ${numbersHeld ? "<p>The number that was held for you has gone back in line, so your shirt gets the next one up when you finish.</p>" : ''}
     <p>Thanks,<br><strong>Kevin</strong></p>
     <p style="font-size: 13px; color: #999;">You're getting this because you asked to hear from us at checkout. This is the only reminder I'll send about this cart.</p>`),
   };

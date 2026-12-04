@@ -57,7 +57,7 @@ export async function handleCheckoutSessionExpired(session: Stripe.Checkout.Sess
     if (bought.length > 0) return;
 
     const name = session.customer_details?.name || session.metadata?.customer_name || null;
-    const { subject, html } = abandonedCheckoutEmail(name, restoreUrlFor(session.id));
+    const { subject, html } = abandonedCheckoutEmail(name, restoreUrlFor(session.id), !!session.metadata?.held_numbers);
     await sendEmail({
       to: { email, name: name || email },
       from: { email: getEmailConfig().fromEmail, name: 'Kevin at Be A Number' },

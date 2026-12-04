@@ -20,10 +20,10 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { and, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
 import { sendEmail } from '@/lib/email';
 import { db } from '@/lib/db/client';
-import { donors as donorsTable } from '@/lib/db/schema';
+import { donors as donorsTable, fulfillments } from '@/lib/db/schema';
 import { getEmailConfig } from '@/lib/env';
 import { TEES_VIA_PRINTFUL } from '@/lib/products';
 
@@ -98,6 +98,7 @@ type DripDonor = {
   childName: string;       // may be comma-separated for multi-shirt orders
   shirtNumber: string;     // may be comma-separated for multi-shirt orders
   marketLocation: string;  // e.g. 'Marshall' for farmers-market buyers; '' otherwise
+  printful?: boolean;      // bought a Printful piece recently (set in the send loop)
 };
 
 // Helpers for multi-shirt handling
@@ -393,9 +394,9 @@ function donorConvertEmail(
 
 // ── Shirt + sponsor combo emails ────────────────────────────────────────────
 
-// Tees print at Printful once TEES_VIA_PRINTFUL is on; until then Kevin
-// screen-prints and presses them.
-const PUT_ON = TEES_VIA_PRINTFUL ? 'printed' : 'pressed';
+// Printful pieces have the number printed; Kevin's in-house tees have it
+// pressed. Every tee goes to Printful once TEES_VIA_PRINTFUL is on.
+const putOn = (donor: DripDonor) => (donor.printful || TEES_VIA_PRINTFUL ? 'printed' : 'pressed');
 
 function shirtSponsorEmail(
   stage: number,
@@ -404,6 +405,7 @@ function shirtSponsorEmail(
   const { firstName, shirtNumber } = donor;
   const numbers = parseShirtNumbers(shirtNumber);
   const multi = numbers.length > 1;
+  const PUT_ON = putOn(donor);
 
   switch (stage) {
     case 0:
@@ -623,6 +625,38 @@ function addDays(dateStr: string, days: number): string {
   return d.toISOString().split('T')[0];
 }
 
+/** The first shirt email says the piece shipped; these pipelines wait for that to be true. */
+const WAITS_FOR_SHIPPING = new Set(['shirt_nurture', 'shirt_sponsor']);
+/** How long a Printful order can hold the first email back before it goes anyway. */
+const PRINTFUL_WAIT_DAYS = 30;
+
+/**
+ * This buyer's Printful pieces from the last PRINTFUL_WAIT_DAYS: whether
+ * there are any, and whether one has not shipped yet. Printful prints to
+ * order and can take a week or more in December, so "your shirt shipped"
+ * on a fixed day could be false; the shipped email from the Printful
+ * webhook is the real signal. A lookup failure waits for nothing.
+ */
+async function printfulState(email: string): Promise<{ any: boolean; unshipped: boolean }> {
+  try {
+    const since = new Date(Date.now() - PRINTFUL_WAIT_DAYS * 86400000);
+    const rows = await db
+      .select({ shippedAt: fulfillments.shippedAt, status: fulfillments.printfulStatus })
+      .from(fulfillments)
+      .where(
+        and(
+          sql`lower(${fulfillments.buyerEmail}) = ${email.toLowerCase()}`,
+          eq(fulfillments.fulfillmentSource, 'printful'),
+          gte(fulfillments.createdAt, since)
+        )
+      );
+    return { any: rows.length > 0, unshipped: rows.some(r => !r.shippedAt && r.status !== 'canceled') };
+  } catch (err: any) {
+    console.warn('[Drip] Printful lookup failed:', err?.message || err);
+    return { any: false, unshipped: false };
+  }
+}
+
 // ── Main handler ─────────────────────────────────────────────────────────────
 
 export async function GET(request: NextRequest) {
@@ -653,6 +687,17 @@ export async function GET(request: NextRequest) {
     if (!config) {
       console.warn(`[Drip] Unknown pipeline "${donor.pipeline}" for ${donor.email}, skipping`);
       continue;
+    }
+
+    if (donor.pipeline === 'shirt_sponsor' || donor.pipeline === 'shirt_nurture') {
+      const pf = await printfulState(donor.email);
+      donor.printful = pf.any;
+      // Still printing: the first email ("your shirt shipped") waits a day.
+      if (donor.dripStage === 0 && WAITS_FOR_SHIPPING.has(donor.pipeline) && pf.unshipped) {
+        await advanceDripStage(donor.donorId, 0, addDays(today, 1));
+        results.push({ email: donor.email, stage: 0, status: 'waiting for Printful to ship' });
+        continue;
+      }
     }
 
     const emailContent = getEmailForPipeline(donor.pipeline, donor.dripStage, donor);

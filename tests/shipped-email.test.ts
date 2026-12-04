@@ -138,5 +138,28 @@ assert.match(inhouse.html, /number pressed below/);
 assert.doesNotMatch(inhouse.html, /A note from me/);
 const sponsoring = shirtConfirmationEmail({ ...base, printful: true, alreadySponsoring: true }, 'https://www.beanumber.org');
 assert.match(sponsoring.subject, /sponsorship is active/);
+// The piece is named: a hoodie is not a shirt.
+const hood = shirtConfirmationEmail({ ...base, printful: true, alreadySponsoring: true, piece: 'hoodie', lines: ['Hoodie · Sport Grey · XL'] }, 'https://www.beanumber.org');
+assert.equal(hood.subject, 'Your hoodie is being made (and your sponsorship is active).');
+assert.match(hood.html, /after this hoodie/);
+assert.match(hood.html, /When the hoodie arrives/);
+assert.match(hood.html, /Hoodie · Sport Grey · XL/);
+// A cart of several pieces lists each one and says each has its own number.
+const cart = shirtConfirmationEmail(
+  { ...base, shirtName: '2 shirts', shirtColor: 'assorted', shirtSize: 'assorted', printful: true, piece: 'hoodie', lines: ['Hoodie · Black · L', 'Onyx · M'] },
+  'https://www.beanumber.org'
+);
+assert.equal(cart.subject, 'Your order is being made right now.');
+assert.match(cart.html, /Hoodie · Black · L<br>Onyx · M/);
+assert.match(cart.html, /Every piece has its own number printed/);
+assert.match(cart.html, /a tracking email for each one/);
+assert.doesNotMatch(cart.html, /assorted/);
+const cartSp = shirtConfirmationEmail({ ...base, printful: true, alreadySponsoring: true, monthlyCount: 2, lines: ['Hoodie · Black · L', 'Onyx · M'] }, 'https://www.beanumber.org');
+assert.match(cartSp.html, /\$50 \(\$25 for each of 2 kids\)/);
+assert.match(cartSp.html, /When they arrive, enter the numbers on the back/);
+assert.match(hood.html, /another \$25 will be charged/);
+assert.doesNotMatch(cart.html, EM_DASH);
+// No piece given: still a shirt, as before.
+assert.equal(shirtConfirmationEmail({ ...base, printful: true }, 'https://www.beanumber.org').subject, 'Your shirt is being made right now.');
 
 console.log('shipped-email: ok');

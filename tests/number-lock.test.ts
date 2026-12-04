@@ -49,6 +49,9 @@ assert.match(ab.html, /href="https:\/\/x\.org\/shirts\?restore=cs_1"/);
 assert.doesNotMatch(ab.html.replace(/style="[^"]*"/g, ''), /#\d|\b0\d{3}\b/);
 assert.doesNotMatch(ab.html, EM_DASH);
 assert.match(abandonedCheckoutEmail(null, 'u').html, /Hey,/);
+// The held-number line only when the checkout held a number.
+assert.doesNotMatch(ab.html, /gone back in line/);
+assert.match(abandonedCheckoutEmail('Ronna', 'u', true).html, /gone back in line/);
 
 // ── Cart restore from checkout metadata
 const restored = itemsFromCheckoutMetadata(JSON.stringify([

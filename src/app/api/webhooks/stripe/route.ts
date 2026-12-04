@@ -1,4 +1,5 @@
 import { shirtConfirmationEmail, type ShirtConfirmationData } from '@/lib/shirt-confirmation-email';
+import { pieceName } from '@/lib/printful/shipped-email';
 import { itemsJsonFromMetadata } from '@/lib/items-meta';
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
@@ -1895,6 +1896,10 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           amount,
           alreadySponsoring: monthlyOptIns.length > 0,
           printful: assignments.length > 0 && assignments.every(a => a.source === 'printful'),
+          piece: pieceName(assignments[0]?.productId ?? null),
+          monthlyCount: monthlyOptIns.length,
+          // A tee's name is its color ("Onyx"), so the color is not said twice.
+          lines: assignments.map(a => [a.shirtName, a.shirtColor !== a.shirtName ? a.shirtColor : null, a.shirtSize].filter(Boolean).join(' · ')),
         });
       } catch (err) {
         console.error('[WH] Cart confirmation email failed:', err);
