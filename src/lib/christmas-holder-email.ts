@@ -503,7 +503,9 @@ function kidLink(k: HolderKid, signIn: boolean): string {
     const t = makeRecoveryToken(k.sponsorCode, k.number, SIGN_IN_TTL_SECONDS);
     return `${SITE_URL}/api/sponsor/recover/callback?t=${encodeURIComponent(t)}`;
   }
-  return `${SITE_URL}/children/${k.number}`;
+  // The email already named the kid, so the page skips Hold to Meet
+  // (Kevin, 2026-12-04). Signed-in holders skip it anyway.
+  return `${SITE_URL}/children/${k.number}?met=1`;
 }
 
 // The look matches the Christmas card on the kid page (Kevin,
