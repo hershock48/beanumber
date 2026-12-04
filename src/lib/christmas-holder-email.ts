@@ -54,6 +54,10 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org'
 // Same window as the campus newsletter's sign-in links.
 const SIGN_IN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
+// BAN's own inbox. Market sales were typed in under it, so it shows
+// up holding numbers that belong to people who paid cash at the booth.
+const NEVER_EMAIL = new Set(['kevin@beanumber.org']);
+
 export type ChristmasWave = 'first' | 'reminder' | 'last';
 export const CHRISTMAS_WAVES: ChristmasWave[] = ['first', 'reminder', 'last'];
 
@@ -331,6 +335,7 @@ export async function buildChristmasRecipients(
     const anyCode = kids.find(k => k.sponsorCode)?.sponsorCode ?? null;
     for (const k of kids) if (!k.sponsorCode) k.sponsorCode = anyCode;
 
+    if (NEVER_EMAIL.has(email)) continue;
     out.push({
       email,
       firstName: p.firstName,
@@ -461,8 +466,11 @@ export function renderChristmasEmail(
   wave: ChristmasWave,
   opts: RenderOptions
 ): { subject: string; html: string } {
+  // Every number we hold for them goes in the number check, but only
+  // numbers that resolve to a kid get a link and a card line: a number
+  // past every batch (old order numbers like #513) has no page.
   const held = r.kids.filter(k => k.holds);
-  const kids = r.kids;
+  const kids = r.kids.filter(k => k.firstName);
   const one = kids.length === 1 ? kids[0] : null;
   const names = kids.map(kidName);
   const closes = christmasClosesLabel();
@@ -645,7 +653,7 @@ export async function sendChristmasHolderEmails(opts: {
     // inbox.
     const picks: Array<[string, HolderRecipient | undefined]> = [
       ['one kid', all.find(r => r.kids.length === 1 && r.kids[0].photoUrl && !r.gave)],
-      ['several kids', all.find(r => r.kids.length > 1 && !r.gave)],
+      ['several kids', all.find(r => r.kids.filter(k => k.firstName).length > 1 && !r.gave)],
       ['already gave', all.find(r => r.gave && r.kids.length > 0)],
       ['no number on file', all.find(r => r.kids.length === 0)],
     ];
