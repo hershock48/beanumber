@@ -45,7 +45,25 @@ const DPI = 300;
 export type Ink = 'white' | 'black' | 'gold';
 const INK_HEX: Record<Ink, string> = { white: '#ffffff', black: '#000000', gold: '#D4A843' };
 
-export type Garment = 'tee' | 'long-sleeve' | 'hoodie' | 'crewneck';
+export type Garment =
+  | 'tee'
+  | 'long-sleeve'
+  | 'hoodie'
+  | 'crewneck'
+  | 'youth-hoodie'
+  | 'youth-crewneck'
+  | 'toddler-tee'
+  | 'baby-bodysuit'
+  | 'tote'
+  | 'mug'
+  | 'ornament'
+  | 'sticker';
+
+/** Pieces printed as a whole object (sublimation, stickers): no front/back garment areas, see PIECE_FILES. */
+const OBJECTS: ReadonlySet<Garment> = new Set<Garment>(['mug', 'ornament', 'sticker']);
+export function isObjectPiece(garment: Garment): boolean {
+  return OBJECTS.has(garment);
+}
 
 // ── Print areas ─────────────────────────────────────────────────
 
@@ -62,6 +80,8 @@ export interface BackArea {
   h: number;
   /** Size of the art against the adult layout (1 = CHANGE THE WORLD 9.5in wide). */
   scale: number;
+  /** Inches from the top of the area to the top of the art. Default: the adult 3.62in times scale. */
+  top?: number;
 }
 
 /**
@@ -75,12 +95,29 @@ export const BACK_AREAS: Record<string, BackArea> = {
   // Crewneck (Gildan 18000) size S: 11.5 x 15.3in (file guidelines,
   // checked 2026-12-04). The art fits at full size; M and up are std.
   'crew-s': { key: 'crew-s', w: 11.5, h: 15.3, scale: 1 },
+  // Kids pieces and the tote (2026-12-04). Areas from Printful's designer
+  // (get-generator-design-data), one area per product for every size.
+  // Youth hoodie (Gildan 18500B): 11.5 x 13.8in, the youth tee's 80%.
+  'youth-hoodie': { key: 'youth-hoodie', w: 11.5, h: 13.8, scale: YOUTH_SM_SCALE },
+  // Toddler tee (Bella+Canvas 3001T) and baby one-piece (100B): 7 x 8in.
+  // The art sits 1in down so it fits: 5.7in wide on the toddler tee,
+  // 4.75in on the one-piece.
+  toddler: { key: 'toddler', w: 7, h: 8, scale: 0.6, top: 1 },
+  baby: { key: 'baby', w: 7, h: 8, scale: 0.5, top: 1 },
+  // Eco tote (Econscious EC8000): 10 x 10in, art 7.6in wide, 0.8in down.
+  tote: { key: 'tote', w: 10, h: 10, scale: 0.8, top: 0.8 },
 };
 export const BACK_AREA = BACK_AREAS.std;
 
 export function backAreaFor(garment: Garment, size: string): BackArea {
   if (garment === 'tee' && YOUTH_SM_SIZES.has(size)) return BACK_AREAS['youth-sm'];
   if (garment === 'crewneck' && size === 'S') return BACK_AREAS['crew-s'];
+  if (garment === 'youth-hoodie') return BACK_AREAS['youth-hoodie'];
+  if (garment === 'youth-crewneck') return BACK_AREAS['youth-sm'];
+  if (garment === 'toddler-tee') return BACK_AREAS.toddler;
+  if (garment === 'baby-bodysuit') return BACK_AREAS.baby;
+  if (garment === 'tote') return BACK_AREAS.tote;
+  if (isObjectPiece(garment)) throw new Error(`No back area for ${garment}`);
   return BACK_AREAS.std;
 }
 
@@ -131,6 +168,14 @@ export const FRONT_AREAS: Record<string, FrontArea> = {
   'hoodie-l': { key: 'hoodie-l', placement: 'front', w: 12, h: 12, globeTop: 1, scale: 1 },
   'hoodie-xl': { key: 'hoodie-xl', placement: 'front', w: 13, h: 13, globeTop: 1, scale: 1 },
   'hoodie-2xl': { key: 'hoodie-2xl', placement: 'front', w: 14, h: 14, globeTop: 1, scale: 1 },
+  // Youth hoodie (18500B): 11.5 x 9.2in for every size, the globe at the
+  // youth tee's 80% and 1in down to clear the pouch. The youth crewneck
+  // (18000B) is 10 x 12in, the same as youth-sm.
+  'youth-hoodie': { key: 'youth-hoodie', placement: 'front', w: 11.5, h: 9.2, globeTop: 1, scale: YOUTH_SM_SCALE },
+  // Toddler tee and baby one-piece: 7 x 8in. Tote: 10 x 10in.
+  toddler: { key: 'toddler', placement: 'front', w: 7, h: 8, globeTop: 1, scale: 0.6 },
+  baby: { key: 'baby', placement: 'front', w: 7, h: 8, globeTop: 1, scale: 0.5 },
+  tote: { key: 'tote', placement: 'front', w: 10, h: 10, globeTop: 1.4, scale: 0.8 },
 };
 
 /** The front area a garment and size prints on. Unknown sizes fall back to the largest area. */
@@ -138,6 +183,12 @@ export function frontAreaFor(garment: Garment, size: string): FrontArea {
   if (garment === 'tee') return FRONT_AREAS[YOUTH_SM_SIZES.has(size) ? 'youth-sm' : 'tee'];
   if (garment === 'long-sleeve') return FRONT_AREAS.ls;
   if (garment === 'crewneck') return FRONT_AREAS[size === 'S' ? 'crew-s' : 'crew'];
+  if (garment === 'youth-hoodie') return FRONT_AREAS['youth-hoodie'];
+  if (garment === 'youth-crewneck') return FRONT_AREAS['youth-sm'];
+  if (garment === 'toddler-tee') return FRONT_AREAS.toddler;
+  if (garment === 'baby-bodysuit') return FRONT_AREAS.baby;
+  if (garment === 'tote') return FRONT_AREAS.tote;
+  if (garment !== 'hoodie') throw new Error(`No front area for ${garment}`);
   switch (size) {
     case 'S': return FRONT_AREAS['hoodie-s'];
     case 'M': return FRONT_AREAS['hoodie-m'];
@@ -159,9 +210,18 @@ const n = (v: number, p = 4) => Number(v.toFixed(p));
 
 // ── Back ────────────────────────────────────────────────────────
 
-/** The number set in the outlined Tw Cen digits: returns the group and its width, in inches. */
+/** The number in its place under ORDER # on the back art. */
 function numberGroup(label: string): { svg: string; widthIn: number } {
-  const k = NUMBER_ART.digitHeightIn / NUMBER_ART.capUnits; // inches per font unit
+  return digitsGroup(label, NUMBER_ART.centerIn, NUMBER_ART.topIn, NUMBER_ART.digitHeightIn);
+}
+
+/**
+ * The number set in the outlined Tw Cen digits, centered on centerIn
+ * with its top at topIn and digits heightIn tall: returns the group and
+ * its width, in inches.
+ */
+function digitsGroup(label: string, centerIn: number, topIn: number, heightIn: number): { svg: string; widthIn: number } {
+  const k = heightIn / NUMBER_ART.capUnits; // inches per font unit
   let x = 0;
   let minX = Infinity;
   let maxX = -Infinity;
@@ -177,8 +237,8 @@ function numberGroup(label: string): { svg: string; widthIn: number } {
     x += g.advance + NUMBER_ART.spacingUnits;
   }
   const widthIn = (maxX - minX) * k;
-  const left = NUMBER_ART.centerIn - widthIn / 2 - minX * k;
-  const top = NUMBER_ART.topIn - minY * k;
+  const left = centerIn - widthIn / 2 - minX * k;
+  const top = topIn - minY * k;
   return {
     svg: `<g transform="translate(${n(left)} ${n(top)}) scale(${n(k, 8)})">${paths.join('')}</g>`,
     widthIn,
@@ -198,7 +258,7 @@ export function backPlacementSvg(shirtNumber: number, ink: Ink, area: BackArea =
   const color = INK_HEX[ink];
   const num = numberGroup(numberLabel(shirtNumber));
   const s = area.scale;
-  const top = BACK_ART_TOP_IN * s;
+  const top = area.top ?? BACK_ART_TOP_IN * s;
   if (BACK_ART.widthIn * s > area.w || top + BACK_ART_HEIGHT_IN * s > area.h) {
     throw new Error(`Back art does not fit print area ${area.key}`);
   }
@@ -305,6 +365,119 @@ export function sleevePlacementSvg(ink: Ink): string {
 </svg>`;
 }
 
+// ── Mug, sticker, ornament ──────────────────────────────────────
+
+/**
+ * Pieces printed whole rather than on a garment's front and back
+ * (2026-12-04). Each file is the product's full print area at 300 DPI,
+ * from Printful's designer:
+ *
+ *   mug       White Glossy Mug 11oz, one 9 x 3.5in wrap ("default").
+ *             The globe on one side, the shirt's back art (with the
+ *             number) on the other, black on the white mug.
+ *   sticker   Kiss-Cut Sticker 3 x 3in ("default"). A black disc with
+ *             the globe and the number in white; the cut follows the disc.
+ *   ornament  Metal Christmas Ornament, Round, 3.75 x 3.75in front and
+ *             back ("cover": Printful trims to the circle). Black with
+ *             the gold globe in front; "Every Number has a name." and
+ *             the number in gold on the back.
+ */
+export type PieceFile = 'mug' | 'sticker' | 'ornament-front' | 'ornament-back';
+export const PIECE_AREAS: Record<PieceFile, { w: number; h: number }> = {
+  mug: { w: 9, h: 3.5 },
+  sticker: { w: 3, h: 3 },
+  'ornament-front': { w: 3.75, h: 3.75 },
+  'ornament-back': { w: 3.75, h: 3.75 },
+};
+/** The dark the sticker disc and the ornament are printed in. */
+const PIECE_DARK = '#0d0d0d';
+
+/** The globe (or the ornament globe) centered on centerXIn, its top at topIn, widthIn wide. */
+function globeGroup(centerXIn: number, topIn: number, widthIn: number, design: FrontDesign = 'globe'): string {
+  const b = GLOBE_ART.bounds;
+  const k = widthIn / b.w;
+  const artTop = design === 'ornament' ? ORNAMENT_TOP : b.y;
+  const left = centerXIn - widthIn / 2 - b.x * k;
+  const top = topIn - artTop * k;
+  return `<g transform="translate(${n(left)} ${n(top)}) scale(${n(k, 8)})">${GLOBE_ART.svg}${design === 'ornament' ? ORNAMENT_CAP : ''}</g>`;
+}
+
+/** Height of the globe's ink when drawn widthIn wide. */
+function globeHeightIn(widthIn: number): number {
+  return (GLOBE_ART.bounds.h / GLOBE_ART.bounds.w) * widthIn;
+}
+
+/** "Every Number has a name." centered on centerXIn, top of its ink at topIn, widthIn wide. Drawn in hundredths of an inch (see SLEEVE_ART). */
+function taglineGroup(centerXIn: number, topIn: number, widthIn: number): { svg: string; heightIn: number } {
+  const ink = SLEEVE_ART.inkIn;
+  const t = widthIn / ink.w;
+  const left = centerXIn - widthIn / 2 - ink.left * t;
+  const top = topIn - ink.top * t;
+  return {
+    svg: `<g transform="translate(${n(left)} ${n(top)}) scale(${n(t / SLEEVE_ART.unitsPerIn, 8)})">${SLEEVE_ART.svg}</g>`,
+    heightIn: (ink.bottom - ink.top) * t,
+  };
+}
+
+function pieceSvgWrap(file: PieceFile, color: string, body: string, background = ''): string {
+  const a = PIECE_AREAS[file];
+  const w = px(a.w);
+  const h = px(a.h);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${background}
+  <g fill="${color}" color="${color}" stroke="none" transform="scale(${DPI})">${body}</g>
+</svg>`;
+}
+
+/** The print file for a whole piece. `shirtNumber` is required for every file but the ornament front. */
+export function pieceSvg(file: PieceFile, shirtNumber: number | null, ink: Ink): string {
+  const color = INK_HEX[ink];
+  const label = shirtNumber == null ? null : numberLabel(shirtNumber);
+  if (file !== 'ornament-front' && label == null) throw new Error(`${file} needs a number`);
+  switch (file) {
+    case 'mug': {
+      const { w, h } = PIECE_AREAS.mug;
+      // Left half: the globe, 2.6in. Right half: the back art, 2.9in tall.
+      const globeW = 2.6;
+      const globe = globeGroup(w / 4, (h - globeHeightIn(globeW)) / 2, globeW);
+      const s = 2.9 / BACK_ART_HEIGHT_IN;
+      const left = (3 * w) / 4 - (BACK_ART.widthIn * s) / 2;
+      const top = (h - BACK_ART_HEIGHT_IN * s) / 2;
+      const back = `<g transform="translate(${n(left)} ${n(top)}) scale(${n(s, 6)})">${BACK_ART.svg}${numberGroup(label!).svg}</g>`;
+      return pieceSvgWrap(file, color, globe + back);
+    }
+    case 'sticker': {
+      const { w } = PIECE_AREAS.sticker;
+      const c = w / 2;
+      const disc = `<circle cx="${px(c)}" cy="${px(c)}" r="${px(1.45)}" fill="${PIECE_DARK}"/>`;
+      const globe = globeGroup(c, 0.5, 1.45);
+      const digits = digitsGroup(label!, c, 2.12, 0.34);
+      return pieceSvgWrap(file, color, globe + digits.svg, disc);
+    }
+    case 'ornament-front': {
+      const { w, h } = PIECE_AREAS[file];
+      const bg = `<rect width="${px(w)}" height="${px(h)}" fill="${PIECE_DARK}"/>`;
+      const globeW = 2.3;
+      return pieceSvgWrap(file, color, globeGroup(w / 2, (h - globeHeightIn(globeW)) / 2, globeW), bg);
+    }
+    case 'ornament-back': {
+      const { w, h } = PIECE_AREAS[file];
+      const bg = `<rect width="${px(w)}" height="${px(h)}" fill="${PIECE_DARK}"/>`;
+      const tag = taglineGroup(w / 2, 1.1, 2.3);
+      const digits = digitsGroup(label!, w / 2, 1.1 + tag.heightIn + 0.36, 0.62);
+      return pieceSvgWrap(file, color, tag.svg + digits.svg, bg);
+    }
+  }
+}
+
+/** Reads a /print/piece/ file name: "mug-412.png", "sticker-412.png", "ornament-back-412.png", "ornament-front.png". */
+export function parsePieceFile(name: string): { file: PieceFile; shirtNumber: number | null } | null {
+  if (name === 'ornament-front.png') return { file: 'ornament-front', shirtNumber: null };
+  const m = /^(mug|sticker|ornament-back)-(\d{1,5})\.png$/.exec(name);
+  if (!m) return null;
+  const num = parseInt(m[2], 10);
+  return num >= 1 ? { file: m[1] as PieceFile, shirtNumber: num } : null;
+}
+
 /** Rasterize an SVG string to a PNG buffer with resvg. Everything is paths, so no fonts are loaded. */
 export async function renderPng(svg: string): Promise<Buffer> {
   const { Resvg } = await import('@resvg/resvg-js');
@@ -333,6 +506,51 @@ export function frontPlacementUrl(ink: Ink, area: FrontArea, design: FrontDesign
 
 export function sleevePlacementUrl(ink: Ink, print: SleevePrint = 'tagline'): string {
   return `${siteUrl()}/print/sleeve/${print}.png?ink=${ink}&v=${PRINT_VERSION}`;
+}
+
+export function piecePlacementUrl(file: PieceFile, shirtNumber: number | null, ink: Ink): string {
+  const name = shirtNumber == null ? file : `${file}-${shirtNumber}`;
+  return `${siteUrl()}/print/piece/${name}.png?ink=${ink}&v=${PRINT_VERSION}`;
+}
+
+export interface PlacementFile {
+  type: string;
+  url: string;
+}
+
+/** What a product needs to know to print: see Product in products.ts. */
+export interface Printable {
+  garment: Garment;
+  frontDesign?: FrontDesign;
+  sleevePrint?: SleevePrint;
+}
+
+/**
+ * Every file Printful gets for one piece: front and back on garments
+ * and the tote (plus the Gold Edition sleeve), one wrap on the mug and
+ * the sticker, front and back on the ornament.
+ */
+export function placementFiles(p: Printable, ink: Ink, size: string, shirtNumber: number): PlacementFile[] {
+  switch (p.garment) {
+    case 'mug':
+      return [{ type: 'default', url: piecePlacementUrl('mug', shirtNumber, ink) }];
+    case 'sticker':
+      return [{ type: 'default', url: piecePlacementUrl('sticker', shirtNumber, ink) }];
+    case 'ornament':
+      return [
+        { type: 'front', url: piecePlacementUrl('ornament-front', null, ink) },
+        { type: 'back', url: piecePlacementUrl('ornament-back', shirtNumber, ink) },
+      ];
+    default: {
+      const front = frontAreaFor(p.garment, size);
+      return [
+        { type: front.placement, url: frontPlacementUrl(ink, front, p.frontDesign ?? 'globe') },
+        { type: 'back', url: backPlacementUrl(shirtNumber, ink, backAreaFor(p.garment, size)) },
+        // The Gold Edition's tagline down the left sleeve.
+        ...(p.sleevePrint && p.garment === 'tee' ? [{ type: SLEEVE_PLACEMENT, url: sleevePlacementUrl(ink, p.sleevePrint) }] : []),
+      ];
+    }
+  }
 }
 
 export function parseInk(value: string | null): Ink {

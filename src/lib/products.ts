@@ -24,7 +24,7 @@
  */
 
 import { PRINTFUL_VARIANTS } from './printful/catalog-variants';
-import type { FrontDesign, Ink, SleevePrint } from './printful/print-files';
+import type { FrontDesign, Garment, Ink, SleevePrint } from './printful/print-files';
 
 export type FulfillmentSource = 'inhouse' | 'printful';
 
@@ -46,7 +46,7 @@ export interface Product {
   name: string;
   /** What lands in fulfillments.design and on the packing slip. */
   design: string;
-  garment: 'tee' | 'long-sleeve' | 'hoodie' | 'crewneck';
+  garment: Garment;
   price: number;
   description: string;
   sizes: readonly string[];
@@ -64,6 +64,10 @@ export interface Product {
   sleevePrint?: SleevePrint;
   /** Shown on /shirts. Seasonal pieces stay hidden until Kevin rules on price and colors. */
   available: boolean;
+  /** Which /shirts section the card sits in: the drop (default), kids, or gifts. */
+  shelf?: 'drop' | 'kids' | 'gifts';
+  /** The small line under the description. Default: adult sizes, unisex. */
+  detail?: string;
 }
 
 export const ADULT_SIZES = ['S', 'M', 'L', 'XL', '2XL'] as const;
@@ -153,6 +157,39 @@ function printfulColors(
     printfulVariants: c.sizes,
   }));
 }
+
+/**
+ * Colors for a Printful product in the shop's names. `rename` turns
+ * Printful's size into the shop's ("XS" to "Youth XS"); `only` picks
+ * and renames colors (Printful name to shop name).
+ */
+function printfulColorsAs(
+  key: keyof typeof PRINTFUL_VARIANTS,
+  colors: Record<string, { ink: Ink; name?: string; hex?: string }>,
+  rename: (size: string) => string = s => s
+): ProductColor[] {
+  const entry = PRINTFUL_VARIANTS[key];
+  return Object.entries(colors).map(([pfName, c]) => {
+    const pf = entry.colors[pfName];
+    if (!pf) throw new Error(`No Printful color ${pfName} on ${String(key)}`);
+    const sizes: Record<string, number> = {};
+    for (const [size, id] of Object.entries(pf.sizes)) sizes[rename(size)] = id;
+    return { name: c.name ?? pfName, hex: c.hex ?? pf.hex, ink: c.ink, printfulVariants: sizes };
+  });
+}
+
+/** Shop sizes in Printful's order for one product key. */
+function printfulSizes(key: keyof typeof PRINTFUL_VARIANTS, rename: (size: string) => string = s => s): string[] {
+  const first = Object.values(PRINTFUL_VARIANTS[key].colors)[0];
+  return Object.keys(first.sizes).map(rename);
+}
+
+const youth = (size: string) => `Youth ${size}`;
+const oneSize = () => 'One size';
+
+const SHIPS = 'Printed to order, ships in about two weeks';
+
+const meetLine = 'That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you meet them.';
 
 export const PRODUCTS: Product[] = [
   tee('onyx', 'Onyx', '#1a1a1a', 'white'),
@@ -247,7 +284,182 @@ export const PRODUCTS: Product[] = [
     frontDesign: 'ornament',
     available: false,
   },
+
+  // ── Kids (2026-12-04) ─────────────────────────────────────────
+  // PLACEHOLDER prices, all four. Printful base plus the $5.95 back
+  // print plus US shipping from about $5 to $8 each, before the
+  // donation. Kevin to set. Hidden until he does and the mockups exist.
+  {
+    // Gildan 18500B: lands at about $34 (base $19.72, back $5.95, shipping $8.29).
+    id: 'youth-hoodie',
+    name: 'Youth hoodie',
+    design: 'Youth Hoodie',
+    garment: 'youth-hoodie',
+    price: 42,
+    description: SEASONAL_DESCRIPTION,
+    sizes: printfulSizes('youthHoodie', youth),
+    colors: printfulColorsAs(
+      'youthHoodie',
+      {
+        Black: { ink: 'white' },
+        Navy: { ink: 'white' },
+        'Sport Grey': { ink: 'black' },
+        'Light Pink': { ink: 'black' },
+        'Carolina Blue': { ink: 'black' },
+      },
+      youth
+    ),
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.youthHoodie.productId,
+    frontDesign: 'ornament',
+    shelf: 'kids',
+    detail: `Youth XS to XL · ${SHIPS}`,
+    available: false,
+  },
+  {
+    // Gildan 18000B: lands at about $31 (base $17.64, back $5.95, shipping about $7).
+    id: 'youth-crewneck',
+    name: 'Youth crewneck',
+    design: 'Youth Crewneck',
+    garment: 'youth-crewneck',
+    price: 38,
+    description: SEASONAL_DESCRIPTION,
+    sizes: printfulSizes('youthCrewneck', youth),
+    colors: printfulColorsAs(
+      'youthCrewneck',
+      { Black: { ink: 'white' }, Navy: { ink: 'white' }, 'Sport Grey': { ink: 'black' } },
+      youth
+    ),
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.youthCrewneck.productId,
+    frontDesign: 'ornament',
+    shelf: 'kids',
+    detail: `Youth XS to XL · ${SHIPS}`,
+    available: false,
+  },
+  {
+    // Bella+Canvas 3001T: lands at about $24 (base $13.00, back $5.95, shipping about $5).
+    id: 'toddler-tee',
+    name: 'Toddler tee',
+    design: 'Toddler Tee',
+    garment: 'toddler-tee',
+    price: 28,
+    description: `A soft little tee, printed to order with a unique number on the back. ${meetLine}`,
+    sizes: printfulSizes('toddlerTee'),
+    colors: printfulColorsAs('toddlerTee', {
+      Black: { ink: 'white' },
+      Pink: { ink: 'black' },
+      'Heather Columbia Blue': { ink: 'black', name: 'Blue' },
+      White: { ink: 'black' },
+    }),
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.toddlerTee.productId,
+    shelf: 'kids',
+    detail: `2T to 5T · ${SHIPS}`,
+    available: false,
+  },
+  {
+    // Bella+Canvas 100B: lands at about $25 (base $13.79, back $5.95, shipping about $5).
+    id: 'baby-one-piece',
+    name: 'Baby one-piece',
+    design: 'Baby One-Piece',
+    garment: 'baby-bodysuit',
+    price: 28,
+    description: `A short-sleeve one-piece, printed to order with a unique number on the back. ${meetLine}`,
+    sizes: printfulSizes('babyBodysuit'),
+    colors: printfulColorsAs('babyBodysuit', {
+      Black: { ink: 'white' },
+      Pink: { ink: 'black' },
+      'Heather Columbia Blue': { ink: 'black', name: 'Blue' },
+      White: { ink: 'black' },
+    }),
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.babyBodysuit.productId,
+    shelf: 'kids',
+    detail: `3 to 18 months · ${SHIPS}`,
+    available: false,
+  },
+
+  // ── Gifts (2026-12-04) ────────────────────────────────────────
+  // Each carries its own number, like every piece. PLACEHOLDER prices.
+  // Every cart line ships as its own Printful order, so each pays its
+  // own shipping: a sticker or mug added to a hoodie order does not
+  // ride in the hoodie's box. Kevin to set prices with that in mind.
+  {
+    // Metal Christmas Ornament, Round: lands at about $10 (base $4.61, shipping about $5).
+    id: 'ornament',
+    name: 'Ornament',
+    design: 'Ornament',
+    garment: 'ornament',
+    price: 20,
+    description: `A round metal ornament, black with the globe in gold. The back reads "Every Number has a name." over its own number. ${meetLine}`,
+    sizes: printfulSizes('ornament', oneSize),
+    colors: printfulColorsAs('ornament', { 'White aluminum': { ink: 'gold', name: 'Black and gold', hex: '#0d0d0d' } }, oneSize),
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.ornament.productId,
+    shelf: 'gifts',
+    detail: `Round, metal, ready to hang · ${SHIPS}`,
+    available: false,
+  },
+  {
+    // Econscious EC8000: lands at about $27 (base $15.87, back $5.95, shipping about $5).
+    id: 'tote',
+    name: 'Tote',
+    design: 'Tote',
+    garment: 'tote',
+    price: 35,
+    description: `An organic cotton tote with the globe on the front and the back of our tee on the back, number and all. ${meetLine}`,
+    sizes: printfulSizes('tote', oneSize),
+    colors: printfulColorsAs('tote', { Black: { ink: 'white' }, Oyster: { ink: 'black', name: 'Natural' } }, oneSize),
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.tote.productId,
+    shelf: 'gifts',
+    detail: `Organic cotton · ${SHIPS}`,
+    available: false,
+  },
+  {
+    // White Glossy Mug 11oz: lands at about $14 (base $6.07, shipping about $8).
+    id: 'mug',
+    name: 'Mug',
+    design: 'Mug',
+    garment: 'mug',
+    price: 22,
+    description: `An 11 oz white mug with the globe on one side and the back of our tee on the other, number and all. ${meetLine}`,
+    sizes: printfulSizes('mug'),
+    colors: printfulColorsAs('mug', { White: { ink: 'black' } }),
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.mug.productId,
+    shelf: 'gifts',
+    detail: `11 oz, dishwasher and microwave safe · ${SHIPS}`,
+    available: false,
+  },
+  {
+    // Kiss-Cut Sticker 3x3: lands at about $6 (base $2.34, shipping about $4).
+    id: 'sticker',
+    name: 'Sticker',
+    design: 'Sticker',
+    garment: 'sticker',
+    price: 8,
+    description: `A 3 inch sticker with the globe and its own number. ${meetLine}`,
+    sizes: printfulSizes('sticker', () => '3 in'),
+    colors: printfulColorsAs('sticker', { White: { ink: 'white', name: 'Black', hex: '#0d0d0d' } }, () => '3 in'),
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.sticker.productId,
+    shelf: 'gifts',
+    detail: `3 x 3 in · ${SHIPS}`,
+    available: false,
+  },
 ];
+
+/**
+ * Where the piece carries its number, as the copy says it: "on the
+ * side" of the mug, "on it" for the sticker, "on the back" for the rest.
+ */
+export function numberPlaceOf(p: Pick<Product, 'garment'> | null | undefined): string {
+  if (p?.garment === 'mug') return 'on the side';
+  if (p?.garment === 'sticker') return 'on it';
+  return 'on the back';
+}
 
 export function getProduct(id: string): Product | null {
   return PRODUCTS.find(p => p.id === id) ?? null;

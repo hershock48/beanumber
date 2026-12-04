@@ -39,6 +39,9 @@ export interface ShirtConfirmationData {
   lines?: string[];
   // How many pieces carry the $25 a month. Defaults to 1.
   monthlyCount?: number;
+  // Where the one piece carries its number (numberPlace): "on the back"
+  // unless it is the mug or the sticker.
+  where?: string;
 }
 
 const GOLD = '#D4A843';
@@ -64,6 +67,7 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
   // "your order" for a cart of several pieces, else the piece itself.
   const noun = multi ? 'order' : piece;
   const monthlies = Math.max(1, orderData.monthlyCount ?? 1);
+  const where = orderData.where || 'on the back';
 
   // The reveal block is generic for first-time buyers. Portal repeats
   // (sponsor reorders) get a different block, since they already know
@@ -76,6 +80,9 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
               ${multi
                 ? `<p>When they arrive, look at the back of each one. Every piece has its own number ${orderData.printful ? 'printed' : 'pressed'} below the main design, and every number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter each number, and meet them: their names, their faces, their stories.</p>
               <p>Your order supports school, meals, and medical care for the kids on that campus. The numbers on the back are your way in.</p>`
+                : where !== 'on the back'
+                ? `<p>When it arrives, find the number ${where}. That number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter your number, and meet them: their name, their face, their story.</p>
+              <p>Your order supports school, meals, and medical care for the kids on that campus. The number is your way in.</p>`
                 : `<p>When it arrives, look at the back. There&rsquo;s a number ${orderData.printful ? 'printed' : 'pressed'} below the main design, and that number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter your number, and meet them: their name, their face, their story.</p>
               <p>Your order supports school, meals, and medical care for the kids on that campus. The number on the back is your way in.</p>`}
     `;
@@ -91,7 +98,7 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
 
               <p>You opted to keep sponsoring after this ${multi ? 'order' : piece}, so ${monthlies > 1 ? `$${25 * monthlies} ($25 for each of ${monthlies} kids)` : 'another $25'} will be charged each month going forward. It goes straight to school, meals, and medical care at the campus.</p>
 
-              <p>When ${multi ? 'they arrive, enter the numbers on the back' : `the ${piece} arrives, enter the number on the back`} at <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a> and sign in with this email. Your sponsor view opens right there on the kid&rsquo;s page. That&rsquo;s where updates, photos, and letters live going forward.</p>
+              <p>When ${multi ? 'they arrive, enter the numbers on the back' : `the ${piece} arrives, enter the number ${where}`} at <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a> and sign in with this email. Your sponsor view opens right there on the kid&rsquo;s page. That&rsquo;s where updates, photos, and letters live going forward.</p>
 
               <p>You can cancel anytime, no questions asked.</p>
     `

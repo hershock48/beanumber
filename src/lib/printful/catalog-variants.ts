@@ -63,4 +63,76 @@ export const PRINTFUL_VARIANTS: Record<string, { productId: number; model: strin
       "Sport Grey": { hex: "#ccccce", sizes: { "S": 5514, "M": 5515, "L": 5516, "XL": 5517, "2XL": 5518 } },
     },
   },
+  // Kids pieces and gifts (added 2026-12-04, same public catalog API).
+  // Keyed by Printful color and Printful size; products.ts renames the
+  // sizes for the shop ("Youth XS", "One size").
+  youthHoodie: {
+    productId: 689,
+    model: "18500B",
+    colors: {
+      "Black": { hex: "#0b0b0b", sizes: { "XS": 17261, "S": 17260, "M": 17262, "L": 17263, "XL": 17264 } },
+      "Navy": { hex: "#050c1d", sizes: { "XS": 17266, "S": 17265, "M": 17267, "L": 17268, "XL": 17269 } },
+      "Sport Grey": { hex: "#F4F7F7", sizes: { "XS": 17281, "S": 17280, "M": 17282, "L": 17283, "XL": 17284 } },
+      "Light Pink": { hex: "#FFD6DC", sizes: { "XS": 17290, "S": 17292, "M": 17291, "L": 17293, "XL": 17294 } },
+      "Carolina Blue": { hex: "#9ABEF5", sizes: { "XS": 22312, "S": 22314, "M": 22316, "L": 22318, "XL": 22320 } },
+    },
+  },
+  youthCrewneck: {
+    productId: 677,
+    model: "18000B",
+    colors: {
+      "Black": { hex: "#0b0b0b", sizes: { "XS": 16787, "S": 16788, "M": 16789, "L": 16790, "XL": 16791 } },
+      "Navy": { hex: "#050c1d", sizes: { "XS": 16814, "S": 16815, "M": 16816, "L": 16817, "XL": 16818 } },
+      "Sport Grey": { hex: "#cacacd", sizes: { "XS": 16829, "S": 16830, "M": 16831, "L": 16832, "XL": 16833 } },
+    },
+  },
+  toddlerTee: {
+    productId: 306,
+    model: "3001T",
+    colors: {
+      "Black": { hex: "#060606", sizes: { "2T": 9422, "3T": 9423, "4T": 9424, "5T": 9425 } },
+      "Pink": { hex: "#ffcfd9", sizes: { "2T": 10304, "3T": 10305, "4T": 10306, "5T": 10307 } },
+      "Heather Columbia Blue": { hex: "#6495ff", sizes: { "2T": 10300, "3T": 10301, "4T": 10302, "5T": 10303 } },
+      "White": { hex: "#FFFFFF", sizes: { "2T": 9418, "3T": 9419, "4T": 9420, "5T": 9421 } },
+    },
+  },
+  babyBodysuit: {
+    productId: 308,
+    model: "100B",
+    colors: {
+      "Black": { hex: "#111111", sizes: { "3-6m": 9446, "6-12m": 9447, "12-18m": 9448 } },
+      "Pink": { hex: "#ffd6df", sizes: { "3-6m": 9442, "6-12m": 9443, "12-18m": 9444 } },
+      "Heather Columbia Blue": { hex: "#6495ff", sizes: { "3-6m": 9454, "6-12m": 9455, "12-18m": 9456 } },
+      "White": { hex: "#ffffff", sizes: { "3-6m": 9438, "6-12m": 9439, "12-18m": 9440 } },
+    },
+  },
+  tote: {
+    productId: 367,
+    model: "EC8000",
+    colors: {
+      "Black": { hex: "#101010", sizes: { "One size": 10457 } },
+      "Oyster": { hex: "#edcea5", sizes: { "One size": 10458 } },
+    },
+  },
+  mug: {
+    productId: 19,
+    model: "White Glossy Mug",
+    colors: {
+      "White": { hex: "#ffffff", sizes: { "11 oz": 1320 } },
+    },
+  },
+  ornament: {
+    productId: 901,
+    model: "Metal Christmas Ornament",
+    colors: {
+      "White aluminum": { hex: "#ffffff", sizes: { "Round": 23136 } },
+    },
+  },
+  sticker: {
+    productId: 358,
+    model: "Kiss-Cut Stickers",
+    colors: {
+      "White": { hex: "#ffffff", sizes: { "3″×3″": 10163 } },
+    },
+  },
 };

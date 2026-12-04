@@ -50,7 +50,7 @@ for (const area of Object.values(FRONT_AREAS)) {
 }
 // The back art fits every back area.
 for (const area of Object.values(BACK_AREAS)) {
-  assert.ok((3.6205 + BACK_ART_HEIGHT_IN) * area.scale <= area.h, `${area.key} back fits vertically`);
+  assert.ok((area.top ?? 3.6205 * area.scale) + BACK_ART_HEIGHT_IN * area.scale <= area.h, `${area.key} back fits vertically`);
   assert.ok(9.5 * area.scale <= area.w, `${area.key} back fits across`);
   assert.doesNotThrow(() => backPlacementSvg(450, 'white', area), area.key);
 }
@@ -102,10 +102,13 @@ for (const area of Object.values(FRONT_AREAS)) {
 assert.equal(frontPlacementSvg('white', FRONT_AREAS.tee), frontPlacementSvg('white', FRONT_AREAS.tee, 'globe'));
 assert.match(frontPlacementSvg('white', FRONT_AREAS.ls, 'ornament'), /ornament-ridges/);
 assert.match(frontPlacementUrl('black', FRONT_AREAS['hoodie-xl'], 'ornament'), /\/print\/front\/ornament\.png\?ink=black&area=hoodie-xl&v=/);
-// The seasonal pieces carry the ornament; tees stay on the globe.
+// The seasonal pieces (sweatshirts and the long sleeve, adult and
+// youth) carry the ornament; tees, the little ones and the gifts stay
+// on the globe.
+const SEASONAL = new Set(['long-sleeve', 'hoodie', 'crewneck', 'youth-hoodie', 'youth-crewneck']);
 for (const p of PRODUCTS) {
-  if (p.garment === 'tee') assert.notEqual(p.frontDesign, 'ornament', p.id);
-  else assert.equal(p.frontDesign, 'ornament', p.id);
+  if (SEASONAL.has(p.garment)) assert.equal(p.frontDesign, 'ornament', p.id);
+  else assert.notEqual(p.frontDesign, 'ornament', p.id);
 }
 
 // ── Gold Edition: gold ink and the left-sleeve tagline.

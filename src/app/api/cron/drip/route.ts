@@ -26,6 +26,8 @@ import { db } from '@/lib/db/client';
 import { donors as donorsTable, fulfillments } from '@/lib/db/schema';
 import { getEmailConfig } from '@/lib/env';
 import { TEES_VIA_PRINTFUL } from '@/lib/products';
+import { isWorn, numberPlace, pieceName } from '@/lib/printful/shipped-email';
+import { dripPiece, swapPieceWords } from '@/lib/drip-pieces';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -99,6 +101,9 @@ type DripDonor = {
   shirtNumber: string;     // may be comma-separated for multi-shirt orders
   marketLocation: string;  // e.g. 'Marshall' for farmers-market buyers; '' otherwise
   printful?: boolean;      // bought a Printful piece recently (set in the send loop)
+  // The Printful piece the emails talk about (set in the send loop): the
+  // words "shirt" and "on the back" are swapped for it (drip-pieces.ts).
+  piece?: { piece: string; where: string; worn: boolean } | null;
 };
 
 // Helpers for multi-shirt handling
@@ -637,11 +642,11 @@ const PRINTFUL_WAIT_DAYS = 30;
  * on a fixed day could be false; the shipped email from the Printful
  * webhook is the real signal. A lookup failure waits for nothing.
  */
-async function printfulState(email: string): Promise<{ any: boolean; unshipped: boolean }> {
+async function printfulState(email: string): Promise<{ any: boolean; unshipped: boolean; piece: DripDonor['piece'] }> {
   try {
     const since = new Date(Date.now() - PRINTFUL_WAIT_DAYS * 86400000);
     const rows = await db
-      .select({ shippedAt: fulfillments.shippedAt, status: fulfillments.printfulStatus })
+      .select({ shippedAt: fulfillments.shippedAt, status: fulfillments.printfulStatus, productId: fulfillments.productId })
       .from(fulfillments)
       .where(
         and(
@@ -650,10 +655,13 @@ async function printfulState(email: string): Promise<{ any: boolean; unshipped: 
           gte(fulfillments.createdAt, since)
         )
       );
-    return { any: rows.length > 0, unshipped: rows.some(r => !r.shippedAt && r.status !== 'canceled') };
+    const piece = dripPiece(
+      rows.map(r => ({ piece: pieceName(r.productId), where: numberPlace(r.productId), worn: isWorn(r.productId) }))
+    );
+    return { any: rows.length > 0, unshipped: rows.some(r => !r.shippedAt && r.status !== 'canceled'), piece };
   } catch (err: any) {
     console.warn('[Drip] Printful lookup failed:', err?.message || err);
-    return { any: false, unshipped: false };
+    return { any: false, unshipped: false, piece: null };
   }
 }
 
@@ -692,6 +700,7 @@ export async function GET(request: NextRequest) {
     if (donor.pipeline === 'shirt_sponsor' || donor.pipeline === 'shirt_nurture') {
       const pf = await printfulState(donor.email);
       donor.printful = pf.any;
+      donor.piece = pf.piece;
       // Still printing: the first email ("your shirt shipped") waits a day.
       if (donor.dripStage === 0 && WAITS_FOR_SHIPPING.has(donor.pipeline) && pf.unshipped) {
         await advanceDripStage(donor.donorId, 0, addDays(today, 1));
@@ -700,7 +709,13 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const emailContent = getEmailForPipeline(donor.pipeline, donor.dripStage, donor);
+    const written = getEmailForPipeline(donor.pipeline, donor.dripStage, donor);
+    // Written for tees: a hoodie, tote, mug or sticker buyer reads their own piece.
+    const p = donor.piece;
+    const emailContent =
+      written && p
+        ? { ...written, subject: swapPieceWords(written.subject, p.piece, p.where, p.worn), html: swapPieceWords(written.html, p.piece, p.where, p.worn) }
+        : written;
 
     if (!emailContent) {
       // Past the last stage — clear drip.

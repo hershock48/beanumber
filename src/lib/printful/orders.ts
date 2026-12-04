@@ -22,8 +22,8 @@ import { assignNumberToFulfillment } from '@/lib/shirt-numbers';
 import { notifyWatchers } from '@/lib/number-watch';
 import { CUSTOM_NUMBER_PREMIUM, customNumberFromNotes, formatShirtNumber } from '@/lib/custom-numbers';
 import { PACKING_SLIP_LOGO, giftNoteFromNotes, notesSayMonthly, packingSlipMessage } from './orders-copy';
-import { pieceName } from './shipped-email';
-import { SLEEVE_PLACEMENT, backAreaFor, backPlacementUrl, frontAreaFor, frontPlacementUrl, sleevePlacementUrl } from './print-files';
+import { numberPlace, pieceName } from './shipped-email';
+import { placementFiles } from './print-files';
 import {
   createOrder,
   isPrintfulConfigured,
@@ -90,10 +90,6 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
       throw new Error('Shipping address is incomplete on the row');
     }
 
-    // The front file is drawn for this size's print area, so the globe
-    // prints the same size on every size.
-    const frontArea = frontAreaFor(product.garment, row.size || '');
-
     const input: PrintfulOrderInput = {
       external_id: fulfillmentId,
       shipping: 'STANDARD',
@@ -116,14 +112,10 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
           quantity: 1,
           retail_price: product.price.toFixed(2),
           name: `Be A Number ${product.name} #${shirtNumber}`,
-          files: [
-            { type: frontArea.placement, url: frontPlacementUrl(color.ink, frontArea, product.frontDesign ?? 'globe') },
-            { type: 'back', url: backPlacementUrl(shirtNumber, color.ink, backAreaFor(product.garment, row.size || '')) },
-            // The Gold Edition's tagline down the left sleeve.
-            ...(product.sleevePrint && product.garment === 'tee'
-              ? [{ type: SLEEVE_PLACEMENT, url: sleevePlacementUrl(color.ink, product.sleevePrint) }]
-              : []),
-          ],
+          // Front and back drawn for this size's print area (so the globe
+          // prints the same size on every size), or the whole-piece files
+          // for the mug, sticker and ornament.
+          files: placementFiles(product, color.ink, row.size || '', shirtNumber),
         },
       ],
       retail_costs: { currency: 'USD', subtotal: product.price.toFixed(2) },
@@ -134,6 +126,7 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
           sponsoring: notesSayMonthly(row.notes),
           giftNote: giftNoteFromNotes(row.notes),
           giftFrom: row.buyerName,
+          where: numberPlace(row.productId),
         }),
         logo_url: PACKING_SLIP_LOGO,
         store_name: 'Be A Number',

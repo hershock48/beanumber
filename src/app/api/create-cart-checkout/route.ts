@@ -132,11 +132,14 @@ export async function POST(request: NextRequest) {
     const lineName = (item: (typeof items)[number]): string => {
       const p = getProduct(item.shirtId);
       if (!p) return `${item.shirtId} · ${item.size}`;
-      // Tees are one product per colorway ("Onyx tee · L"); seasonal
-      // pieces name the garment and the color ("Hoodie · Navy · L").
-      return p.colors.length === 1
-        ? `${p.name} tee · ${item.size}`
-        : `${p.name} · ${item.color} · ${item.size}`;
+      // Tees are one product per colorway ("Onyx tee · L"); other
+      // pieces name themselves, the color when there is a choice, and
+      // the size when there is more than one ("Hoodie · Navy · L",
+      // "Mug · 11 oz", "Ornament").
+      if (p.garment === 'tee' && p.colors.length === 1) return `${p.name} tee · ${item.size}`;
+      return [p.name, p.colors.length > 1 ? item.color : null, p.sizes.length > 1 || item.size !== 'One size' ? item.size : null]
+        .filter(Boolean)
+        .join(' · ');
     };
     const lineDescription = (item: (typeof items)[number]): string => {
       const p = getProduct(item.shirtId);

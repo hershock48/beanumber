@@ -19,7 +19,7 @@
  * reveal stays in the box.
  */
 
-import { getProduct } from '../products';
+import { getProduct, numberPlaceOf } from '../products';
 
 const SITE = 'https://www.beanumber.org';
 const GOLD = '#D4A843';
@@ -28,13 +28,43 @@ function esc(s: string | null | undefined): string {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** What the buyer calls the piece: shirt, long sleeve, hoodie, crewneck. */
+/** What the buyer calls the piece: shirt, long sleeve, hoodie, crewneck, one-piece, tote, mug, ornament, sticker. */
 export function pieceName(productId: string | null): string {
   const garment = productId ? getProduct(productId)?.garment : undefined;
-  if (garment === 'hoodie') return 'hoodie';
-  if (garment === 'long-sleeve') return 'long sleeve';
-  if (garment === 'crewneck') return 'crewneck';
-  return 'shirt';
+  switch (garment) {
+    case 'hoodie':
+    case 'youth-hoodie':
+      return 'hoodie';
+    case 'long-sleeve':
+      return 'long sleeve';
+    case 'crewneck':
+    case 'youth-crewneck':
+      return 'crewneck';
+    case 'baby-bodysuit':
+      return 'one-piece';
+    case 'tote':
+    case 'mug':
+    case 'ornament':
+    case 'sticker':
+      return garment;
+    default:
+      return 'shirt';
+  }
+}
+
+/**
+ * Where the number is, as the copy says it: "on the back" for clothes,
+ * the tote and the ornament; "on the side" of the mug; "on it" for the
+ * sticker, where it sits under the globe.
+ */
+export function numberPlace(productId: string | null): string {
+  return numberPlaceOf(productId ? getProduct(productId) : null);
+}
+
+/** True for pieces someone wears. */
+export function isWorn(productId: string | null): boolean {
+  const garment = productId ? getProduct(productId)?.garment : undefined;
+  return !(garment === 'tote' || garment === 'mug' || garment === 'ornament' || garment === 'sticker');
 }
 
 const label = (text: string) =>
@@ -63,6 +93,7 @@ export function shippedEmail(opts: {
 }): { subject: string; html: string } {
   const first = (opts.name || 'there').trim().split(/\s+/)[0] || 'there';
   const piece = pieceName(opts.productId);
+  const where = numberPlace(opts.productId);
   const sponsoring = !!opts.sponsoring;
   const youth = /^youth\b/i.test(opts.size || '');
   const track = opts.trackingUrl
@@ -78,11 +109,11 @@ export function shippedEmail(opts: {
     html: `
         <div style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
           <p style="margin-top: 0;">Hey ${esc(first)},</p>
-          <p>Your ${piece} is on its way${opts.carrier ? ` with ${esc(opts.carrier)}` : ''}. There&rsquo;s a kid at our school in Northern Uganda waiting to meet you, and the number on the back is theirs.</p>
+          <p>Your ${piece} is on its way${opts.carrier ? ` with ${esc(opts.carrier)}` : ''}. There&rsquo;s a kid at our school in Northern Uganda waiting to meet you, and the number ${where} is theirs.</p>
           ${track}
           ${label('When it arrives')}
           <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
-            ${step(1, 'Find the number on the back.', 'That number belongs to a real kid at our school.')}
+            ${step(1, `Find the number ${where}.`, 'That number belongs to a real kid at our school.')}
             ${step(2, 'Meet them.', `Go to ${link(SITE, 'beanumber.org')}, enter the number, and you&rsquo;ll see who they are: their name, their face, their story.`)}
             ${step(3, 'Write to them.', `${sponsoring ? '' : `Your ${piece} comes with one letter to them and one letter back. `}Ask them a question: what they love at school, what they eat for breakfast, what makes them laugh. Tell them about you: your family, your dog, what you did today. Draw a picture or glue in a photo. Any paper works, or ${link(`${SITE}/letter`, 'print our letter sheet')}.`)}
             ${step(4, 'Send it to them.', 'Take a photo of the whole page, lit well enough to read. On their page, sign in with your email and upload the photo. The rest is on us.')}
@@ -91,7 +122,7 @@ export function shippedEmail(opts: {
           ${sponsoring
             ? `<p style="font-style: italic; color: #0d0d0d; text-align: center; margin: 32px 0 12px; font-size: 17px; line-height: 1.5;">You&rsquo;re already sponsoring them.</p>
           <p style="text-align: center; color: #555; font-size: 15px; margin-top: 0;">Your $25 a month covers their school, meals, medical care, and mentorship. Write to them whenever you like, and their updates show up on their page.</p>`
-            : `<p style="font-style: italic; color: #0d0d0d; text-align: center; margin: 32px 0 12px; font-size: 17px; line-height: 1.5;">The shirt is how you meet them.<br>$25 a month is how you stay.</p>
+            : `<p style="font-style: italic; color: #0d0d0d; text-align: center; margin: 32px 0 12px; font-size: 17px; line-height: 1.5;">The ${piece} is how you meet them.<br>$25 a month is how you stay.</p>
           <p style="text-align: center; color: #555; font-size: 15px; margin-top: 0;">Sponsors keep writing, see their handwritten replies, watch them grow up in monthly photos, and get their report card when school lets out. $25 a month covers school, meals, medical care, and mentorship.</p>`}
           <p style="color: #666; font-size: 14px; margin-top: 28px;">Is it a gift? Forward this email to whoever is opening it. The steps work the same for them.</p>
           ${youth ? YOUTH_NOTE : ''}

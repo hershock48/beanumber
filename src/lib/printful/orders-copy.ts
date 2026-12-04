@@ -23,14 +23,16 @@
  */
 export function packingSlipMessage(
   piece: string,
-  opts: { sponsoring?: boolean; giftNote?: string | null; giftFrom?: string | null } = {}
+  opts: { sponsoring?: boolean; giftNote?: string | null; giftFrom?: string | null; where?: string } = {}
 ): string {
+  // Where the number is: "on the back" unless the piece says otherwise (numberPlace).
+  const where = opts.where || 'on the back';
   const gift = giftNoteLines(opts.giftNote, opts.giftFrom);
   const opening = [
     ...gift,
     'This Number has a name. (Thanks to you!)',
     '',
-    "There's a kid at our school in Northern Uganda waiting to meet you. The number on the back is theirs. Go to beanumber.org, enter it, and meet them.",
+    `There's a kid at our school in Northern Uganda waiting to meet you. The number ${where} is theirs. Go to beanumber.org, enter it, and meet them.`,
     '',
   ];
   if (opts.sponsoring) {
@@ -43,7 +45,7 @@ export function packingSlipMessage(
     ...opening,
     `Your ${piece} comes with one letter to them and one letter back. The steps are on their page.`,
     '',
-    'The shirt is how you meet them. $25 a month is how you stay.',
+    `The ${piece} is how you meet them. $25 a month is how you stay.`,
   ].join('\n');
 }
 

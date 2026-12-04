@@ -6,7 +6,18 @@ import { MOCKUP_PANEL, MOCKUP_PANEL_LIGHT_GARMENT, mockupPanel, mockupPhoto } fr
 
 // Hidden products whose Printful mockups are still owed. They must stay
 // hidden until the photos land: the card would show the drawn preview.
-const PHOTOS_OWED = new Set(['gold', 'crewneck']);
+const PHOTOS_OWED = new Set([
+  'gold',
+  'crewneck',
+  'youth-hoodie',
+  'youth-crewneck',
+  'toddler-tee',
+  'baby-one-piece',
+  'ornament',
+  'tote',
+  'mug',
+  'sticker',
+]);
 for (const id of PHOTOS_OWED) {
   assert.equal(PRODUCTS.find(p => p.id === id)?.available, false, `${id} has no photos yet, so it stays hidden`);
 }

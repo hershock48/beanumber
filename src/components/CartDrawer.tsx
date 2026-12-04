@@ -156,7 +156,7 @@ export function CartDrawer() {
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-[#0d0d0d] text-sm">{item.shirtName}</p>
                   <p className="text-xs text-[#777] mt-0.5">
-                    {item.color} &middot; {item.size}
+                    {[item.color, item.size !== 'One size' ? item.size : null].filter(Boolean).join(' · ')}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
