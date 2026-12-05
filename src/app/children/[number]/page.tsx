@@ -231,6 +231,14 @@ interface ChildPageProps {
     from?: string;
     just_signed_in?: string;
     /**
+     * '1' on a link from one of our emails that already named the kid
+     * (the Christmas 2026 email: "Christmas for Rose (#41)"). The
+     * reader has met them, so the page skips Hold to Meet. Only the
+     * animation is skipped: the page shows a cold visitor the same
+     * things it always does.
+     */
+    met?: string;
+    /**
      * When set to 'me', the visitor arrived from /me and the "Back
      * to home" link on the not-found + main pages swaps to "Back to
      * My campus" pointing at /me. Any other value falls through to
@@ -1202,6 +1210,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
       "You own #N now" on the first sign-in. The flag only lasts for
       this single render; subsequent navigations don't carry it. */
   const justSignedIn = sp?.just_signed_in === '1';
+  const metInEmail = sp?.met === '1';
   const num = parseInt(number, 10);
 
   // A number the shirts have not reached (or one still being printed)
@@ -1822,8 +1831,10 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
           // through the reveal on their own kid reads as broken.
           // Cold visitors (viewer_is_sponsor === false AND
           // viewer_is_holder === false) still get the full reveal
-          // moment on first visit per the number-is-identity model.
-          skipReveal={!!child.viewer_is_sponsor || !!child.viewer_is_holder}
+          // moment on first visit per the number-is-identity model,
+          // unless they came from an email that already named the kid
+          // (?met=1; Kevin, 2026-12-04).
+          skipReveal={!!child.viewer_is_sponsor || !!child.viewer_is_holder || metInEmail}
         >
         {/* ── Christmas ask, above the photo ──
             Kevin, 2026-12-03: the present ask goes at the top, with a

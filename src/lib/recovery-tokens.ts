@@ -115,7 +115,11 @@ const CLAIM_KIND = 'claim';
 export function makeClaimConfirmToken(
   email: string,
   shirtNumber: number,
-  ttlSeconds: number = DEFAULT_TTL_SECONDS
+  ttlSeconds: number = DEFAULT_TTL_SECONDS,
+  /** "My shirt says N, not this one": the number this email holds by
+   *  mistake, released when the claim goes through. Signed with the
+   *  rest, so a link can only ever release the number it was sent for. */
+  switchFrom?: number
 ): string {
   const m = (email || '').trim().toLowerCase();
   if (!m) throw new Error('makeClaimConfirmToken: email is required.');
@@ -123,7 +127,13 @@ export function makeClaimConfirmToken(
     throw new Error('makeClaimConfirmToken: shirtNumber must be a positive integer.');
   }
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const payload = JSON.stringify({ k: CLAIM_KIND, m, n: shirtNumber, e: exp });
+  const payload = JSON.stringify({
+    k: CLAIM_KIND,
+    m,
+    n: shirtNumber,
+    e: exp,
+    ...(Number.isInteger(switchFrom) && (switchFrom as number) > 0 ? { s: switchFrom } : {}),
+  });
   const b64Payload = Buffer.from(payload).toString('base64url');
   const sig = signPayload(b64Payload, getSecret());
   return `${b64Payload}.${sig}`;
@@ -131,7 +141,7 @@ export function makeClaimConfirmToken(
 
 export function verifyClaimConfirmToken(
   token: string | null | undefined
-): { email: string; shirtNumber: number } | null {
+): { email: string; shirtNumber: number; switchFrom?: number } | null {
   if (!token) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
@@ -155,7 +165,65 @@ export function verifyClaimConfirmToken(
     if (typeof payload?.e !== 'number' || payload.e < nowSec) return null;
     if (typeof payload?.m !== 'string' || !payload.m) return null;
     if (!Number.isInteger(payload?.n) || payload.n <= 0) return null;
-    return { email: payload.m, shirtNumber: payload.n };
+    const switchFrom =
+      Number.isInteger(payload?.s) && payload.s > 0 && payload.s !== payload.n ? payload.s : undefined;
+    return { email: payload.m, shirtNumber: payload.n, ...(switchFrom ? { switchFrom } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+// ─── Number-check tokens ────────────────────────────────────────
+//
+// Third token kind, same secret and format. Rides the "That's not my
+// number" link in the Christmas 2026 holder email. It proves which
+// email the report came from, and nothing else: it signs no one in
+// and changes no record. /number-check shows what we have on file
+// and sends Kevin the correction for him to fix by hand.
+//
+// Payload: `{ k: 'numcheck', m: emailLower, e: exp }`.
+
+const NUMCHECK_KIND = 'numcheck';
+
+export function makeNumberCheckToken(
+  email: string,
+  ttlSeconds: number = 60 * 24 * 60 * 60
+): string {
+  const m = (email || '').trim().toLowerCase();
+  if (!m) throw new Error('makeNumberCheckToken: email is required.');
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const payload = JSON.stringify({ k: NUMCHECK_KIND, m, e: exp });
+  const b64Payload = Buffer.from(payload).toString('base64url');
+  const sig = signPayload(b64Payload, getSecret());
+  return `${b64Payload}.${sig}`;
+}
+
+export function verifyNumberCheckToken(
+  token: string | null | undefined
+): { email: string } | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [b64Payload, sig] = parts;
+
+  let expectedSig: string;
+  try {
+    expectedSig = signPayload(b64Payload, getSecret());
+  } catch {
+    return null;
+  }
+  if (sig.length !== expectedSig.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(Buffer.from(b64Payload, 'base64url').toString());
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (payload?.k !== NUMCHECK_KIND) return null;
+    if (typeof payload?.e !== 'number' || payload.e < nowSec) return null;
+    if (typeof payload?.m !== 'string' || !payload.m) return null;
+    return { email: payload.m };
   } catch {
     return null;
   }

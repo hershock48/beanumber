@@ -27,6 +27,7 @@ import { logger } from '@/lib/logger';
 import { verifyUnsubscribeToken } from '@/lib/unsubscribe-token';
 import { getDonorByEmail } from '@/lib/db/queries';
 import { upsertDonorByEmail } from '@/lib/db/mutations';
+import { recordUnsubscribe } from '@/lib/unsubscribes';
 
 /**
  * Do the actual work: verify the signature, look up the donor, flip the bit.
@@ -41,6 +42,21 @@ async function processUnsubscribe(
 
   if (!email || !token) return 'invalid';
   if (!verifyUnsubscribeToken(email, token)) return 'invalid';
+
+  // The record that sticks. communication_opt_in can't carry it: the
+  // Stripe webhook defaults it to false, so "never asked" and
+  // "unsubscribed" look the same, and most people land on 'already'
+  // below without anything being written. Every valid unsubscribe
+  // leaves one audit_log row (table_name 'unsubscribe'), and sends
+  // that must honor it check there (the Christmas 2026 email first).
+  try {
+    await recordUnsubscribe(email);
+  } catch (err) {
+    logger.error('Unsubscribe: could not record', {
+      email: logger.maskEmail(email),
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 
   const donor = await getDonorByEmail(email);
   if (!donor) {
