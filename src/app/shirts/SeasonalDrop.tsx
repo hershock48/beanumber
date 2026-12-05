@@ -15,7 +15,7 @@
 import { useState } from 'react';
 import { useCart } from '@/components/CartContext';
 import { PRODUCTS, numberPlaceOf, type Product } from '@/lib/products';
-import { mockupPanel, mockupPhoto } from '@/lib/mockups';
+import { mockupLabels, mockupPanel, mockupPhoto } from '@/lib/mockups';
 import Image from 'next/image';
 
 function SeasonalCard({ product }: { product: Product }) {
@@ -57,7 +57,7 @@ function SeasonalCard({ product }: { product: Product }) {
       <div className="flex-1 w-full">
         {front && back ? (
           <div className="grid grid-cols-2 gap-2 sm:gap-4">
-            {([['Front', front], ['Back', back]] as const).map(([label, src]) => (
+            {([[mockupLabels(product.id)[0], front], [mockupLabels(product.id)[1], back]] as const).map(([label, src]) => (
               <div
                 key={label}
                 className="p-2 sm:p-4 flex flex-col items-center border border-[#e8e0d4]"

@@ -2,12 +2,20 @@
  * Printful mockup photos for /shirts, one front and one back per color.
  *
  * Made in Kevin's Printful dashboard from the real print files
- * (templates 111450521 tee, 111451011 long sleeve, 111451233 hoodie) and
- * saved as 900px WebP in public/shirts/mockups. The backs show the number
- * on Kevin's sample, so every card that shows one says "Sample shown".
+ * and saved as 900px WebP in public/shirts/mockups. The backs show the
+ * number on Kevin's sample, so every card that shows one says "Sample shown".
+ *
+ * Templates: 111450521 tee, 111529420 Gold Edition, 111451011 long sleeve,
+ * 111451233 hoodie, 111528748 + 111528791 crewneck, 111528480 + 111528561
+ * youth hoodie, 111528638 + 111528683 youth crewneck, 111528838 + 111528945
+ * toddler tee, 111528990 + 111529018 baby one-piece, 111529062 + 111529099
+ * tote, 111529167 mug, 111529229 sticker, 111529290 ornament.
+ *
+ * The mug's "front" is the globe side and its "back" the number side. The
+ * sticker's "back" is the sticker on a laptop, since it has no back.
  *
  * Tees: /shirts/mockups/{productId}-{side}.webp (one color per product).
- * Seasonal: /shirts/mockups/{productId}-{color-slug}-{side}.webp.
+ * Everything else: /shirts/mockups/{productId}-{color-slug}-{side}.webp.
  */
 
 export type MockupSide = 'front' | 'back';
@@ -20,8 +28,18 @@ const HAVE: Record<string, string[] | true> = {
   meadow: true,
   blossom: true,
   sky: true,
+  gold: true,
   'long-sleeve': ['Black', 'Navy', 'Forest Green', 'White'],
   hoodie: ['Black', 'Navy', 'Forest Green', 'Sport Grey'],
+  crewneck: ['Black', 'Navy', 'Forest Green', 'Sport Grey'],
+  'youth-hoodie': ['Black', 'Navy', 'Sport Grey', 'Light Pink', 'Carolina Blue'],
+  'youth-crewneck': ['Black', 'Navy', 'Sport Grey'],
+  'toddler-tee': ['Black', 'Pink', 'Blue', 'White'],
+  'baby-one-piece': ['Black', 'Pink', 'Blue', 'White'],
+  tote: ['Black', 'Natural'],
+  mug: ['White'],
+  sticker: ['Black'],
+  ornament: ['Black and gold'],
 };
 
 export function mockupPhoto(productId: string, color: string | null, side: MockupSide): string | null {
@@ -30,6 +48,13 @@ export function mockupPhoto(productId: string, color: string | null, side: Mocku
   if (have === true) return `/shirts/mockups/${productId}-${side}.webp`;
   if (!color || !have.includes(color)) return null;
   return `/shirts/mockups/${productId}-${slug(color)}-${side}.webp`;
+}
+
+/** What the two photos are called under each one. The mug has sides, and the sticker has no back. */
+export function mockupLabels(productId: string): readonly [string, string] {
+  if (productId === 'mug') return ['Globe side', 'Number side'];
+  if (productId === 'sticker') return ['Sticker', 'On a laptop'];
+  return ['Front', 'Back'];
 }
 
 /** The cream panel the photos sit on. */
