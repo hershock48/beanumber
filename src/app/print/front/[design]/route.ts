@@ -1,5 +1,5 @@
 /**
- * GET /print/front/globe.png?ink=white|black&area=tee-lg
+ * GET /print/front/globe.png?ink=white|black&area=tee
  * GET /print/front/ornament.png?ink=white|black&area=hoodie-xl
  *
  * The front print file (the globe), drawn on the whole print area named

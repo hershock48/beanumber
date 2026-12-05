@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Logo } from '@/components/Logo';
 import { ConfettiBurst } from '@/components/ConfettiBurst';
+import { clearHeldCheckout } from '@/lib/checkout-hold-client';
 
 // The success page intentionally does NOT reveal the child here. The magic
 // of Be A Number is the physical shirt arriving with a number on the tag,
@@ -34,6 +35,11 @@ export function ShirtSuccessClient() {
 
   const [status, setStatus] = useState<OrderStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Paid: the held-number countdown on /shirts is done.
+  useEffect(() => {
+    clearHeldCheckout();
+  }, []);
 
   useEffect(() => {
     if (!sessionId) {

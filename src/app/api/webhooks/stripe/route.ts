@@ -1,3 +1,6 @@
+import { shirtConfirmationEmail, type ShirtConfirmationData } from '@/lib/shirt-confirmation-email';
+import { numberPlace, pieceName } from '@/lib/printful/shipped-email';
+import { itemsJsonFromMetadata } from '@/lib/items-meta';
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { sendEmail } from '@/lib/email';
@@ -27,10 +30,13 @@ import { legacyIdForShirtNumber } from '@/lib/claim-resolve';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
+import { GIFT_NOTE_FIELD, MONTHLY_NOTE, giftNoteNotesLine } from '@/lib/printful/orders-copy';
+import { customNumberNotesLine } from '@/lib/custom-numbers';
 import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
 import { isShippable, shippingFromSessionOrStripe } from '@/lib/stripe-shipping';
+import { handleCheckoutSessionExpired } from '@/lib/abandoned-checkout';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -180,6 +186,8 @@ async function createFulfillmentRecord(opts: {
    */
   productId?: string;
   fulfillmentSource?: 'inhouse' | 'printful';
+  /** Name on Stripe's shipping form, when it differs from the buyer (a gift). */
+  shipName?: string | null;
 }): Promise<string | null> {
   const vinylFront = vinylColorForShirt(opts.shirtColor);
   const vinylBack = vinylColorForShirt(opts.shirtColor);
@@ -224,7 +232,9 @@ async function createFulfillmentRecord(opts: {
       vinylBack,
       buyerName: opts.buyerName,
       buyerEmail: opts.buyerEmail,
-      shipName: opts.address ? opts.buyerName : null,
+      // The name typed on Stripe's shipping form wins: a gift goes out
+      // addressed to the person receiving it, not the buyer.
+      shipName: opts.address ? (opts.shipName?.trim() || opts.buyerName) : null,
       shipStreet1: opts.address?.line1 || null,
       shipStreet2: opts.address?.line2 || null,
       shipCity: opts.address?.city || null,
@@ -659,108 +669,15 @@ async function assignNextShirtChild(
 // no sponsor code (none generated yet under the stockpile model). The
 // sponsor code + portal access activates once Kevin reconciles the
 // shipped number into the fulfillment row.
-async function sendShirtConfirmationEmail(orderData: {
-  email: string;
-  name: string;
-  shirtName: string;
-  shirtColor: string;
-  shirtSize: string;
-  amount: number;
-  // True when buyer checked the "keep sponsoring after this shirt" box at
-  // checkout. Adds a monthly-sponsorship-active block to the email.
-  alreadySponsoring?: boolean;
-  // Sponsor code to include when alreadySponsoring is true.
-  sponsorCode?: string;
-  // Memo §5 portal repeat: existing sponsor reordering with their known
-  // number. Suppresses the reveal-instructions block; adds context that
-  // their monthly is unchanged.
-  isPortalRepeat?: boolean;
-  shirtNumber?: number;
-  childDisplayName?: string;
-}): Promise<void> {
+async function sendShirtConfirmationEmail(orderData: ShirtConfirmationData): Promise<void> {
   if (!orderData.email) {
     console.log('[Webhook] No customer email, skipping shirt confirmation email');
     return;
   }
 
   const fromEmail = getEmailConfig().fromEmail;
-  const firstName = orderData.name.split(' ')[0];
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
-
-  // The reveal block is generic for first-time buyers. Portal repeats
-  // (sponsor reorders) get a different block — they already know who
-  // their child is.
-  const revealBlock = orderData.isPortalRepeat
-    ? `
-              <p>This one ships with <strong>#${orderData.shirtNumber || ''}</strong> pressed on the back, the same number you already know, connected to ${orderData.childDisplayName || 'your kid'}. Free shipping, no new sponsorship, same kid.</p>
-    `
-    : `
-              <p>When it arrives, look at the back of the shirt. There&rsquo;s a number pressed below the main design, and that number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: #D4A843; font-weight: bold;">beanumber.org</a>, enter your number, and meet them: their name, their face, their story.</p>
-              <p>Your $25 today supports school, meals, and medical care for the kids on that campus. The number on the shirt is your way in.</p>
-    `;
-
-  // Monthly sponsorship "your monthly is active" block. Under the stockpile
-  // model, the sponsor code + portal access aren't issued at checkout —
-  // they activate after the shirt ships and the matched number is recorded.
-  const sponsorBlock = orderData.alreadySponsoring
-    ? `
-              <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
-
-              <p style="color: #D4A843; font-weight: bold; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 8px;">Your monthly sponsorship is active</p>
-
-              <p>You opted to keep sponsoring after this shirt, so another $25 will be charged each month going forward. It goes straight to school, meals, and medical care at the campus.</p>
-
-              <p>When the shirt arrives, enter the number on the back at <a href="${siteUrl}" style="color: #D4A843; font-weight: bold;">beanumber.org</a> and sign in with this email. Your sponsor view opens right there on the kid&rsquo;s page. That&rsquo;s where updates, photos, and letters live going forward.</p>
-
-              <p>You can cancel anytime, no questions asked.</p>
-    `
-    : '';
-
-  const subject = orderData.isPortalRepeat
-    ? `Your reorder is being made (#${orderData.shirtNumber || ''}).`
-    : orderData.alreadySponsoring
-      ? 'Your shirt is on its way (and your sponsorship is active).'
-      : 'Your shirt is being made right now.';
-
-  const html = `
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            </head>
-            <body style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
-
-              <p style="margin-top: 0;">Hey ${firstName},</p>
-
-              <p>Your shirt is in the works. I&rsquo;m screen-printing it by hand, and I&rsquo;ll get it in the mail as soon as I can.</p>
-
-              <p style="color: #999; font-size: 14px; margin-bottom: 4px;">Your order:</p>
-              <p style="font-size: 15px; color: #555; margin-top: 0;">
-                ${orderData.shirtName} &nbsp;\u00b7&nbsp; ${orderData.shirtColor} &nbsp;\u00b7&nbsp; ${orderData.shirtSize}<br>
-                <span style="color: #999;">$${orderData.amount.toFixed(2)}</span>
-              </p>
-
-              ${revealBlock}
-              ${sponsorBlock}
-
-              <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
-
-              <p style="color: #666; font-size: 14px; line-height: 1.6;">You&rsquo;re part of the BAN community now, so once a month you&rsquo;ll get a short update straight from the campus in Gulu: photos, progress, the small stuff. Unsubscribe anytime.</p>
-
-              <p>Thanks for being part of this,<br>
-              <strong>Kevin</strong></p>
-
-              <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
-
-              <p style="font-size: 12px; color: #999; line-height: 1.5;">
-                Be A Number, International<br>
-                <a href="https://www.beanumber.org" style="color: #D4A843;">beanumber.org</a> &nbsp;\u00b7&nbsp;
-                <a href="mailto:Kevin@beanumber.org" style="color: #D4A843;">Kevin@beanumber.org</a>
-              </p>
-            </body>
-          </html>
-        `;
+  const { subject, html } = shirtConfirmationEmail(orderData, siteUrl);
 
   const result = await sendEmail({
     to: { email: orderData.email, name: orderData.name },
@@ -1716,7 +1633,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // Multiple shirts in one payment-mode checkout. Each shirt gets its
       // own child assignment. Items with continueMonthly get a deferred
       // Stripe subscription created using the saved payment method.
-      const itemsJson = session.metadata?.items_json || '[]';
+      const itemsJson = itemsJsonFromMetadata(session.metadata);
       // Legacy sessions (pre-July 2026) carried n and c as separate
       // fields. New sessions omit both — they're derivable from s
       // (shirtId) via the SHIRT_NAMES map below. The type keeps both
@@ -1730,6 +1647,8 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
         c?: string;
         z: string;
         m: number;
+        /** A number the buyer picked (src/lib/custom-numbers.ts). */
+        k?: number;
       }> = [];
       try {
         cartItems = JSON.parse(itemsJson);
@@ -1764,6 +1683,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
         shirtColor: string;
         shirtSize: string;
         continueMonthly: boolean;
+        customNumber: number | null;
         source: 'inhouse' | 'printful';
       }> = cartItems.map(item => {
         const product = getProduct(item.s);
@@ -1776,7 +1696,10 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           shirtColor: item.c ?? singleColor ?? item.s,
           shirtSize: item.z,
           continueMonthly: item.m === 1,
-          source: product?.fulfillment ?? 'inhouse',
+          customNumber: typeof item.k === 'number' ? item.k : null,
+          // A market booth sale is handed over at the booth, so it never
+          // goes to Printful, even once the tees do (TEES_VIA_PRINTFUL).
+          source: session.metadata?.sold_in_person === 'true' ? 'inhouse' : (product?.fulfillment ?? 'inhouse'),
         };
       });
 
@@ -1785,6 +1708,9 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // in when he reconciles which stockpile shirts went out.
       // Printful: the row is handed straight to Printful (non-fatal;
       // a failure leaves it in the admin Printful tab with a Retry).
+      // The buyer's gift note, on its own line of every row's notes:
+      // the Printful slip prints it, Kevin's prep slip shows it.
+      const giftNote = giftNoteNotesLine(session.custom_fields?.find(f => f.key === GIFT_NOTE_FIELD)?.text?.value);
       for (let i = 0; i < assignments.length; i++) {
         const a = assignments[i];
         try {
@@ -1795,8 +1721,12 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             buyerName: name,
             buyerEmail: email,
             address: address || null,
+            shipName: shipping.name,
             orderDate: donationDate,
-            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? 'Printful dropship' : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}`,
+            // MONTHLY_NOTE only when Stripe actually made the subscription:
+            // it turns the packing slip into the "already sponsoring" one.
+            // A missing sub alerts Kevin below and gets the shirt-only slip.
+            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${a.continueMonthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}${a.source === 'printful' ? customNumberNotesLine(a.customNumber) : ''}${giftNote}`,
             // Idempotency: session + line-item index. Prevents Stripe
             // webhook retries from double-inserting the same cart row.
             stripeSessionId: session.id,
@@ -1818,7 +1748,8 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // — matches resolved post-shipment.
       const assignmentNotes = assignments.map(a => {
         const monthlyNote = a.continueMonthly ? ' +monthly' : '';
-        return `${a.shirtName} / ${a.shirtColor} / ${a.shirtSize} -> pending stockpile match${monthlyNote}`;
+        const pickedNote = a.customNumber != null ? ` (picked #${a.customNumber})` : '';
+        return `${a.shirtName} / ${a.shirtColor} / ${a.shirtSize} -> pending stockpile match${monthlyNote}${pickedNote}`;
       });
 
       console.log('[WH] S4: upsert donation (cart)');
@@ -1964,6 +1895,16 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             : 'assorted',
           amount,
           alreadySponsoring: monthlyOptIns.length > 0,
+          printful: assignments.length > 0 && assignments.every(a => a.source === 'printful'),
+          piece: pieceName(assignments[0]?.productId ?? null),
+          // Where the number is: the same place on every piece, or "on it"
+          // for a cart that mixes (a hoodie's back and a mug's side).
+          where: new Set(assignments.map(a => numberPlace(a.productId ?? null))).size > 1
+            ? 'on it'
+            : numberPlace(assignments[0]?.productId ?? null),
+          monthlyCount: monthlyOptIns.length,
+          // A tee's name is its color ("Onyx"), so the color is not said twice.
+          lines: assignments.map(a => [a.shirtName, a.shirtColor !== a.shirtName ? a.shirtColor : null, a.shirtSize !== 'One size' ? a.shirtSize : null].filter(Boolean).join(' · ')),
         });
       } catch (err) {
         console.error('[WH] Cart confirmation email failed:', err);
@@ -3281,6 +3222,14 @@ export async function POST(request: NextRequest) {
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
         await handleCheckoutSessionCompleted(session);
+        break;
+      }
+
+      // A checkout page closed without a payment: free its held
+      // numbers and, if the buyer opted in, send one cart reminder.
+      case 'checkout.session.expired': {
+        const session = event.data.object as Stripe.Checkout.Session;
+        await handleCheckoutSessionExpired(session);
         break;
       }
 

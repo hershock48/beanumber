@@ -25,6 +25,7 @@
 import { NextResponse } from 'next/server';
 import type { Child } from '@/lib/db/schema';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { getNumberLock } from '@/lib/number-lock';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -53,6 +54,11 @@ export async function GET(
       { error: 'Invalid shirt number' },
       { status: 400 }
     );
+  }
+
+  // A number not yet out shows no kid (src/lib/number-lock.ts).
+  if ((await getNumberLock(shirtNumber)).state !== 'open') {
+    return NextResponse.json({ error: 'Child not found', locked: true }, { status: 404 });
   }
 
   try {

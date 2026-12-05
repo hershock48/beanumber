@@ -20,11 +20,14 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { and, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
 import { sendEmail } from '@/lib/email';
 import { db } from '@/lib/db/client';
-import { donors as donorsTable } from '@/lib/db/schema';
+import { donors as donorsTable, fulfillments } from '@/lib/db/schema';
 import { getEmailConfig } from '@/lib/env';
+import { TEES_VIA_PRINTFUL } from '@/lib/products';
+import { isWorn, numberPlace, pieceName } from '@/lib/printful/shipped-email';
+import { dripPiece, swapPieceWords } from '@/lib/drip-pieces';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -97,6 +100,10 @@ type DripDonor = {
   childName: string;       // may be comma-separated for multi-shirt orders
   shirtNumber: string;     // may be comma-separated for multi-shirt orders
   marketLocation: string;  // e.g. 'Marshall' for farmers-market buyers; '' otherwise
+  printful?: boolean;      // bought a Printful piece recently (set in the send loop)
+  // The Printful piece the emails talk about (set in the send loop): the
+  // words "shirt" and "on the back" are swapped for it (drip-pieces.ts).
+  piece?: { piece: string; where: string; worn: boolean } | null;
 };
 
 // Helpers for multi-shirt handling
@@ -392,6 +399,10 @@ function donorConvertEmail(
 
 // ── Shirt + sponsor combo emails ────────────────────────────────────────────
 
+// Printful pieces have the number printed; Kevin's in-house tees have it
+// pressed. Every tee goes to Printful once TEES_VIA_PRINTFUL is on.
+const putOn = (donor: DripDonor) => (donor.printful || TEES_VIA_PRINTFUL ? 'printed' : 'pressed');
+
 function shirtSponsorEmail(
   stage: number,
   donor: DripDonor
@@ -399,18 +410,19 @@ function shirtSponsorEmail(
   const { firstName, shirtNumber } = donor;
   const numbers = parseShirtNumbers(shirtNumber);
   const multi = numbers.length > 1;
+  const PUT_ON = putOn(donor);
 
   switch (stage) {
     case 0:
       return {
-        subject: multi ? "Your shirts are being made right now" : "Your shirt is being made right now",
+        subject: multi ? "Your shirts are on their way" : "Your shirt is on its way",
         html: wrapEmail(`
           <p style="margin-top: 0;">Hey ${firstName},</p>
           ${multi
-            ? `<p>Your ${numbers.length} shirts are being made right now. I screen-print every one by hand and I&rsquo;ll get them in the mail as soon as I can.</p>
-               <p>When they arrive, check the back of each one. Every shirt has a different number pressed below the main design, and every number belongs to a different child at our campus in Northern Uganda. You&rsquo;ll come back to the site, enter each number, and meet them.</p>`
-            : `<p>Your shirt is being made right now. I screen-print every one by hand and I&rsquo;ll get it in the mail as soon as I can.</p>
-               <p>When it arrives, check the back of the shirt. There&rsquo;s a number pressed below the main design, and that number belongs to a real child at our campus in Northern Uganda. You&rsquo;ll come back to the site, enter the number, and meet them.</p>`
+            ? `<p>Your ${numbers.length} shirts shipped, so they should be with you any day now if they aren&rsquo;t already.</p>
+               <p>When they arrive, check the back of each one. Every shirt has a different number ${PUT_ON} below the main design, and every number belongs to a real child at our campus in Northern Uganda. You&rsquo;ll come back to the site, enter each number, and meet them.</p>`
+            : `<p>Your shirt shipped, so it should be with you any day now if it isn&rsquo;t already.</p>
+               <p>When it arrives, check the back of the shirt. There&rsquo;s a number ${PUT_ON} below the main design, and that number belongs to a real child at our campus in Northern Uganda. You&rsquo;ll come back to the site, enter the number, and meet them.</p>`
           }
           <p>You also signed up for monthly sponsorship, which means your $25 a month is already at work. It supports school fees, two meals a day, and medical care at the campus, and that started the day you signed up. You&rsquo;re a sponsor right now, even before the ${multi ? 'shirts arrive' : 'shirt arrives'}.</p>
           <p>Once you&rsquo;ve gotten your ${multi ? 'shirts' : 'shirt'} and entered the number on the site, your sponsor view unlocks right on that page: updates, photos, the whole thing. I want you to have the ${multi ? 'shirts' : 'shirt'} in hand first.</p>
@@ -424,7 +436,7 @@ function shirtSponsorEmail(
         html: wrapEmail(`
           <p style="margin-top: 0;">Hey ${firstName},</p>
           ${multi
-            ? `<p>Your shirts should be there by now. Each one has a different number pressed on the back, and each number belongs to a different child at the campus. Enter each number at <a href="${SITE_URL}" style="color: #D4A843; font-weight: bold;">beanumber.org</a> to meet the kid behind it.</p>
+            ? `<p>Your shirts should be there by now. Each one has a different number ${PUT_ON} on the back, and each number belongs to a real child at the campus. Enter each number at <a href="${SITE_URL}" style="color: #D4A843; font-weight: bold;">beanumber.org</a> to meet the kid behind it.</p>
                <p>Your sponsorship is already supporting school fees, meals, and medical care for the children at the campus.</p>`
             : `<p>Your shirt should be there by now, and if it is, you&rsquo;ve seen the number on the back. That number is your kid. Enter it at <a href="${SITE_URL}" style="color: #D4A843; font-weight: bold;">beanumber.org</a> to meet them.</p>
                <p>Your sponsorship is already supporting school fees, meals, and medical care at the campus.</p>`
@@ -618,6 +630,45 @@ function addDays(dateStr: string, days: number): string {
   return d.toISOString().split('T')[0];
 }
 
+/** The first shirt email says the piece shipped; these pipelines wait for that to be true. */
+const WAITS_FOR_SHIPPING = new Set(['shirt_nurture', 'shirt_sponsor']);
+/** How long an unshipped piece can hold the first email back before it goes anyway. */
+const PRINTFUL_WAIT_DAYS = 30;
+
+/**
+ * This buyer's pieces from the last PRINTFUL_WAIT_DAYS: whether any are
+ * Printful, and whether one has not shipped yet. Printful prints to
+ * order and can take a week or more in December, and an in-house tee
+ * waits on Kevin's ship button, so "your shirt shipped" on a fixed day
+ * could be false either way. A lookup failure waits for nothing.
+ */
+async function printfulState(email: string): Promise<{ any: boolean; unshipped: boolean; piece: DripDonor['piece'] }> {
+  try {
+    const since = new Date(Date.now() - PRINTFUL_WAIT_DAYS * 86400000);
+    const rows = await db
+      .select({
+        source: fulfillments.fulfillmentSource,
+        shipping: fulfillments.shipping,
+        shippedAt: fulfillments.shippedAt,
+        status: fulfillments.printfulStatus,
+        productId: fulfillments.productId,
+      })
+      .from(fulfillments)
+      .where(and(sql`lower(${fulfillments.buyerEmail}) = ${email.toLowerCase()}`, gte(fulfillments.createdAt, since)));
+    const pf = rows.filter(r => r.source === 'printful');
+    const piece = dripPiece(
+      pf.map(r => ({ piece: pieceName(r.productId), where: numberPlace(r.productId), worn: isWorn(r.productId) }))
+    );
+    const unshipped = rows.some(r =>
+      r.source === 'printful' ? !r.shippedAt && r.status !== 'canceled' : r.shipping === 'Not Shipped'
+    );
+    return { any: pf.length > 0, unshipped, piece };
+  } catch (err: any) {
+    console.warn('[Drip] Printful lookup failed:', err?.message || err);
+    return { any: false, unshipped: false, piece: null };
+  }
+}
+
 // ── Main handler ─────────────────────────────────────────────────────────────
 
 export async function GET(request: NextRequest) {
@@ -650,7 +701,25 @@ export async function GET(request: NextRequest) {
       continue;
     }
 
-    const emailContent = getEmailForPipeline(donor.pipeline, donor.dripStage, donor);
+    if (donor.pipeline === 'shirt_sponsor' || donor.pipeline === 'shirt_nurture') {
+      const pf = await printfulState(donor.email);
+      donor.printful = pf.any;
+      donor.piece = pf.piece;
+      // Not shipped yet: the first email ("your shirt shipped") waits a day.
+      if (donor.dripStage === 0 && WAITS_FOR_SHIPPING.has(donor.pipeline) && pf.unshipped) {
+        await advanceDripStage(donor.donorId, 0, addDays(today, 1));
+        results.push({ email: donor.email, stage: 0, status: 'waiting for Printful to ship' });
+        continue;
+      }
+    }
+
+    const written = getEmailForPipeline(donor.pipeline, donor.dripStage, donor);
+    // Written for tees: a hoodie, tote, mug or sticker buyer reads their own piece.
+    const p = donor.piece;
+    const emailContent =
+      written && p
+        ? { ...written, subject: swapPieceWords(written.subject, p.piece, p.where, p.worn), html: swapPieceWords(written.html, p.piece, p.where, p.worn) }
+        : written;
 
     if (!emailContent) {
       // Past the last stage — clear drip.
