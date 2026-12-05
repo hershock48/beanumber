@@ -70,17 +70,21 @@ export async function listBatches(): Promise<BatchRecord[]> {
   return out;
 }
 
-/** Find which batch covers a given shirt number. */
+/**
+ * Find which batch covers a given shirt number. When batches overlap,
+ * the narrowest one wins: a one-number Custom batch (#513, #814) keeps
+ * its kid inside a wide batch like 507-1000.
+ */
 export function batchForShirtNumber(
   shirtNumber: number,
   batches: BatchRecord[]
 ): BatchRecord | null {
+  let best: BatchRecord | null = null;
   for (const b of batches) {
-    if (shirtNumber >= b.startShirtNumber && shirtNumber <= b.endShirtNumber) {
-      return b;
-    }
+    if (shirtNumber < b.startShirtNumber || shirtNumber > b.endShirtNumber) continue;
+    if (!best || b.endShirtNumber - b.startShirtNumber < best.endShirtNumber - best.startShirtNumber) best = b;
   }
-  return null;
+  return best;
 }
 
 /**
@@ -132,6 +136,8 @@ export function shirtNumbersForKid(
       for (let k = 0; k * b.snapshot.length + p < total; k++) {
         const shirtNumber = b.startShirtNumber + p + k * b.snapshot.length;
         if (shirtNumber > b.endShirtNumber) break;
+        // A narrower batch over this number owns it (#513 inside 507-1000).
+        if (batchForShirtNumber(shirtNumber, batches) !== b) continue;
         out.push({
           shirtNumber,
           batchId: b.id,

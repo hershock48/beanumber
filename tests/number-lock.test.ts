@@ -41,6 +41,9 @@ assert.equal(wantsReminder(base), 'a@b.co');
 assert.equal(wantsReminder({ ...(base as object), consent: { promotions: 'opt_out' } } as never), null);
 assert.equal(wantsReminder({ ...(base as object), consent: null } as never), null);
 assert.equal(wantsReminder({ ...(base as object), metadata: { order_type: 'christmas' } } as never), null);
+// Closed at its own expiry: remind. Closed 20 minutes early because they opened a new checkout: don't.
+assert.equal(wantsReminder({ ...(base as object), expires_at: 1000 } as never, 1005), 'a@b.co');
+assert.equal(wantsReminder({ ...(base as object), expires_at: 2200 } as never, 1000), null);
 assert.equal(restoreUrlFor('cs_test_123', 'https://x.org'), 'https://x.org/shirts?restore=cs_test_123');
 const ab = abandonedCheckoutEmail('Ronna Smith', 'https://x.org/shirts?restore=cs_1');
 assert.equal(ab.subject, 'Your shirt is still in your cart.');

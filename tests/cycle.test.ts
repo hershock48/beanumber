@@ -120,3 +120,15 @@ test('shirtNumbersForKid never emits a number past the batch end', () => {
   assert.deepEqual(shirtNumbersForKid('B', [b]).map(x => x.shirtNumber), [401, 404]);
   assert.deepEqual(shirtNumbersForKid('C', [b]).map(x => x.shirtNumber), [402]);
 });
+
+test('a narrow batch inside a wide one keeps its number', () => {
+  const wide = batch('wide', 507, 1000, ['A', 'B', 'C']);
+  const custom = batch('custom', 513, 513, ['Z']);
+  const all = [wide, custom];
+  assert.equal(batchForShirtNumber(513, all)?.id, 'custom');
+  assert.equal(batchForShirtNumber(512, all)?.id, 'wide');
+  assert.equal(batchForShirtNumber(514, all)?.id, 'wide');
+  // 513 would be A's slot in the wide batch; it is Z's, so A does not list it.
+  assert.ok(!shirtNumbersForKid('A', all).some(x => x.shirtNumber === 513));
+  assert.deepEqual(shirtNumbersForKid('Z', all).map(x => x.shirtNumber), [513]);
+});

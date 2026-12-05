@@ -149,6 +149,16 @@ export async function getOrder(orderIdOrExternal: number | string): Promise<Prin
   return call<PrintfulOrder>('GET', `/orders/${orderIdOrExternal}`);
 }
 
+/** The order with this external_id, or null when Printful has none (404). */
+export async function findOrderByExternalId(externalId: string): Promise<PrintfulOrder | null> {
+  try {
+    return await call<PrintfulOrder>('GET', `/orders/@${encodeURIComponent(externalId)}`);
+  } catch (err) {
+    if (err instanceof PrintfulError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 export async function cancelOrder(orderId: number | string): Promise<PrintfulOrder> {
   return call<PrintfulOrder>('DELETE', `/orders/${orderId}`);
 }

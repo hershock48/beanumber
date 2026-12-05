@@ -632,33 +632,37 @@ function addDays(dateStr: string, days: number): string {
 
 /** The first shirt email says the piece shipped; these pipelines wait for that to be true. */
 const WAITS_FOR_SHIPPING = new Set(['shirt_nurture', 'shirt_sponsor']);
-/** How long a Printful order can hold the first email back before it goes anyway. */
+/** How long an unshipped piece can hold the first email back before it goes anyway. */
 const PRINTFUL_WAIT_DAYS = 30;
 
 /**
- * This buyer's Printful pieces from the last PRINTFUL_WAIT_DAYS: whether
- * there are any, and whether one has not shipped yet. Printful prints to
- * order and can take a week or more in December, so "your shirt shipped"
- * on a fixed day could be false; the shipped email from the Printful
- * webhook is the real signal. A lookup failure waits for nothing.
+ * This buyer's pieces from the last PRINTFUL_WAIT_DAYS: whether any are
+ * Printful, and whether one has not shipped yet. Printful prints to
+ * order and can take a week or more in December, and an in-house tee
+ * waits on Kevin's ship button, so "your shirt shipped" on a fixed day
+ * could be false either way. A lookup failure waits for nothing.
  */
 async function printfulState(email: string): Promise<{ any: boolean; unshipped: boolean; piece: DripDonor['piece'] }> {
   try {
     const since = new Date(Date.now() - PRINTFUL_WAIT_DAYS * 86400000);
     const rows = await db
-      .select({ shippedAt: fulfillments.shippedAt, status: fulfillments.printfulStatus, productId: fulfillments.productId })
+      .select({
+        source: fulfillments.fulfillmentSource,
+        shipping: fulfillments.shipping,
+        shippedAt: fulfillments.shippedAt,
+        status: fulfillments.printfulStatus,
+        productId: fulfillments.productId,
+      })
       .from(fulfillments)
-      .where(
-        and(
-          sql`lower(${fulfillments.buyerEmail}) = ${email.toLowerCase()}`,
-          eq(fulfillments.fulfillmentSource, 'printful'),
-          gte(fulfillments.createdAt, since)
-        )
-      );
+      .where(and(sql`lower(${fulfillments.buyerEmail}) = ${email.toLowerCase()}`, gte(fulfillments.createdAt, since)));
+    const pf = rows.filter(r => r.source === 'printful');
     const piece = dripPiece(
-      rows.map(r => ({ piece: pieceName(r.productId), where: numberPlace(r.productId), worn: isWorn(r.productId) }))
+      pf.map(r => ({ piece: pieceName(r.productId), where: numberPlace(r.productId), worn: isWorn(r.productId) }))
     );
-    return { any: rows.length > 0, unshipped: rows.some(r => !r.shippedAt && r.status !== 'canceled'), piece };
+    const unshipped = rows.some(r =>
+      r.source === 'printful' ? !r.shippedAt && r.status !== 'canceled' : r.shipping === 'Not Shipped'
+    );
+    return { any: pf.length > 0, unshipped, piece };
   } catch (err: any) {
     console.warn('[Drip] Printful lookup failed:', err?.message || err);
     return { any: false, unshipped: false, piece: null };
@@ -701,7 +705,7 @@ export async function GET(request: NextRequest) {
       const pf = await printfulState(donor.email);
       donor.printful = pf.any;
       donor.piece = pf.piece;
-      // Still printing: the first email ("your shirt shipped") waits a day.
+      // Not shipped yet: the first email ("your shirt shipped") waits a day.
       if (donor.dripStage === 0 && WAITS_FOR_SHIPPING.has(donor.pipeline) && pf.unshipped) {
         await advanceDripStage(donor.donorId, 0, addDays(today, 1));
         results.push({ email: donor.email, stage: 0, status: 'waiting for Printful to ship' });

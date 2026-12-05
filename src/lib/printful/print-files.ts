@@ -538,13 +538,14 @@ export function placementFiles(p: Printable, ink: Ink, size: string, shirtNumber
       return [{ type: 'default', url: piecePlacementUrl('sticker', shirtNumber, ink) }];
     case 'ornament':
       return [
-        { type: 'front', url: piecePlacementUrl('ornament-front', null, ink) },
+        { type: 'default', url: piecePlacementUrl('ornament-front', null, ink) },
         { type: 'back', url: piecePlacementUrl('ornament-back', shirtNumber, ink) },
       ];
     default: {
       const front = frontAreaFor(p.garment, size);
       return [
-        { type: front.placement, url: frontPlacementUrl(ink, front, p.frontDesign ?? 'globe') },
+        // Printful's catalog names the front 'default' on every product; 'front' is only an alias.
+        { type: front.placement === 'front' ? 'default' : front.placement, url: frontPlacementUrl(ink, front, p.frontDesign ?? 'globe') },
         { type: 'back', url: backPlacementUrl(shirtNumber, ink, backAreaFor(p.garment, size)) },
         // The Gold Edition's tagline down the left sleeve.
         ...(p.sleevePrint && p.garment === 'tee' ? [{ type: SLEEVE_PLACEMENT, url: sleevePlacementUrl(ink, p.sleevePrint) }] : []),

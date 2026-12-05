@@ -24,8 +24,10 @@ import { CUSTOM_NUMBER_PREMIUM, customNumberFromNotes, formatShirtNumber } from 
 import { PACKING_SLIP_LOGO, giftNoteFromNotes, notesSayMonthly, packingSlipMessage } from './orders-copy';
 import { numberPlace, pieceName } from './shipped-email';
 import { placementFiles } from './print-files';
+import { toPrintfulExternalId } from './external-id';
 import {
   createOrder,
+  findOrderByExternalId,
   isPrintfulConfigured,
   printfulAutoConfirm,
   type PrintfulOrderInput,
@@ -91,7 +93,8 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
     }
 
     const input: PrintfulOrderInput = {
-      external_id: fulfillmentId,
+      // Printful takes 32 characters at most: the uuid without its dashes.
+      external_id: toPrintfulExternalId(fulfillmentId),
       shipping: 'STANDARD',
       recipient: {
         name: row.shipName || row.buyerName || 'Be A Number supporter',
@@ -107,7 +110,7 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
       },
       items: [
         {
-          external_id: `${fulfillmentId}:0`,
+          external_id: 'piece-1',
           variant_id: variantId,
           quantity: 1,
           retail_price: product.price.toFixed(2),
@@ -134,7 +137,10 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
       },
     };
 
-    const order = await createOrder(input, printfulAutoConfirm());
+    // A Stripe retry after a timeout can land here after Printful already
+    // took the order but before the row saved its id. Look first, so the
+    // retry picks up that order instead of placing a second one.
+    const order = (await findOrderByExternalId(input.external_id)) ?? (await createOrder(input, printfulAutoConfirm()));
 
     await db
       .update(fulfillments)

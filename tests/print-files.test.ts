@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fulfillmentIdFromExternal, toPrintfulExternalId } from '../src/lib/printful/external-id';
 import {
   BACK_AREA,
   BACK_AREAS,
@@ -159,3 +160,16 @@ for (const c of crew.colors) for (const z of crew.sizes) assert.equal(typeof c.p
 for (const p of PRODUCTS) if (p.id !== 'gold') assert.equal(p.sleevePrint, undefined, p.id);
 
 console.log('print-files: ok');
+
+// Printful's external_id: 32 characters at most, letters, digits, dashes, underscores.
+{
+  const id = '3f2b9c1e-8a4d-4e6f-9b0a-1c2d3e4f5a6b';
+  const ext = toPrintfulExternalId(id);
+  assert.equal(ext.length, 32);
+  assert.match(ext, /^[0-9A-Za-z_-]{1,32}$/);
+  assert.equal(fulfillmentIdFromExternal(ext), id);
+  assert.equal(fulfillmentIdFromExternal(id), id);
+  assert.equal(fulfillmentIdFromExternal('988123'), null);
+  assert.equal(fulfillmentIdFromExternal(null), null);
+  assert.throws(() => toPrintfulExternalId('not-a-uuid'));
+}

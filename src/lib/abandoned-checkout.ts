@@ -28,9 +28,19 @@ export function restoreUrlFor(sessionId: string, siteUrl = SITE_URL): string {
   return `${siteUrl}/shirts?restore=${encodeURIComponent(sessionId)}`;
 }
 
-/** Whether this expired session should get the reminder, from the session alone. */
-export function wantsReminder(session: Pick<Stripe.Checkout.Session, 'metadata' | 'consent' | 'customer_details'>): string | null {
+/**
+ * Whether this expired session should get the reminder, from the session alone.
+ *
+ * A page that closed well before its own expiry was closed by
+ * create-cart-checkout because the buyer opened a new one: they are
+ * checking out right now, so no "still in your cart" email.
+ */
+export function wantsReminder(
+  session: Pick<Stripe.Checkout.Session, 'metadata' | 'consent' | 'customer_details' | 'expires_at'>,
+  nowSeconds = Math.floor(Date.now() / 1000)
+): string | null {
   if (session.metadata?.order_type !== 'cart') return null;
+  if (session.expires_at && nowSeconds < session.expires_at - 60) return null;
   if (session.consent?.promotions !== 'opt_in') return null;
   const email = session.customer_details?.email?.trim();
   return email || null;

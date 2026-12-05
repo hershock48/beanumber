@@ -14,7 +14,7 @@
  *                     record the status
  *
  * Rows are found by Printful's order id first, then by external_id
- * (our fulfillment uuid). Always 200 once the secret checks out, so
+ * (our fulfillment uuid without its dashes, src/lib/printful/external-id.ts). Always 200 once the secret checks out, so
  * Printful does not retry an event we simply do not recognise.
  */
 
@@ -26,6 +26,7 @@ import { sendEmail } from '@/lib/email';
 import { getEmailConfig } from '@/lib/env';
 import { shippedEmail } from '@/lib/printful/shipped-email';
 import { notesSayMonthly } from '@/lib/printful/orders-copy';
+import { fulfillmentIdFromExternal } from '@/lib/printful/external-id';
 
 interface PrintfulEvent {
   type: string;
@@ -69,7 +70,11 @@ export async function POST(request: NextRequest) {
 
   const conditions = [];
   if (orderId) conditions.push(eq(fulfillments.printfulOrderId, orderId));
-  if (externalId && /^[0-9a-f-]{36}$/i.test(externalId)) conditions.push(eq(fulfillments.id, externalId));
+  const rowId = fulfillmentIdFromExternal(externalId);
+  if (rowId) conditions.push(eq(fulfillments.id, rowId));
+  if (conditions.length === 0) {
+    return NextResponse.json({ received: true, ignored: 'no order we know on event' });
+  }
   const rows = await db
     .select()
     .from(fulfillments)
@@ -108,14 +113,24 @@ export async function POST(request: NextRequest) {
       case 'order_put_hold': {
         const status = event.type === 'order_failed' ? 'failed' : event.type === 'order_canceled' ? 'canceled' : 'onhold';
         const reason = event.data?.reason || '';
+        // A canceled piece never prints, so its number goes back to the
+        // pool instead of sitting on the "printing" page forever. Failed
+        // and on-hold keep theirs: Retry prints the same number.
+        const freeNumber = status === 'canceled' && row.orderNumber != null && !row.shippedAt;
         await db
           .update(fulfillments)
-          .set({ printfulStatus: status, lastError: reason || event.type, updatedAt: new Date() })
+          .set({
+            printfulStatus: status,
+            lastError: (reason || event.type) + (freeNumber ? ` (number #${row.orderNumber} released)` : ''),
+            ...(freeNumber ? { orderNumber: null } : {}),
+            updatedAt: new Date(),
+          })
           .where(eq(fulfillments.id, row.id));
         await alertKevin(
           `[BAN] Printful order ${status}${row.orderNumber ? ` for #${row.orderNumber}` : ''}`,
           `<p>Printful reports <strong>${status}</strong> on the order for ${esc(row.buyerName)} &lt;${esc(row.buyerEmail)}&gt; (${esc(row.productId)} / ${esc(row.shirtColor)} / ${esc(row.size)}).</p>
            ${reason ? `<p><strong>Reason:</strong> ${esc(reason)}</p>` : ''}
+           ${freeNumber ? `<p>Number #${row.orderNumber} is free again for the next order. If the buyer paid, refund them in Stripe and let them know; nothing here refunds on its own.</p>` : ''}
            <p>Open it in the Printful dashboard: order ${esc(orderId)}. On hold usually means a print file or address problem.</p>`
         );
         break;

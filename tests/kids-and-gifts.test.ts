@@ -58,7 +58,7 @@ for (const p of PRODUCTS) {
     assert.deepEqual(files.map(f => f.type), ['default'], p.id);
     assert.match(files[0].url, new RegExp(`/print/piece/${p.garment}-412\\.png\\?ink=`), p.id);
   } else {
-    assert.deepEqual(files.map(f => f.type).slice(0, 2), ['front', 'back'], p.id);
+    assert.deepEqual(files.map(f => f.type).slice(0, 2), ['default', 'back'], p.id);
     assert.ok(files.some(f => /412/.test(f.url)), `${p.id} carries the number`);
   }
 }
