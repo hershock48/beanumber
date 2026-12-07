@@ -8,9 +8,11 @@
  * it is assigned here, at order time, and written to the fulfillment
  * row.
  *
- * The pool is the current Active batch (src/lib/cycle.ts). Every
- * number in a batch resolves to a kid, so any free number is a real
- * relationship. A number is taken when any of these is true:
+ * The pool is the Active batches (src/lib/cycle.ts), lowest first: the
+ * next number is the lowest free one in the lowest Active batch that
+ * has any left, so when Batch 4 fills, numbers roll into Batch 5 as
+ * long as it is Active too. Every number in a batch resolves to a kid,
+ * so any free number is a real relationship. A number is taken when any of these is true:
  *
  *   - a fulfillment row already carries it (Printful rows, portal
  *     reorders, legacy assigned rows)
@@ -58,13 +60,38 @@ export class CustomNumberUnavailableError extends Error {
   }
 }
 
-async function activeBatch(): Promise<BatchRecord> {
+/** Every Active batch, lowest range first: fill the current batch before a later one. */
+async function activeBatches(): Promise<BatchRecord[]> {
   const all = await listBatches();
   const active = all.filter(b => b.status === 'Active');
   if (active.length === 0) throw new NoOpenBatchError();
-  // Lowest range first: fill the current batch before a later one.
   active.sort((a, b) => a.startShirtNumber - b.startShirtNumber);
-  return active[0];
+  return active;
+}
+
+/**
+ * The `count` lowest free numbers across the Active batches, lowest
+ * batch first. Open holds count as taken. Fewer when every batch runs out.
+ */
+async function freeAcross(q: Q, batches: BatchRecord[], count: number, alsoTaken: Iterable<number> = []): Promise<number[]> {
+  const out: number[] = [];
+  for (const b of batches) {
+    if (out.length >= count) break;
+    const lo = b.startShirtNumber;
+    const hi = b.endShirtNumber;
+    const taken = await takenInRange(q, lo, hi);
+    for (const n of await activeHolds(q, lo, hi)) taken.add(n);
+    for (const n of alsoTaken) taken.add(n);
+    for (const n of out) taken.add(n);
+    out.push(...lowestFree(lo, hi, taken, count - out.length));
+  }
+  return out;
+}
+
+/** The batch being filled now: the lowest Active one with a free number left, else the last. */
+async function fillingBatch(q: Q, batches: BatchRecord[]): Promise<BatchRecord> {
+  const next = (await freeAcross(q, batches, 1))[0];
+  return batches.find(b => next != null && next >= b.startShirtNumber && next <= b.endShirtNumber) ?? batches[batches.length - 1];
 }
 
 // Anything that can run a query: the db itself or an open transaction.
@@ -150,7 +177,7 @@ export function lowestFree(lo: number, hi: number, taken: Set<number>, count = 1
  * already has a number (a retry), that number is returned untouched.
  */
 export async function assignNumberToFulfillment(fulfillmentId: string): Promise<number> {
-  const batch = await activeBatch();
+  const batches = await activeBatches();
 
   return db.transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KEY})`);
@@ -165,16 +192,16 @@ export async function assignNumberToFulfillment(fulfillmentId: string): Promise<
     const sessionId = existing[0].sessionId;
     const wanted = customNumberFromNotes(existing[0].notes);
 
-    const lo = batch.startShirtNumber;
-    const hi = batch.endShirtNumber;
-    const taken = await takenInRange(tx, lo, hi);
     const hasHolds = await holdsTableExists(tx);
 
     let pick: number | null = null;
 
     // The buyer's own pick, unless someone else has it now.
-    if (wanted != null) {
-      const unavailable = new Set(taken);
+    const home = wanted != null ? batches.find(b => wanted >= b.startShirtNumber && wanted <= b.endShirtNumber) : undefined;
+    if (wanted != null && home) {
+      const lo = home.startShirtNumber;
+      const hi = home.endShirtNumber;
+      const unavailable = await takenInRange(tx, lo, hi);
       for (const n of await activeHolds(tx, lo, hi, sessionId)) unavailable.add(n);
       if (judgeCustomNumber(wanted, lo, hi, unavailable) === 'ok') {
         pick = wanted;
@@ -191,17 +218,21 @@ export async function assignNumberToFulfillment(fulfillmentId: string): Promise<
         .from(numberHolds)
         .where(and(eq(numberHolds.stripeSessionId, sessionId), eq(numberHolds.custom, false)))
         .orderBy(numberHolds.shirtNumber);
-      pick = mine.map(r => r.n).find(n => !taken.has(n)) ?? null;
+      for (const { n } of mine) {
+        if ((await takenInRange(tx, n, n)).size === 0) {
+          pick = n;
+          break;
+        }
+      }
       if (pick != null) await tx.delete(numberHolds).where(eq(numberHolds.shirtNumber, pick));
     }
 
     if (pick == null) {
       // Every open hold stays out, this checkout's too: what is left of
       // its own holds is a number another of its rows picked.
-      for (const n of await activeHolds(tx, lo, hi)) taken.add(n);
-      pick = lowestFree(lo, hi, taken)[0] ?? null;
+      pick = (await freeAcross(tx, batches, 1))[0] ?? null;
     }
-    if (pick == null) throw new BatchExhaustedError(batch);
+    if (pick == null) throw new BatchExhaustedError(batches[batches.length - 1]);
 
     await tx
       .update(fulfillments)
@@ -237,9 +268,9 @@ export interface Hold {
  */
 export async function holdNextNumbers(count: number, releaseSessionId?: string | null, wanted: number[] = []): Promise<Hold | null> {
   if (count <= 0 && wanted.length === 0) return null;
-  let batch: BatchRecord;
+  let batches: BatchRecord[];
   try {
-    batch = await activeBatch();
+    batches = await activeBatches();
   } catch {
     return null;
   }
@@ -255,16 +286,19 @@ export async function holdNextNumbers(count: number, releaseSessionId?: string |
     if (releaseSessionId) await tx.delete(numberHolds).where(eq(numberHolds.stripeSessionId, releaseSessionId));
     await tx.delete(numberHolds).where(lt(numberHolds.expiresAt, new Date(now)));
 
-    const lo = batch.startShirtNumber;
-    const hi = batch.endShirtNumber;
-    const taken = await takenInRange(tx, lo, hi);
-    for (const n of await activeHolds(tx, lo, hi)) taken.add(n);
-    for (const n of wanted) {
-      const verdict = judgeCustomNumber(n, lo, hi, taken);
-      if (verdict !== 'ok') throw new CustomNumberUnavailableError(n, verdict, lo, hi);
-      taken.add(n);
+    if (wanted.length > 0) {
+      const batch = await fillingBatch(tx, batches);
+      const lo = batch.startShirtNumber;
+      const hi = batch.endShirtNumber;
+      const taken = await takenInRange(tx, lo, hi);
+      for (const n of await activeHolds(tx, lo, hi)) taken.add(n);
+      for (const n of wanted) {
+        const verdict = judgeCustomNumber(n, lo, hi, taken);
+        if (verdict !== 'ok') throw new CustomNumberUnavailableError(n, verdict, lo, hi);
+        taken.add(n);
+      }
     }
-    const numbers = lowestFree(lo, hi, taken, count);
+    const numbers = await freeAcross(tx, batches, count, wanted);
     if (numbers.length < count) return null;
 
     await tx.insert(numberHolds).values([
@@ -284,7 +318,7 @@ export async function holdNextNumbers(count: number, releaseSessionId?: string |
 export async function checkCustomNumber(n: number, ownSessionId?: string | null): Promise<{ verdict: CustomNumberVerdict; lo: number; hi: number } | null> {
   let batch: BatchRecord;
   try {
-    batch = await activeBatch();
+    batch = await fillingBatch(db, await activeBatches());
   } catch {
     return null;
   }
@@ -321,20 +355,20 @@ export async function releaseHoldsForSession(sessionId: string): Promise<void> {
   await db.delete(numberHolds).where(eq(numberHolds.stripeSessionId, sessionId));
 }
 
-/** Where the active batch starts and the number the next shirt gets. Null when no batch is Active. */
+/**
+ * Where the lowest Active batch starts and the number the next shirt
+ * gets, which can be in a later Active batch once the first fills.
+ * Null when no batch is Active or every one is full.
+ */
 export async function numberFrontier(): Promise<{ batchStart: number; nextUp: number } | null> {
-  let batch: BatchRecord;
+  let batches: BatchRecord[];
   try {
-    batch = await activeBatch();
+    batches = await activeBatches();
   } catch {
     return null;
   }
-  const lo = batch.startShirtNumber;
-  const hi = batch.endShirtNumber;
-  const taken = await takenInRange(db, lo, hi);
-  for (const n of await activeHolds(db, lo, hi)) taken.add(n);
-  const next = lowestFree(lo, hi, taken)[0];
-  return next == null ? null : { batchStart: lo, nextUp: next };
+  const next = (await freeAcross(db, batches, 1))[0];
+  return next == null ? null : { batchStart: batches[0].startShirtNumber, nextUp: next };
 }
 
 // ── Stocked numbers (admin) ─────────────────────────────────────
