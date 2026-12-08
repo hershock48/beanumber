@@ -151,17 +151,22 @@ function tee(id: string, name: string, hex: string, ink: 'white' | 'black'): Pro
   };
 }
 
+/**
+ * A Printful garment's colors, in the order `inks` lists them. The
+ * first one is the color the shop tile shows, so each piece names a
+ * different light color first and the grid is not a wall of black
+ * (Kevin, 2026-12-08). A catalog color `inks` leaves out is not sold.
+ */
 function printfulColors(
   key: keyof typeof PRINTFUL_VARIANTS,
   inks: Record<string, Ink>
 ): ProductColor[] {
   const entry = PRINTFUL_VARIANTS[key];
-  return Object.entries(entry.colors).map(([name, c]) => ({
-    name,
-    hex: c.hex,
-    ink: inks[name] ?? 'white',
-    printfulVariants: c.sizes,
-  }));
+  return Object.entries(inks).map(([name, ink]) => {
+    const c = entry.colors[name];
+    if (!c) throw new Error(`${String(key)}: no Printful color named ${name}`);
+    return { name, hex: c.hex, ink, printfulVariants: c.sizes };
+  });
 }
 
 /**
@@ -258,10 +263,13 @@ export const PRODUCTS: Product[] = [
     description: SEASONAL_DESCRIPTION,
     sizes: ADULT_SIZES,
     colors: printfulColors('longSleeve', {
+      'Light Pink': 'black',
       Black: 'white',
       Navy: 'white',
       'Forest Green': 'white',
       White: 'black',
+      'Light Blue': 'black',
+      Sand: 'black',
     }),
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.longSleeve.productId,
@@ -279,10 +287,13 @@ export const PRODUCTS: Product[] = [
     description: SEASONAL_DESCRIPTION,
     sizes: ADULT_SIZES,
     colors: printfulColors('hoodie', {
+      Sand: 'black',
       Black: 'white',
       Navy: 'white',
       'Sport Grey': 'black',
       'Forest Green': 'white',
+      'Light Pink': 'black',
+      'Light Blue': 'black',
     }),
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.hoodie.productId,
@@ -302,10 +313,13 @@ export const PRODUCTS: Product[] = [
     description: SEASONAL_DESCRIPTION,
     sizes: ADULT_SIZES,
     colors: printfulColors('crewneck', {
+      'Light Blue': 'black',
       Black: 'white',
       Navy: 'white',
       'Forest Green': 'white',
       'Sport Grey': 'black',
+      'Light Pink': 'black',
+      Sand: 'black',
     }),
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.crewneck.productId,

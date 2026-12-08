@@ -17,10 +17,12 @@ If the submit fails (Printful down, bad address, no active batch), nothing is lo
 
 A monthly sponsor can order another shirt with their own number from the card on their kid's page (`ReorderShirtCard`, `/api/sponsor/portal-purchase`, `order_type: 'portal_repeat'`). It prints at Printful like any tee, with these differences:
 
+- The number is the one the sponsor holds: `sponsorships.claimed_shirt_number`, falling back to the kid's own number only for rows from before claims were recorded (`src/lib/reorder-number.ts`). The card sends the number it showed and the route refuses a mismatch before checkout.
 - The Stripe webhook writes the row with the number already on it, and `REORDER_NOTE` (`+reorder`) on the first line of its notes. `submitPrintfulOrder` never assigns a number to a row that already has one, and refuses a reorder row that has none.
+- A reorder row shares its number with the first shirt's row, so migration 0026 leaves reorder rows out of the one-Printful-row-per-number index. Without 0026 the insert is refused; the webhook then emails Kevin ("Fulfillment write FAILED") instead of treating it as a Stripe retry.
 - The packing slip and the shipped email are the short reorder versions: same number, same kid, no reveal steps, no letter, no monthly ask.
 - The drip does not restart when it ships.
-- A canceled reorder keeps its number on the row, so a Retry prints the same number. The number never goes back to the pool.
+- A canceled reorder keeps its number on the row and the number never goes back to the pool. The canceled row is finished (no Retry): Kevin refunds in Stripe, and the sponsor can order again from the card, which makes a new row.
 - The number's page stays open while the reorder prints.
 - Meadow has no youth sizes at Printful. The card does not offer them and the route rejects them before checkout.
 

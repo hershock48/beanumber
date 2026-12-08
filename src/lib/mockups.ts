@@ -27,6 +27,11 @@
  * back file so the sample number matches across colors. They were
  * matched by eye to the old photos, not to a printed piece.
  *
+ * Light Pink, Light Blue and Sand (2026-12-08) for the hoodie, crewneck
+ * and long sleeve come from the saved templates: 111451233 hoodie (its
+ * back file is now the 0305 one), 111528791 crewneck (the black-ink
+ * template) and 111451011 long sleeve each hold those three colors.
+ *
  * The tote photos are Printful's "Women's" mockups (a person carrying the
  * bag), not the flat ones, which read as a drawing.
  *
@@ -72,9 +77,9 @@ const HAVE: Record<string, string[] | true> = {
   sky: true,
   gold: true,
   'gold-long-sleeve': true,
-  'long-sleeve': ['Black', 'Navy', 'Forest Green', 'White'],
-  hoodie: ['Black', 'Navy', 'Forest Green', 'Sport Grey'],
-  crewneck: ['Black', 'Navy', 'Forest Green', 'Sport Grey'],
+  'long-sleeve': ['Black', 'Navy', 'Forest Green', 'White', 'Light Pink', 'Light Blue', 'Sand'],
+  hoodie: ['Black', 'Navy', 'Forest Green', 'Sport Grey', 'Light Pink', 'Light Blue', 'Sand'],
+  crewneck: ['Black', 'Navy', 'Forest Green', 'Sport Grey', 'Light Pink', 'Light Blue', 'Sand'],
   'youth-hoodie': ['Black', 'Navy', 'Sport Grey', 'Light Pink', 'Carolina Blue'],
   'youth-crewneck': ['Black', 'Navy', 'Sport Grey'],
   'toddler-tee': ['Black', 'Pink', 'Blue', 'White'],

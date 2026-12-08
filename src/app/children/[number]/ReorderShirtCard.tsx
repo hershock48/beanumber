@@ -112,6 +112,7 @@ export function ReorderShirtCard({
           shirtId: color,
           size,
           color: colorDef.name,
+          shirtNumber,
           returnTo,
         }),
       });
