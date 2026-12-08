@@ -866,6 +866,7 @@ export default function ShirtsPageContent() {
                       width={200}
                       height={200}
                       sizes="(min-width: 640px) 100px, 22vw"
+                      loading="eager"
                       className="w-full h-auto aspect-square object-contain p-1"
                     />
                   )}
