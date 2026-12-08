@@ -829,9 +829,10 @@ export default function ShirtsPageContent() {
   const jumps = [
     // Sky, so the first photo on the page is a woman: about four in five
     // buyers whose name tells are women (2026-12-08), and the other jump
-    // photos are a man and a boy.
+    // photos are a man and a boy. Each shelf shows its face piece (the
+    // hoodie for "Warmer"; it was the Gold Edition tee until 2026-12-08).
     { href: '#tees', label: 'Tees', photo: mockupPhoto('sky', null, 'front') },
-    ...shelves.map(s => ({ href: `#shelf-${s.key}`, label: s.jump, photo: shelfPhoto(s.products) })),
+    ...shelves.map(s => ({ href: `#shelf-${s.key}`, label: s.jump, photo: shelfPhoto(s.products, s.face) })),
   ];
 
   return (
