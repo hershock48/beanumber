@@ -307,7 +307,8 @@ function PieceTile({ product, onOpen }: { product: Product; onOpen: (id: string)
             justAdded ? 'bg-[#2a7a2a] text-white' : 'bg-[#D4A843] text-[#0d0d0d] hover:bg-[#c49a3a]'
           }`}
         >
-          {justAdded ? 'Added' : 'Add to order'}
+          <span aria-hidden>{justAdded ? 'Added' : 'Add to order'}</span>
+          <span className="sr-only">{justAdded ? `Added: ${product.name}` : `Add to order: ${product.name}`}</span>
         </button>
       ) : (
         <button
@@ -331,11 +332,19 @@ function PieceTile({ product, onOpen }: { product: Product; onOpen: (id: string)
  */
 function PieceDialog({ product, onClose }: { product: Product | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  // A press that began on the dimmed page. A drag that starts inside
+  // the piece and ends outside it (selecting text) is not a close.
+  const pressedOutside = useRef(false);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (product && !el.open) el.showModal();
+    if (product && !el.open) {
+      el.showModal();
+      // Start on the close button, not on the scrolling panel.
+      closeRef.current?.focus({ preventScroll: true });
+    }
     if (!product && el.open) el.close();
     // The page behind stays put while the piece is open.
     document.documentElement.style.overflow = product ? 'hidden' : '';
@@ -352,8 +361,12 @@ function PieceDialog({ product, onClose }: { product: Product | null; onClose: (
       onClose={() => {
         if (product) onClose();
       }}
+      onPointerDown={e => {
+        pressedOutside.current = e.target === ref.current;
+      }}
       onClick={e => {
-        if (e.target === ref.current) onClose();
+        if (e.target === ref.current && pressedOutside.current) onClose();
+        pressedOutside.current = false;
       }}
       className="fixed inset-0 m-0 p-0 w-full h-full max-w-none max-h-none bg-transparent backdrop:bg-black/55 open:flex items-end md:items-center justify-center"
     >
@@ -369,6 +382,7 @@ function PieceDialog({ product, onClose }: { product: Product | null; onClose: (
               </p>
             </div>
             <button
+              ref={closeRef}
               type="button"
               onClick={onClose}
               aria-label="Close"
@@ -396,6 +410,13 @@ const SHELVES: { key: NonNullable<Product['shelf']>; eyebrow: string; heading: s
   { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids' },
 ];
 
+/** Columns past two-across, picked so a shelf of four or five leaves no piece alone on a row where it fits. */
+function cols(count: number): string {
+  if (count === 4) return 'md:grid-cols-4';
+  if (count === 5) return 'md:grid-cols-3 lg:grid-cols-5';
+  return 'md:grid-cols-3 lg:grid-cols-4';
+}
+
 /** The shelves with something to sell, in page order. The shop's jump row reads this too. */
 export function openShelves() {
   // The colorway tees have their own card above, even once they print
@@ -419,9 +440,13 @@ export function SeasonalDrop() {
   useEffect(() => {
     const ids = new Set(openShelves().flatMap(s => s.products.map(p => p.id)));
     const sync = () => {
-      const id = decodeURIComponent(window.location.hash.slice(1));
+      // Read as written: piece ids are plain letters, and decoding a
+      // stray "%" in someone's link would throw and take the page down.
+      const id = window.location.hash.slice(1);
       setOpenId(ids.has(id) ? id : null);
-      if (!ids.has(id)) pushed.current = false;
+      // Ours to go Back from only when this entry is one open() made
+      // (Back then Forward lands on it again).
+      pushed.current = ids.has(id) && window.history.state?.piece === id;
     };
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address bar only exists in the browser
     sync();
@@ -460,11 +485,14 @@ export function SeasonalDrop() {
         <section key={shelf.key} id={`shelf-${shelf.key}`} className="scroll-mt-20 px-5 pt-12 pb-14 md:pt-16 md:pb-20 border-t border-[#e8e0d4]">
           <div className="max-w-6xl mx-auto">
             <p className="text-xs font-bold text-[#8a6a1a] uppercase tracking-[0.3em] mb-2 text-center">{shelf.eyebrow}</p>
-            <h2 className="text-2xl md:text-4xl text-[#0d0d0d] mb-8 md:mb-10 text-center" style={{ ...LORA, fontWeight: 600 }}>
+            <h2 className="text-2xl md:text-4xl text-[#0d0d0d] mb-2 text-center" style={{ ...LORA, fontWeight: 600 }}>
               {shelf.heading}
             </h2>
-            {/* Five pieces sit in one row on a wide screen, so none is left alone on a second. */}
-            <ul className={`grid grid-cols-2 md:grid-cols-3 ${shelf.products.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-x-4 gap-y-10 md:gap-x-6`}>
+            {/* Said once per shelf, so a piece added from its tile is no shipping surprise in the cart. */}
+            <div className="text-center mb-4 md:mb-6">
+              <ShippingNote />
+            </div>
+            <ul role="list" className={`grid grid-cols-2 ${cols(shelf.products.length)} gap-x-4 gap-y-10 md:gap-x-6`}>
               {shelf.products.map(p => (
                 <PieceTile key={p.id} product={p} onOpen={open} />
               ))}

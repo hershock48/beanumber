@@ -420,9 +420,19 @@ function TeeCard() {
   useEffect(() => {
     // Runs on arrival and again when the address changes while the page is
     // open, so a color link followed from this page still switches the card.
+    // The color the address last asked for. Opening and closing a piece
+    // below comes back to the same address, and that must not undo a
+    // color the shopper picked by hand since.
+    let applied: string | null = null;
     const sync = () => {
       const named = SHIRTS_SOURCE.find(s => s.id === window.location.hash.slice(1));
-      if (!named) return;
+      if (!named) {
+        // Somewhere else on the page: the next color link counts again.
+        applied = null;
+        return;
+      }
+      if (named.id === applied) return;
+      applied = named.id;
       setShirt(named);
       const sizes = getProduct(named.id)?.sizes ?? [];
       setSelectedSize(prev => (prev && sizes.length > 0 && !sizes.includes(prev) ? null : prev));
