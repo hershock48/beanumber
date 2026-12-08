@@ -170,7 +170,7 @@ export function BANNavigationClient({
   // reinforces the brand mechanic (shirts → number → kid)
   // instead of presenting a parallel directory surface.
   const navLinks = [
-    { href: '/shirts', label: 'Shirts' },
+    { href: '/shirts', label: 'Shop' },
     // "My campus" is the signed-in home base. Renamed 2026-07-06 from
     // "Your kids" — the page had already outgrown the label (campus
     // snapshot + newsletter + monthly stats + kid cards). "My campus"

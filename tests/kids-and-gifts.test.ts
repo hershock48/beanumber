@@ -24,7 +24,7 @@ for (const id of NEW) {
   const p = getProduct(id);
   assert.ok(p, id);
   assert.equal(p.fulfillment, 'printful', id);
-  assert.equal(p.available, false, `${id} is hidden until Kevin sets the price`);
+  assert.equal(p.available, true, `${id} is on sale (Kevin, 2026-12-07)`);
   assert.ok(p.shelf === 'kids' || p.shelf === 'gifts', id);
   assert.ok(p.detail, `${id} has its own detail line`);
   for (const c of p.colors) for (const z of p.sizes) assert.equal(typeof c.printfulVariants?.[z], 'number', `${id} ${c.name} ${z}`);
