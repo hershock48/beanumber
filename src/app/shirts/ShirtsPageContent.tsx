@@ -827,7 +827,10 @@ export default function ShirtsPageContent() {
   const shelves = openShelves();
   const hasPieces = shelves.length > 0;
   const jumps = [
-    { href: '#tees', label: 'Tees', photo: mockupPhoto('onyx', null, 'front') },
+    // Sky, so the first photo on the page is a woman: about four in five
+    // buyers whose name tells are women (2026-12-08), and the other jump
+    // photos are a man and a boy.
+    { href: '#tees', label: 'Tees', photo: mockupPhoto('sky', null, 'front') },
     ...shelves.map(s => ({ href: `#shelf-${s.key}`, label: s.jump, photo: shelfPhoto(s.products) })),
   ];
 

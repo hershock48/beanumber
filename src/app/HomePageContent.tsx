@@ -226,50 +226,70 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
             small laptop (1366 by 768). Measured 2026-12-08: the first
             cut put Get a Shirt at the bottom edge of a phone and the
             number box below it. */}
-        <div className="relative z-10 max-w-4xl mx-auto px-5 pt-5 pb-16 md:pt-8 md:pb-14 text-center">
+        <div className="relative z-10 max-w-4xl mx-auto px-5 pt-2 pb-16 md:pt-8 md:pb-14 text-center">
           {/* The product, first thing on the page (Kevin, 2026-12-08):
               the back of a shirt with its number, next to a kid's face.
-              This sat where a large logo used to be; the logo is in the
-              header already. The shirt is the shop's own sample photo.
-              The kid is the featured kid below, and the line under the
-              pair says "a kid like", never that this sample number is
-              theirs. The kid's photo is not a link: nobody picks a kid. */}
-          <div className="flex items-stretch justify-center gap-3 sm:gap-4 mb-2.5 sm:mb-3">
-            <ShopLink
-              spot="hero-photo"
-              aria-label="See the shirts"
-              className="group relative block w-[96px] sm:w-[128px] aspect-[4/5] overflow-hidden bg-[#fffdf8] shadow-2xl"
-            >
-              <Image
-                src="/shirts/mockups/onyx-back.webp"
-                alt="The back of a Be A Number shirt, with its number printed under the design"
-                fill
-                priority
-                sizes="(min-width: 640px) 128px, 96px"
-                className="object-cover scale-[1.75] origin-[50%_30%] transition-transform duration-500 group-hover:scale-[1.85]"
-              />
-              <span className="absolute inset-x-0 bottom-0 bg-[#0d0d0d]/80 py-1.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843]">
-                A Number
-              </span>
-            </ShopLink>
+              One framed print holding both photos, with an arrow from
+              the number to the kid, because two loose tiles over the
+              background photo read as stickers (Kevin, same day). The
+              shirt photo is its own tight crop, saved at full size: the
+              first cut stretched a small shop photo and it was blurry.
+              The sample number on the shirt, 0305, belongs to no kid.
+              The line under the print says "a kid like", never that
+              this number is theirs. The kid's photo is not a link:
+              nobody picks a kid. */}
+          <div className="relative mx-auto mb-2 sm:mb-4 w-fit bg-[#FFF8F0] p-[5px] sm:p-2 shadow-[0_20px_45px_-12px_rgba(0,0,0,0.75)]">
+            <div className="flex gap-1.5 sm:gap-2">
+              <figure className="w-[min(96px,15vh)] sm:w-[clamp(84px,calc(26vh_-_75px),150px)] lg:w-[clamp(84px,calc(26vh_-_75px),196px)]">
+                <ShopLink
+                  spot="hero-photo"
+                  aria-label="See the shirts"
+                  className="group relative block aspect-[4/5] overflow-hidden bg-[#efe4d0]"
+                >
+                  <Image
+                    src="/images/homepage/number-back-pink.webp"
+                    alt="A woman seen from behind in a pink Be A Number shirt. The back reads Change the World, with the number 0305 under the design."
+                    fill
+                    priority
+                    sizes="(min-width: 1024px) 196px, (min-width: 640px) 150px, 96px"
+                    className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                  />
+                </ShopLink>
+                <figcaption className="pt-1 sm:pt-1.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] text-[#0d0d0d]">
+                  A Number
+                </figcaption>
+              </figure>
+              {featuredKid && (
+                <figure className="w-[min(96px,15vh)] sm:w-[clamp(84px,calc(26vh_-_75px),150px)] lg:w-[clamp(84px,calc(26vh_-_75px),196px)]">
+                  <div className="relative aspect-[4/5] overflow-hidden bg-[#f5f0e8]">
+                    <img
+                      src={featuredKid.photo_url as string}
+                      alt={featuredKid.display_name || featuredKid.first_name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <figcaption className="pt-1 sm:pt-1.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] text-[#0d0d0d]">
+                    A Kid
+                  </figcaption>
+                </figure>
+              )}
+            </div>
             {featuredKid && (
-              <div className="relative w-[96px] sm:w-[128px] aspect-[4/5] overflow-hidden bg-[#f5f0e8] shadow-2xl">
-                <img
-                  src={featuredKid.photo_url as string}
-                  alt={featuredKid.display_name || featuredKid.first_name}
-                  className="w-full h-full object-cover"
-                />
-                <span className="absolute inset-x-0 bottom-0 bg-[#0d0d0d]/80 py-1.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843]">
-                  A Kid
-                </span>
-              </div>
+              <span
+                aria-hidden="true"
+                className="absolute left-1/2 top-[43%] -translate-x-1/2 -translate-y-1/2 flex h-6 w-6 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-[#D4A843] text-[#0d0d0d] ring-2 ring-[#FFF8F0] shadow-md"
+              >
+                <svg viewBox="0 0 16 16" className="h-3 w-3 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 8h10M9 4l4 4-4 4" />
+                </svg>
+              </span>
             )}
           </div>
 {/* Stays on phones too: the shirt in the photo is a sample
               with a sample number, and "a kid like" is what keeps it
               from reading as this kid's number. "Every shirt", not
               "every piece": a mug's number is on its side. */}
-          <p className="text-[13px] sm:text-sm text-[#FFF8F0]/80 mb-4 sm:mb-5 max-w-xl mx-auto leading-snug">
+          <p className="text-[13px] sm:text-sm text-[#FFF8F0]/80 mb-2.5 sm:mb-5 max-w-xl mx-auto leading-snug">
             <span className="hidden sm:inline">Every shirt has a Number on the back. </span>
             {featuredKid
               ? `Every Number belongs to a kid like ${featuredKid.first_name}.`
@@ -277,7 +297,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
           </p>
 
           <h1
-            className="text-[2rem] sm:text-5xl lg:text-6xl text-[#FFF8F0] mb-3 md:mb-4 leading-[1.15] tracking-tight"
+            className="text-[2rem] sm:text-5xl lg:text-6xl text-[#FFF8F0] mb-2 md:mb-4 leading-[1.15] tracking-tight"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
             One shirt. One kid.<br />
@@ -295,7 +315,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
               known expenses (a coffee, a vending machine) instead of
               comparing against big ones. One clause, biggest cheap
               lift from the 2026-07-16 conversion audit. */}
-          <p className="text-base md:text-lg text-[#FFF8F0]/80 mb-5 md:mb-6 max-w-xl mx-auto leading-snug italic">
+          <p className="text-base md:text-lg text-[#FFF8F0]/80 mb-4 md:mb-6 max-w-xl mx-auto leading-snug italic">
             The number is how you meet them.<br />
             $25 a month, about 83&cent; a day, is how you stay.
           </p>
