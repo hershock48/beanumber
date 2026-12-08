@@ -25,6 +25,10 @@ export const SHOP_EVENTS = [
   'home_view',
   'home_shop_click',
   'home_number_find',
+  // The printable gift card at /gift/card (2026-12-08): opened, and
+  // the Print button pressed.
+  'gift_card_view',
+  'gift_card_print',
 ] as const;
 export type ShopEvent = (typeof SHOP_EVENTS)[number];
 

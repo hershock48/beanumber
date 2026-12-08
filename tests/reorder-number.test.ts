@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { reorderNumber } from '../src/lib/reorder-number';
+import { canReorderNumber, reorderNumber } from '../src/lib/reorder-number';
 import { SESSION_ITEM_INDEX, isSessionRetryConflict, isUniqueViolation } from '../src/lib/fulfillment-conflict';
 
 // The number a reorder prints is the number the sponsor holds.
@@ -18,6 +18,36 @@ assert.deepEqual(reorderNumber({ claimed: 0, childNumber: -3 }), { ok: false, re
 assert.deepEqual(reorderNumber({ claimed: 2.5, childNumber: null }), { ok: false, reason: 'none' });
 // A bad claimed value does not hide a good kid number.
 assert.deepEqual(reorderNumber({ claimed: 0, childNumber: 17 }), { ok: true, number: 17 });
+
+// A holder who went monthly: the Holder row has the claim (#70), the
+// Active row is tied to the kid (#18) and has none. The number is 70 on
+// either row, and the kid's own number is never offered.
+assert.deepEqual(reorderNumber({ claimed: null, heldByBuyer: [70], childNumber: 18, shown: 70 }), { ok: true, number: 70 });
+assert.deepEqual(reorderNumber({ claimed: null, heldByBuyer: [70], childNumber: 18, shown: 18 }), { ok: false, reason: 'mismatch', held: 70 });
+assert.deepEqual(reorderNumber({ claimed: null, heldByBuyer: [70], childNumber: 18 }), { ok: true, number: 70 });
+// A co-sponsor: tied to kid #17, no claim of their own, and #17 is
+// someone else's. They never get the other person's number.
+assert.deepEqual(
+  reorderNumber({ claimed: null, heldByBuyer: [], childNumber: 17, childNumberClaimedByOther: true, shown: 17 }),
+  { ok: false, reason: 'not-holder' }
+);
+// A co-sponsor who holds a number of their own is pointed at it.
+assert.deepEqual(
+  reorderNumber({ claimed: null, heldByBuyer: [50], childNumber: 17, childNumberClaimedByOther: true, shown: 17 }),
+  { ok: false, reason: 'mismatch', held: 50 }
+);
+// Two numbers held: either one prints, on whichever row was posted.
+assert.deepEqual(reorderNumber({ claimed: 70, heldByBuyer: [70, 230], childNumber: 18, shown: 230 }), { ok: true, number: 230 });
+assert.deepEqual(reorderNumber({ claimed: null, heldByBuyer: [70, 230], childNumber: 18 }), { ok: false, reason: 'none' });
+// The list can carry blanks and repeats.
+assert.deepEqual(reorderNumber({ claimed: null, heldByBuyer: [null, 70, 70, undefined], childNumber: 18, shown: 70 }), { ok: true, number: 70 });
+
+// The card on the kid page follows the same rule.
+assert.equal(canReorderNumber({ pageNumber: 70, heldByViewer: [70], claimedByOther: false }), true);
+assert.equal(canReorderNumber({ pageNumber: 18, heldByViewer: [70], claimedByOther: false }), false);
+assert.equal(canReorderNumber({ pageNumber: 17, heldByViewer: [], claimedByOther: true }), false);
+assert.equal(canReorderNumber({ pageNumber: 17, heldByViewer: [], claimedByOther: false }), true);
+assert.equal(canReorderNumber({ pageNumber: 17, heldByViewer: [null, undefined], claimedByOther: false }), true);
 
 // Only the "this checkout item already has its row" refusal is a retry.
 const pg = (constraint_name: string | undefined, message = '') => Object.assign(new Error(message), { code: '23505', constraint_name });

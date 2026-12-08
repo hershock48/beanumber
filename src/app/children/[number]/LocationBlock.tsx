@@ -75,8 +75,8 @@ export function LocationBlock() {
             directly.
           </p>
           <p className="mt-3 text-[13px] text-[#888]">
-            The kids you sponsor live within walking distance of the campus
-            and attend classes here every day.{' '}
+            The kids live within walking distance of the campus and
+            attend classes here every day.{' '}
             <a
               href="/founder"
               className="text-[#D4A843] font-semibold underline decoration-[#D4A843]/40 underline-offset-2 hover:decoration-[#D4A843]"

@@ -67,6 +67,7 @@ import {
   getDonorByStripeCustomerId,
   getSotmHistoryForChild,
   getNoteThreadForSponsorAndChild,
+  numberHolding,
   type SotmHistoryEntry,
   type NoteThreadEntry,
 } from '@/lib/db/queries';
@@ -74,7 +75,9 @@ import { AwardsTimeline } from './AwardsTimeline';
 import { SendNoteComposer } from './SendNoteComposer';
 import { NotesThread } from './NotesThread';
 import { PenpalBox } from './PenpalBox';
+import { PenpalBoxSponsorCta } from './PenpalBoxSponsorCta';
 import { ReorderShirtCard } from './ReorderShirtCard';
+import { canReorderNumber } from '@/lib/reorder-number';
 import {
   getViewerWriteStatus,
   hasSentChristmasCard,
@@ -1443,6 +1446,25 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
   // notes fetch can be included as a fourth peer.
   const viewerEmailForThread = await getViewerEmail();
 
+  // The reorder card is for whoever HOLDS this number. A sponsor who
+  // holds a different number, or a co-sponsor of a kid whose number is
+  // someone else's, does not get it here (src/lib/reorder-number.ts;
+  // the route checks again before any charge). A failed read hides the
+  // card: no card is better than one that takes an order it will refuse.
+  let viewerCanReorder = false;
+  if (child.viewer_is_sponsor && viewerEmailForThread && !isNaN(num)) {
+    try {
+      const holding = await numberHolding(viewerEmailForThread, num);
+      viewerCanReorder = canReorderNumber({
+        pageNumber: num,
+        heldByViewer: holding.held,
+        claimedByOther: holding.claimedByOther,
+      });
+    } catch (err) {
+      console.warn('[kid page] reorder check failed:', err);
+    }
+  }
+
   // Christmas card box (ChristmasGiftCard): the holder or a sponsor of
   // this number writes the kid a card; signed-out visitors get a
   // sign-in link; anyone signed in for a different number gets none.
@@ -1649,7 +1671,10 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             Skipped for departed kids so the memorial page frame
             stays clean. */}
         {!child.departed_at && dedication && (
-          <AnonStripShimmer shirtNumber={Number(number)}>
+          <AnonStripShimmer
+            shirtNumber={Number(number)}
+            skipReveal={!!child.viewer_is_sponsor || !!child.viewer_is_holder || metInEmail}
+          >
             <NumberDedicationCard
               dedication={dedication}
               shirtNumber={Number(number)}
@@ -1676,7 +1701,13 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               </Link>
             </div>
           ) : child.viewer_is_holder ? (
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 py-3 border-y border-[#e8e0d4] mb-8">
+            /* Holder strip. Until 2026-12-08 it only said the number
+               was theirs: the holder, signed in on their own kid's
+               page, met no $25 ask until far below the photo and bio.
+               The ask now rides the strip, quiet, beside the way to
+               their campus. A number a group holds (dedication) gets
+               no ask here. */
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 py-3 border-y border-[#e8e0d4] mb-8">
               <div>
                 <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mr-3">
                   {justSignedIn ? 'You own this number' : 'Signed in'}
@@ -1685,14 +1716,30 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
                   {justSignedIn
                     ? `#${number} is yours. ${firstName} too.`
                     : `Welcome back. ${firstName} is yours.`}
+                  {!dedication && child.correspondence_record_id && child.child_id
+                    ? ' $25 a month is how you stay.'
+                    : ''}
                 </span>
               </div>
-              <Link
-                href="/me"
-                className="text-sm font-bold text-[#D4A843] hover:underline whitespace-nowrap"
-              >
-                Your campus &rarr;
-              </Link>
+              <div className="flex items-center gap-x-4 gap-y-2 flex-wrap flex-shrink-0">
+                {!dedication && child.correspondence_record_id && child.child_id && (
+                  <PenpalBoxSponsorCta
+                    firstName={firstName}
+                    childRecordId={child.correspondence_record_id}
+                    childId={child.child_id}
+                    childDisplayName={displayName}
+                    variant="holder"
+                    pageNumber={Number(number)}
+                    compact
+                  />
+                )}
+                <Link
+                  href="/me"
+                  className="text-sm font-bold text-[#D4A843] hover:underline whitespace-nowrap"
+                >
+                  Your campus &rarr;
+                </Link>
+              </div>
             </div>
           ) : dedication ? null : (
             /* Anon strip — 2026-07-12 rebuild. Serves TWO audiences in
@@ -1715,7 +1762,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
                it also hides the strip during the reveal moment — the
                opacity gate is what keeps the strip from bleeding
                through the RevealOverlay curtain on first visit. */
-            <AnonStripShimmer shirtNumber={Number(number)}>
+            <AnonStripShimmer shirtNumber={Number(number)} skipReveal={metInEmail}>
             <div className="py-3 md:py-4 border-y border-[#e8e0d4] mb-8">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-6">
                 <div className="text-[15px] leading-snug text-[#333]">
@@ -2507,6 +2554,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             reorder is a perk that appears once they're monthly. */}
         {!child.departed_at &&
           child.viewer_is_sponsor &&
+          viewerCanReorder &&
           child.sponsor_code && (
             <ReorderShirtCard
               firstName={firstName}

@@ -1,6 +1,24 @@
 # Project state
 
-Last updated: September 14, 2026.
+Last updated: December 8, 2026.
+
+## 2026-12-08: the shop prints at Printful, and the home page sells it
+
+This file said nothing about the shop past September. What is true now:
+
+- **Every order prints at Printful.** The four tees, 13 more pieces (hoodies, long sleeves, crewnecks, kids, gifts) and same-number reorders. Only market booth sales are still pressed by hand. Orders land in Printful as drafts that Kevin confirms; Printful charges his wallet or card at that moment. The whole flow is written up in `docs/printful.md`.
+- **The shop** (`/shirts`) is tiles in a grid; a tile opens the piece in a pop-up. Light Pink, Light Blue and Sand joined the hoodie, crewneck and long sleeve on this date.
+- **The home page** shows a shirt back beside a kid's face, two doors of the same size (Get a Shirt, Have a Number?), four tiles into the shop, a section for the $25 a month, and a count of Numbers out in the world (a number someone has claimed or that is written on an order; 97 on this date). The gold header button is Shop. The quote is still St. John Bosco: a real sponsor's sentence goes in `src/lib/home-proof.ts` when Kevin has one with their OK.
+- **Counting.** `shop_events` records shop steps and, since this date, home page visits and which button sent someone to the shop. Read it at `/admin/shop`.
+- **A Christmas order-by line** (`src/lib/arrive-by.ts`) shows until the cut-off, then an after-Christmas line, then nothing after December 25. Next year it needs new dates.
+- **A printable gift card** (`/gift/card`): one page to hand over while a gift is being made. It shows no number. The after-Christmas line links to it, and the order confirmation page links to it all year. Opens and prints are counted at `/admin/shop`.
+- **Who is in the photos.** About four in five buyers whose first name tells are women (58 names usually given to women, 15 to men, 10 unclear, 64 people with no name on file, read on this date). Sky and Blossom are now on a woman; Onyx, Meadow, the hoodie and the long sleeve are on men; the crewneck is on a woman. The home page's shirt photo is a woman's back.
+- **Holders who never typed a number in:** 55 people (57 rows) on this date, all from June to September, 13 of them marked as paying the $25 a month. 52 are in no email sequence, so nothing has ever asked them to type it in. Enrolling them is a change to live data and sends email, so it waits on Kevin's word.
+- **Going monthly from the kid page** (the same date, after a review of the page as a holder sees it). The thank-you page (`/sponsor/welcome`) reads the finished checkout, names the kid and links back to their page; someone who paid without signing in gets a sign-in link instead, because the page would otherwise greet them as a stranger. Backing out of payment returns to the kid page. `/api/create-sponsor-checkout` refuses a second monthly for the same person and kid (`src/lib/sponsor-checkout-guard.ts`). A signed-in holder's top strip carries the $25 ask. The strip that names the kid waits for Hold to Meet. Not built: signing a payer in automatically after Stripe (a new way to sign in, so it waits for Kevin's OK).
+- **Kevin's order email** now has a "Made by" row: per piece, whether Printful has it, the number, and a red line when it did not go through.
+- **"Penpal" is allowed everywhere** (Kevin, the same date). `voice.md` no longer keeps the word out of marketing. His line stays verbatim: "You get a penpal, monthly photos, report cards, and campus updates." Open for him: `child_updates` shows no photo update posted for any kid since June 2026, so "monthly photos" is a promise the record does not back.
+- **Migrations:** 0026 (reorders share a number) was applied to production on this date. 0025 (tables locked to the website) is applied too, but its pull request (39) is not merged. This note does not vouch for older ones; check the database before assuming.
+- **Not proven yet:** no Printful order has been submitted, no printed piece has been seen, the reorder has not run end to end, and the after-purchase monthly ask has not run on a real payment.
 
 ## 2026-09-14: Airtable is out of the codebase
 

@@ -14,7 +14,7 @@
  *     strings.
  */
 
-import { and, desc, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import { db } from './client';
 import { BAN_INBOX_EMAILS } from '../number-status-rules';
 import {
@@ -308,6 +308,48 @@ export async function getViewerSponsorships(viewerEmail: string) {
         )
       )
     );
+}
+
+/**
+ * Who holds what, for the reorder card (src/lib/reorder-number.ts).
+ * `held` is every number this email has claimed on an Active or Holder
+ * row. `claimedByOther` says whether `number` is claimed by a different
+ * email. An empty email holds nothing. Our own inbox's holds are left
+ * out of `claimedByOther`: they block nobody (number-status-rules.ts).
+ */
+export async function numberHolding(
+  email: string | null | undefined,
+  number: number | null | undefined
+): Promise<{ held: number[]; claimedByOther: boolean }> {
+  const emailLower = (email || '').trim().toLowerCase();
+  const live = inArray(sponsorships.status, ['Active', 'Holder']);
+  const held = emailLower
+    ? (
+        await db
+          .selectDistinct({ n: sponsorships.claimedShirtNumber })
+          .from(sponsorships)
+          .where(and(live, isNotNull(sponsorships.claimedShirtNumber), sql`lower(${sponsorships.sponsorEmail}) = ${emailLower}`))
+      )
+        .map(r => r.n)
+        .filter((n): n is number => typeof n === 'number')
+    : [];
+  let claimedByOther = false;
+  if (typeof number === 'number' && Number.isInteger(number) && number > 0) {
+    const others = await db
+      .select({ id: sponsorships.id })
+      .from(sponsorships)
+      .where(
+        and(
+          live,
+          eq(sponsorships.claimedShirtNumber, number),
+          sql`lower(${sponsorships.sponsorEmail}) <> ${emailLower}`,
+          notInArray(sql`lower(${sponsorships.sponsorEmail})`, [...BAN_INBOX_EMAILS])
+        )
+      )
+      .limit(1);
+    claimedByOther = others.length > 0;
+  }
+  return { held, claimedByOther };
 }
 
 export async function getSponsorshipBySponsorCode(code: string) {
@@ -783,7 +825,12 @@ export async function findNewslettersDueToSend(limit = 20) {
       and(
         eq(newsletters.status, 'Scheduled'),
         isNotNull(newsletters.sendDate),
-        sql`${newsletters.sendDate} <= ${now}`
+        // lte(), never a raw sql`... <= ${now}`: the database driver
+        // cannot send a bare Date inside raw SQL, and this job failed
+        // every morning with "argument must be of type string ...
+        // Received an instance of Date" (seen in the live logs,
+        // 2026-12-08). No newsletter was waiting, so none was missed.
+        lte(newsletters.sendDate, now)
       )
     )
     .orderBy(newsletters.sendDate)
@@ -1700,17 +1747,27 @@ export async function getExploreKids(args: {
 /**
  * Numbers out in the world, for the home page (2026-12-08).
  *
- * One sponsorship row is made for each number someone holds, so this
- * counts the rows that are a holder's ("Holder") or a monthly
- * sponsor's ("Active"). Cancelled and never-finished rows are left
- * out. A few Active rows are sponsors who added a second kid without
- * a shirt, so the count can run a handful above the shirts actually
- * out; it is shown as "Numbers held", which is true of every row.
+ * A number counts once if someone has claimed it (typed it in) or it is
+ * written on an order. That is every number we can point to: 97 on the
+ * day this was written.
+ *
+ * The first cut counted sponsorship rows (164) and ran high. A holder
+ * who went monthly has two rows, a co-sponsor's row holds no number,
+ * and 59 rows had no number at all. This runs low if anything: a shirt
+ * handed over with no order row and never typed in is not counted.
+ * Our own inbox's holds are left out; they are not out in the world.
  */
-export async function countNumbersHeld(): Promise<number> {
-  const rows = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(sponsorships)
-    .where(inArray(sponsorships.status, ['Active', 'Holder']));
-  return rows[0]?.n ?? 0;
+export async function countNumbersOut(): Promise<number> {
+  const inbox = BAN_INBOX_EMAILS[0] ?? '';
+  const rows = await db.execute<{ n: number }>(sql`
+    select count(*)::int as n from (
+      select claimed_shirt_number as n from sponsorships
+       where status in ('Active', 'Holder')
+         and claimed_shirt_number is not null
+         and lower(sponsor_email) <> ${inbox}
+      union
+      select order_number from fulfillments where order_number is not null
+    ) numbers
+  `);
+  return Number(rows[0]?.n ?? 0);
 }

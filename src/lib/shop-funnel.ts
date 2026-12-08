@@ -34,7 +34,7 @@ export const HOME_SPOTS: Record<string, string> = {
   'hero-button': 'Get a Shirt, top of the page',
   'hero-photo': 'Shirt photo, top of the page',
   'tile-tees': 'Shop tile: Tees',
-  'tile-drop': 'Shop tile: Warmer',
+  'tile-drop': 'Shop tile: Hoodies and long sleeves',
   'tile-gifts': 'Shop tile: Gifts',
   'tile-kids': 'Shop tile: Kids',
   monthly: 'The $25 a month section',
@@ -42,6 +42,7 @@ export const HOME_SPOTS: Record<string, string> = {
   roster: 'Under the row of kids',
   'roster-empty': 'When no kids are shown',
   'final-button': 'Get a Shirt, bottom of the page',
+  header: 'Shop button in the header',
 };
 
 export interface SpotCount {
@@ -63,6 +64,18 @@ export function homeLines(counts: EventCounts): FunnelLine[] {
     { label: 'Opened the home page', value: `${opened}` },
     { label: 'Went on to the shop', value: `${toShop}`, note: pct(toShop) },
     { label: 'Typed a number into Find', value: `${found}`, note: pct(found) },
+  ];
+}
+
+/** The printable gift card (/gift/card): how many opened it and how many pressed Print. */
+export function giftCardLines(counts: EventCounts): FunnelLine[] {
+  const of = (e: ShopEvent): EventCount => counts[e] ?? { times: 0, people: 0, withMonthly: 0 };
+  const opened = of('gift_card_view').people;
+  const printed = of('gift_card_print').people;
+  const s = share(printed, opened);
+  return [
+    { label: 'Opened the gift card', value: `${opened}` },
+    { label: 'Pressed Print', value: `${printed}`, note: s ? `${s} of those who opened it` : undefined },
   ];
 }
 

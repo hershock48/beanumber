@@ -108,13 +108,14 @@ export function RelationshipCard({
           shirtAssigned={viewerLooksLikeBuyer}
           existingCustomerId={existingCustomerId}
           buyerEmail={buyerEmail}
+          pageNumber={shirtNumber}
         />
       )}
 
       <p className="text-xs text-[#999] mt-3">
-        Your monthly $25 goes to the pool that funds the whole campus
-        : school, meals, the on-site clinic, teachers&rsquo;
-        salaries. {firstName} is the face you stay close to.
+        Your monthly $25 goes to the pool that funds the whole campus:
+        school, meals, the on-site clinic, teachers&rsquo; salaries.
+        {' '}{firstName} is the face you stay close to.
       </p>
     </div>
   );

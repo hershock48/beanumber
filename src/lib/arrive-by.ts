@@ -17,6 +17,9 @@
  *
  * After the cut-off the line says so plainly until Christmas, then
  * goes away. Next year: set the new dates or delete the two constants.
+ *
+ * After the cut-off the line also points gift buyers at /gift/card, a
+ * card to print and hand over on the day while the piece is being made.
  */
 
 /** 6 pm Eastern, Wednesday December 9, 2026. */
@@ -28,7 +31,12 @@ export interface ArriveBy {
   /** True while an order placed now is expected by Christmas. */
   inTime: boolean;
   line: string;
+  /** Words for the link to the printable gift card; only after the cut-off. */
+  cardLink?: string;
 }
+
+/** The printable card a gift buyer hands over while the piece is being made. */
+export const GIFT_CARD_PATH = '/gift/card';
 
 export function arriveBy(now: Date): ArriveBy | null {
   if (now.getTime() < CHRISTMAS_CUTOFF.getTime()) {
@@ -41,6 +49,7 @@ export function arriveBy(now: Date): ArriveBy | null {
     return {
       inTime: false,
       line: 'Ordered today, it will most likely arrive after Christmas. Every piece is printed to order and takes about two weeks.',
+      cardLink: 'Giving it as a gift? Print a card to hand over on the day.',
     };
   }
   return null;

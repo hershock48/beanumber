@@ -53,7 +53,7 @@ Added 2026-07-08 after Kevin's strategic evaluation of penpal weight in the funn
 
 **The medium is asymmetric.** The sponsor writes from the site (types into the composer). Simon prints the note, delivers it in person, and reads it to the kid. The kid handwrites a reply on the printed BE A NUMBER template. Simon uploads a scan. The sponsor sees the actual handwriting. So the truthful shape is: sponsor types → kid handwrites → sponsor sees the handwriting. Copy must not imply the sponsor is licking envelopes ("real handwritten letters both ways" is wrong; "write to your Kid and see their handwritten replies" is right).
 
-**Do not use the word "penpal" in public marketing copy** (homepage, shirt page, cold-visitor pitches). It sounds smaller than the actual relationship, which is a sponsored kid you also correspond with. Inside the product — kid page PenpalBox, /me, admin queue, email alerts — "penpal" is the feature name and stays. That's a brand-consistency line: on marketing surfaces we're selling the sponsorship; inside the product the sponsor has already bought, and "penpal" is the label for their thread.
+**"Penpal" is fine everywhere** (Kevin, 2026-12-08: "we can say penpal. a penpal is how people see it."). An earlier rule here kept the word out of the homepage, the shirt page and cold-visitor pitches. That rule is gone. Use the word wherever it reads naturally, in marketing and inside the product. The rules above still hold: it is not the lead pitch, it never demands a letter, and it never promises how often letters come.
 
 **Preferred phrases:**
 - "Write to your Kid and see their handwritten replies"
@@ -61,11 +61,11 @@ Added 2026-07-08 after Kevin's strategic evaluation of penpal weight in the funn
 - "Real letters — you write from the site, theirs come back in their own handwriting"
 
 **Phrases to avoid:**
-- "Become a penpal" (obligation-implying, undersells the sponsorship)
+- "Become a penpal" as the ask (it makes writing the thing they owe; "you get a penpal" is fine)
 - "Your monthly correspondence" (cadence promise)
 - "Real handwritten letters both ways" (implies the sponsor handwrites, which they don't)
 - "A handwritten letter from them once a year" (understates the model and misleads on frequency)
-- "Write your penpal" (grammatically off + undersells; use "write to your Kid")
+- "Write your penpal" (grammatically off; use "write to your penpal" or "write to your Kid")
 
 **Where penpal DOES deserve full weight**: on /me for existing sponsors. That's the retention surface, and correspondence is a first-class object there. The kid page PenpalBox for signed-in sponsors is the correspondence surface itself. Cold visitors see correspondence as proof-of-model; sponsors see it as their inbox.
 

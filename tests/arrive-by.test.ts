@@ -18,6 +18,11 @@ assert.match(late?.line ?? '', /after Christmas/);
 // Never promises a date once the cut-off has passed.
 assert.doesNotMatch(late?.line ?? '', /December 9/);
 
+// The gift card link shows only once a gift can no longer arrive in time.
+assert.equal(early?.cardLink, undefined);
+assert.match(late?.cardLink ?? '', /Print a card/);
+assert.doesNotMatch(late?.cardLink ?? '', /—/);
+
 // Christmas Day still says it; the day after, nothing.
 assert.equal(arriveBy(new Date('2026-12-25T20:00:00Z'))?.inTime, false);
 assert.equal(arriveBy(CHRISTMAS_OVER), null);

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { HomePageContent } from './HomePageContent';
 import { getHomepageRoster } from '@/lib/homepage-roster';
-import { countNumbersHeld } from '@/lib/db/queries';
+import { countNumbersOut } from '@/lib/db/queries';
 
 // ISR: regenerate at most hourly. The kid carousel used to be
 // client-fetched (blank slots + pop-in after hydration, nothing in
@@ -16,7 +16,10 @@ export const revalidate = 3600;
 export const metadata: Metadata = {
   alternates: { canonical: '/' },
   title: "Be A Number | Every Number Is a Child",
-  description: "Every Be A Number shirt carries a unique number connected to a real child in Northern Uganda. Find your number, meet your child, $25 gets you a shirt and sponsors a child for your first month.",
+  // A shirt buyer is not a sponsor (CLAUDE.md, rule 2). This used to
+  // end "$25 gets you a shirt and sponsors a child for your first
+  // month", which is what Google showed under the site's name.
+  description: "Every Be A Number shirt carries a Number that belongs to a real child in Northern Uganda. Get a shirt from $25, type in your Number and meet them.",
   openGraph: {
     title: "Be A Number | Every Number Is a Child",
     description: "Every shirt carries a number. Every number is a child. Find yours and start a story.",
@@ -44,9 +47,22 @@ export default async function Home() {
   // read hides the line; it never shows a zero.
   let numbersHeld: number | null = null;
   try {
-    numbersHeld = await countNumbersHeld();
+    numbersHeld = await countNumbersOut();
   } catch (err) {
     console.warn('[home] numbers count failed:', err);
   }
-  return <HomePageContent initialChildren={shuffled} numbersHeld={numbersHeld} />;
+  // Only what the page draws goes to the browser. The roster rows also
+  // carry each kid's number, village and family notes, and all of it
+  // used to ride along in the page source, where a face could be read
+  // against its number. Nobody picks a kid (CLAUDE.md, rule 1).
+  const cards = shuffled.map(c => ({
+    id: c.id,
+    first_name: c.first_name,
+    display_name: c.display_name,
+    age: c.age,
+    grade_class: c.grade_class,
+    photo_url: c.photo_url,
+    fun_fact: c.fun_fact,
+  }));
+  return <HomePageContent initialChildren={cards} numbersHeld={numbersHeld} />;
 }

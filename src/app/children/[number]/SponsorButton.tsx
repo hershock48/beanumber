@@ -19,6 +19,9 @@ interface SponsorButtonProps {
   /** Buyer email from the same Donation. Pre-fills the Stripe Checkout
    *  email field when the Customer attachment isn't available. */
   buyerEmail?: string;
+  /** The kid page this button sits on. Sends them back here if they
+   *  back out of paying, and lets the thank-you page link back. */
+  pageNumber?: number;
 }
 
 export function SponsorButton({
@@ -29,6 +32,7 @@ export function SponsorButton({
   shirtAssigned,
   existingCustomerId,
   buyerEmail,
+  pageNumber,
 }: SponsorButtonProps) {
   const [loading, setLoading] = useState(false);
 
@@ -55,6 +59,7 @@ export function SponsorButton({
           childDisplayName,
           existingCustomerId,
           buyerEmail,
+          ...(pageNumber ? { pageNumber } : {}),
         }),
       });
       const data = await response.json();
