@@ -1,6 +1,18 @@
 # Project state
 
-Last updated: September 14, 2026.
+Last updated: December 8, 2026.
+
+## 2026-12-08: the shop prints at Printful, and the home page sells it
+
+This file said nothing about the shop past September. What is true now:
+
+- **Every order prints at Printful.** The four tees, 13 more pieces (hoodies, long sleeves, crewnecks, kids, gifts) and same-number reorders. Only market booth sales are still pressed by hand. Orders land in Printful as drafts that Kevin confirms; Printful charges his wallet or card at that moment. The whole flow is written up in `docs/printful.md`.
+- **The shop** (`/shirts`) is tiles in a grid; a tile opens the piece in a pop-up. Light Pink, Light Blue and Sand joined the hoodie, crewneck and long sleeve on this date.
+- **The home page** shows a shirt back beside a kid's face, two doors of the same size (Get a Shirt, Have a Number?), four tiles into the shop, a section for the $25 a month, and a count of Numbers held. The gold header button is Shop. The quote is still St. John Bosco: a real sponsor's sentence goes in `src/lib/home-proof.ts` when Kevin has one with their OK.
+- **Counting.** `shop_events` records shop steps and, since this date, home page visits and which button sent someone to the shop. Read it at `/admin/shop`.
+- **A Christmas order-by line** (`src/lib/arrive-by.ts`) shows until the cut-off, then an after-Christmas line, then nothing after December 25. Next year it needs new dates.
+- **Migrations:** 0026 (reorders share a number) was applied to production on this date. 0025 (tables locked to the website) is applied too, but its pull request (39) is not merged. This note does not vouch for older ones; check the database before assuming.
+- **Not proven yet:** no Printful order has been submitted, no printed piece has been seen, the reorder has not run end to end, and the after-purchase monthly ask has not run on a real payment.
 
 ## 2026-09-14: Airtable is out of the codebase
 
