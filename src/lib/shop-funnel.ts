@@ -29,6 +29,50 @@ export interface FunnelLine {
   note?: string;
 }
 
+/** The buttons on the home page that lead to the shop, by the name track() sends. */
+export const HOME_SPOTS: Record<string, string> = {
+  'hero-button': 'Get a Shirt, top of the page',
+  'hero-photo': 'Shirt photo, top of the page',
+  'tile-tees': 'Shop tile: Tees',
+  'tile-drop': 'Shop tile: Warmer',
+  'tile-gifts': 'Shop tile: Gifts',
+  'tile-kids': 'Shop tile: Kids',
+  monthly: 'The $25 a month section',
+  'featured-kid': 'Under the featured kid',
+  roster: 'Under the row of kids',
+  'roster-empty': 'When no kids are shown',
+  'final-button': 'Get a Shirt, bottom of the page',
+};
+
+export interface SpotCount {
+  spot: string;
+  people: number;
+}
+
+/** The home page lines /admin/shop prints for one stretch of days. Pure, so it is tested. */
+export function homeLines(counts: EventCounts): FunnelLine[] {
+  const of = (e: ShopEvent): EventCount => counts[e] ?? { times: 0, people: 0, withMonthly: 0 };
+  const opened = of('home_view').people;
+  const toShop = of('home_shop_click').people;
+  const found = of('home_number_find').people;
+  const pct = (part: number) => {
+    const s = share(part, opened);
+    return s ? `${s} of those who opened it` : undefined;
+  };
+  return [
+    { label: 'Opened the home page', value: `${opened}` },
+    { label: 'Went on to the shop', value: `${toShop}`, note: pct(toShop) },
+    { label: 'Typed a number into Find', value: `${found}`, note: pct(found) },
+  ];
+}
+
+/** Which home page button sent people to the shop, busiest first, in plain names. */
+export function spotLines(spots: SpotCount[]): FunnelLine[] {
+  return [...spots]
+    .sort((a, b) => b.people - a.people)
+    .map(s => ({ label: HOME_SPOTS[s.spot] ?? s.spot, value: `${s.people}` }));
+}
+
 function share(part: number, whole: number): string | undefined {
   if (whole <= 0) return undefined;
   return `${Math.round((part / whole) * 100)}%`;

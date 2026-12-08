@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { funnelLines } from '../src/lib/shop-funnel';
+import { HOME_SPOTS, funnelLines, homeLines, spotLines } from '../src/lib/shop-funnel';
 import { SHOP_EVENTS } from '../src/lib/track';
 
 // The steps the shop sends are the steps the readout knows.
@@ -11,7 +11,38 @@ assert.deepEqual([...SHOP_EVENTS], [
   'purchase',
   'stay_offer_view',
   'stay_offer_click',
+  'home_view',
+  'home_shop_click',
+  'home_number_find',
 ]);
+
+// The home page: visits, the share that went on to the shop, and numbers looked up.
+assert.ok(homeLines({}).every(l => l.note === undefined));
+const home = homeLines({
+  home_view: { times: 500, people: 400, withMonthly: 0 },
+  home_shop_click: { times: 130, people: 100, withMonthly: 0 },
+  home_number_find: { times: 44, people: 40, withMonthly: 0 },
+});
+assert.deepEqual(home, [
+  { label: 'Opened the home page', value: '400' },
+  { label: 'Went on to the shop', value: '100', note: '25% of those who opened it' },
+  { label: 'Typed a number into Find', value: '40', note: '10% of those who opened it' },
+]);
+// Buttons are listed busiest first, by their plain names; an unknown one keeps its own.
+assert.deepEqual(
+  spotLines([
+    { spot: 'final-button', people: 3 },
+    { spot: 'hero-button', people: 40 },
+    { spot: 'something-new', people: 1 },
+  ]),
+  [
+    { label: 'Get a Shirt, top of the page', value: '40' },
+    { label: 'Get a Shirt, bottom of the page', value: '3' },
+    { label: 'something-new', value: '1' },
+  ]
+);
+// Every button name fits what /api/track accepts in that column.
+for (const spot of Object.keys(HOME_SPOTS)) assert.match(spot, /^[a-z0-9-]{1,40}$/);
 
 // Nothing counted: zeros, and no share of nothing.
 const empty = funnelLines({});
