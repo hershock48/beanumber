@@ -12,8 +12,8 @@
  * tote, 111529167 mug, 111529229 sticker, 111529290 ornament.
  *
  * The clothing photos are Printful's mockups of a person wearing the
- * piece (2026-12-07; they were flat cutouts): "Men's" for Onyx and Meadow
- * (Sky and Blossom are on a woman, see below), both
+ * piece (2026-12-07; they were flat cutouts): "Men's" for Meadow (Onyx,
+ * Sky and Blossom are on a woman, see below), both
  * Gold pieces and the long sleeve, "Men's 2" for the hoodie, "Women's 2"
  * for the crewneck, "Boy's" for the youth hoodie and toddler tee,
  * "Girl's" for the youth crewneck (front cropped to her upper body) and
@@ -23,11 +23,13 @@
  * Sky and Blossom (2026-12-08) are Printful's "Women's" mockups, front
  * and back, from template 111450521: Kevin pointed out that nearly every
  * adult photo was a man, and about four in five buyers whose first name
- * tells are women. Onyx and Meadow stay on the man. The same template in
- * black prints 0001 on the back, which is a real kid's number, so Onyx
- * was left alone; moving it to the woman needs a render with the 0305
- * back file. The home page's hero photo is the same woman's Blossom back,
- * cropped (public/images/homepage/number-back-pink.webp).
+ * tells are women. Onyx joined them the same day, on Kevin's word: its
+ * template (111483903, "tee copy") printed 0001 on the back, which is a
+ * real kid's number, so its back file was swapped for the white-ink 0305
+ * one and the template saved before the photos were made. Meadow stays
+ * on the man: it is in no saved template. The home page's hero photo is
+ * the same woman's Blossom back, cropped
+ * (public/images/homepage/number-back-pink.webp).
  *
  * The saved templates do not hold every color. Onyx is in 111483903
  * ("tee copy") and long sleeve Forest Green in 111484027 ("long sleeve
