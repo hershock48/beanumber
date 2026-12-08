@@ -7,6 +7,10 @@ import Link from 'next/link';
 import { BANNavigationClient as BANNavigation } from '@/components/BANNavigationClient';
 import { BANFooter } from '@/components/BANFooter';
 import { Logo } from '@/components/Logo';
+import { ArriveBy } from '@/components/ArriveBy';
+import { track } from '@/lib/track';
+import { homeTiles } from '@/lib/home-tiles';
+import { SPONSOR_QUOTE } from '@/lib/home-proof';
 import {
   gradeLabelForSponsor,
   isGradeCode,
@@ -79,7 +83,36 @@ interface Child {
   shirt_number_end?: number;
 }
 
-function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
+/** A link into the shop that counts which button was tapped (src/lib/track.ts). */
+function ShopLink({
+  spot,
+  href = '/shirts',
+  className,
+  children,
+  ...rest
+}: {
+  spot: string;
+  href?: string;
+  className?: string;
+  children: React.ReactNode;
+  'aria-label'?: string;
+}) {
+  return (
+    <Link href={href} className={className} onClick={() => track('home_shop_click', { spot })} {...rest}>
+      {children}
+    </Link>
+  );
+}
+
+/** What the $25 a month brings. The same four things the shop and the kid page name. */
+const STAY_BRINGS = [
+  { title: 'Their handwriting', line: 'Write to your Kid from this site and see their handwritten replies.' },
+  { title: 'Photos', line: 'Photos of your Kid through the year.' },
+  { title: 'The report card', line: 'Their report card at the end of the school year.' },
+  { title: 'News from campus', line: 'The campus newsletter, every month.' },
+];
+
+function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Child[]; numbersHeld: number | null }) {
   const [searchNumber, setSearchNumber] = useState('');
   const router = useRouter();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -129,6 +162,14 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
   // HTML.
   const [welcomeFlow, setWelcomeFlow] = useState(false);
 
+  // One visit, counted (2026-12-08). Until now nothing told us how many
+  // people open this page or which button sends them to the shop.
+  useEffect(() => {
+    track('home_view');
+  }, []);
+
+  const tiles = homeTiles();
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('welcome') !== '1') return;
@@ -163,6 +204,7 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
     // welcome-flow handoff. Lets the kid page&rsquo;s ClaimGate render
     // the &ldquo;you just signed in&rdquo; treatment instead of the
     // returning-visitor treatment.
+    track('home_number_find');
     const suffix = welcomeFlow ? '?just_signed_in=1' : '';
     router.push(`/children/${n}${suffix}`);
   };
@@ -176,7 +218,7 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
         <div className="absolute inset-0 z-0">
           <Image
             src="/images/homepage/hero-community-group.jpg"
-            alt="Children in Africa"
+            alt="Children at the campus in Northern Uganda"
             fill
             className="object-cover"
             priority
@@ -184,10 +226,53 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
           <div className="absolute inset-0 bg-gradient-to-b from-[#0d0d0d]/70 via-[#0d0d0d]/40 to-[#0d0d0d]/80" />
         </div>
 
-        <div className="relative z-10 max-w-4xl mx-auto px-5 py-24 text-center">
-          <Logo className="h-36 w-36 sm:h-44 sm:w-44 md:h-52 md:w-52 text-[#FFF8F0] mx-auto mb-10 drop-shadow-xl" />
+        <div className="relative z-10 max-w-4xl mx-auto px-5 pt-10 pb-20 md:py-20 text-center">
+          {/* The product, first thing on the page (Kevin, 2026-12-08):
+              the back of a shirt with its number, next to a kid's face.
+              This sat where a large logo used to be; the logo is in the
+              header already. The shirt is the shop's own sample photo.
+              The kid is the featured kid below, and the line under the
+              pair says "a kid like", never that this sample number is
+              theirs. The kid's photo is not a link: nobody picks a kid. */}
+          <div className="flex items-stretch justify-center gap-3 sm:gap-4 mb-4">
+            <ShopLink
+              spot="hero-photo"
+              aria-label="See the shirts"
+              className="group relative block w-[128px] sm:w-[168px] md:w-[190px] aspect-[4/5] overflow-hidden bg-[#fffdf8] shadow-2xl"
+            >
+              <Image
+                src="/shirts/mockups/onyx-back.webp"
+                alt="The back of a Be A Number shirt, with its number printed under the design"
+                fill
+                priority
+                sizes="(min-width: 768px) 190px, (min-width: 640px) 168px, 128px"
+                className="object-cover scale-[1.75] origin-[50%_30%] transition-transform duration-500 group-hover:scale-[1.85]"
+              />
+              <span className="absolute inset-x-0 bottom-0 bg-[#0d0d0d]/80 py-1.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843]">
+                A Number
+              </span>
+            </ShopLink>
+            {featuredKid && (
+              <div className="relative w-[128px] sm:w-[168px] md:w-[190px] aspect-[4/5] overflow-hidden bg-[#f5f0e8] shadow-2xl">
+                <img
+                  src={featuredKid.photo_url as string}
+                  alt={featuredKid.display_name || featuredKid.first_name}
+                  className="w-full h-full object-cover"
+                />
+                <span className="absolute inset-x-0 bottom-0 bg-[#0d0d0d]/80 py-1.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843]">
+                  A Kid
+                </span>
+              </div>
+            )}
+          </div>
+          <p className="text-sm text-[#FFF8F0]/70 mb-8 max-w-sm mx-auto leading-snug">
+            {featuredKid
+              ? `Every piece has a Number on the back. Every Number belongs to a kid like ${featuredKid.first_name}.`
+              : 'Every piece has a Number on the back. Every Number belongs to a kid.'}
+          </p>
+
           <h1
-            className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl text-[#FFF8F0] mb-6 leading-tight tracking-tight"
+            className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl text-[#FFF8F0] mb-5 leading-tight tracking-tight"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
             One shirt. One kid.<br />
@@ -196,17 +281,16 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
                 line; below md the nbsp in "meet them." keeps the
                 only allowed wrap at "Open the bag / to meet them." */}
             <span className="md:whitespace-nowrap">
-              Open the bag to meet them.
+              Open the bag to meet them.
             </span>
           </h1>
-          <div className="mb-10" />
           {/* 83¢/day: Gourville's pennies-a-day research — the same
               commitment framed daily got 52% compliance vs 30% framed
               as an annual total. Daily framing assimilates to trivial
               known expenses (a coffee, a vending machine) instead of
               comparing against big ones. One clause, biggest cheap
               lift from the 2026-07-16 conversion audit. */}
-          <p className="text-lg md:text-xl text-[#FFF8F0]/80 mb-12 max-w-xl mx-auto leading-snug italic">
+          <p className="text-lg md:text-xl text-[#FFF8F0]/80 mb-9 max-w-xl mx-auto leading-snug italic">
             The number is how you meet them.<br />
             $25 a month, about 83&cent; a day, is how you stay.
           </p>
@@ -230,92 +314,105 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
             </div>
           )}
 
-          {/* Search box wrapped in a relative shimmer host. A single
-              diagonal gold sweep fires ~1.2s after mount so the user
-              has time to read the headline before the affordance
-              announces itself. One pass, no loop — a marketing hero
-              shouldn't feel like a banner ad. Same shimmer language
-              we use on the in-page "Sponsoring monthly?" banner, so
-              the visual gesture stays consistent across the site. */}
-          <form
-            onSubmit={handleSearch}
-            className="ban-search-shimmer-host flex max-w-md mx-auto shadow-2xl rounded-sm overflow-hidden relative"
-          >
-            <style>{`
-              @keyframes banSearchShimmer {
-                0% {
-                  transform: translateX(-120%) skewX(-18deg);
-                  opacity: 0;
-                }
-                15% { opacity: 1; }
-                85% { opacity: 1; }
-                100% {
-                  transform: translateX(120%) skewX(-18deg);
-                  opacity: 0;
-                }
-              }
-              .ban-search-shimmer-host::after {
-                content: '';
-                position: absolute;
-                top: 0;
-                bottom: 0;
-                left: 0;
-                width: 40%;
-                background: linear-gradient(
-                  90deg,
-                  transparent 0%,
-                  rgba(255, 230, 150, 0.0) 20%,
-                  rgba(255, 230, 150, 0.85) 50%,
-                  rgba(255, 230, 150, 0.0) 80%,
-                  transparent 100%
-                );
-                pointer-events: none;
-                animation: banSearchShimmer 1.8s ease-out 1.2s both;
-                /* On top of the input + button (which sit at z-10),
-                   so the highlight actually paints over their
-                   opaque backgrounds. mix-blend-mode: screen
-                   lightens whatever's beneath rather than
-                   obscuring it, so the input text and Find label
-                   stay readable as the sweep passes. */
-                mix-blend-mode: screen;
-                z-index: 30;
-              }
-            `}</style>
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchNumber}
-              onChange={e => setSearchNumber(e.target.value.replace(/[^0-9]/g, ''))}
-              // Numeric keypad on phones — this is the single most
-              // important input on the site and it was popping the
-              // full alpha keyboard on iOS/Android.
-              inputMode="numeric"
-              pattern="[0-9]*"
-              autoComplete="off"
-              placeholder="Your Shirt Number"
-              className="relative z-10 flex-1 px-6 py-4 text-base text-[#0d0d0d] bg-white placeholder-[#999] focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="relative z-10 px-8 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
-            >
-              Find
-            </button>
-          </form>
+          {/* Two doors, the same size (Kevin, 2026-12-08). The big box
+              used to ask for a shirt number, which only someone who has
+              already bought can answer, and a new visitor got a small
+              link under it. Now the new visitor's door and the buyer's
+              door sit side by side, each with a gold button. Someone
+              who has just signed in gets the number door first. */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 max-w-2xl mx-auto text-left">
+            <div className={`flex flex-col bg-[#0d0d0d]/55 border border-[#FFF8F0]/15 p-4 md:p-5 ${welcomeFlow ? 'order-2' : ''}`}>
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#D4A843] mb-3">No Number yet?</p>
+              <ShopLink
+                spot="hero-button"
+                className="block w-full text-center px-6 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors shadow-2xl"
+              >
+                Get a Shirt
+              </ShopLink>
+              <p className="hidden md:block text-xs text-[#FFF8F0]/60 mt-3 leading-snug">
+                From $25. Your Number comes printed on it.
+              </p>
+            </div>
 
-          {/* Second door (audit finding #5): every visitor the SEO
-              work brings in arrives WITHOUT a number, and their path
-              was a barely-visible text link at 40% opacity. Find
-              stays primary — it's the product's magic — but the cold
-              visitor now gets a real button, not a whisper. */}
-          <div className="mt-7">
-            <p className="text-sm text-[#FFF8F0]/50 mb-3">No Number yet?</p>
-            <Link
-              href="/shirts"
-              className="inline-block px-8 py-3.5 border border-[#D4A843]/70 text-[#D4A843] font-bold uppercase tracking-wider text-sm hover:bg-[#D4A843] hover:text-[#0d0d0d] transition-colors"
-            >
-              Get a Shirt
-            </Link>
+            <div className="flex flex-col bg-[#0d0d0d]/55 border border-[#FFF8F0]/15 p-4 md:p-5">
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#D4A843] mb-3">Have a Number?</p>
+              {/* Search box wrapped in a relative shimmer host. A single
+                  diagonal gold sweep fires ~1.2s after mount so the user
+                  has time to read the headline before the affordance
+                  announces itself. One pass, no loop — a marketing hero
+                  shouldn't feel like a banner ad. Same shimmer language
+                  we use on the in-page "Sponsoring monthly?" banner, so
+                  the visual gesture stays consistent across the site. */}
+              <form
+                onSubmit={handleSearch}
+                className="ban-search-shimmer-host flex w-full shadow-2xl rounded-sm overflow-hidden relative"
+              >
+                <style>{`
+                  @keyframes banSearchShimmer {
+                    0% {
+                      transform: translateX(-120%) skewX(-18deg);
+                      opacity: 0;
+                    }
+                    15% { opacity: 1; }
+                    85% { opacity: 1; }
+                    100% {
+                      transform: translateX(120%) skewX(-18deg);
+                      opacity: 0;
+                    }
+                  }
+                  .ban-search-shimmer-host::after {
+                    content: '';
+                    position: absolute;
+                    top: 0;
+                    bottom: 0;
+                    left: 0;
+                    width: 40%;
+                    background: linear-gradient(
+                      90deg,
+                      transparent 0%,
+                      rgba(255, 230, 150, 0.0) 20%,
+                      rgba(255, 230, 150, 0.85) 50%,
+                      rgba(255, 230, 150, 0.0) 80%,
+                      transparent 100%
+                    );
+                    pointer-events: none;
+                    animation: banSearchShimmer 1.8s ease-out 1.2s both;
+                    /* On top of the input + button (which sit at z-10),
+                       so the highlight actually paints over their
+                       opaque backgrounds. mix-blend-mode: screen
+                       lightens whatever's beneath rather than
+                       obscuring it, so the input text and Find label
+                       stay readable as the sweep passes. */
+                    mix-blend-mode: screen;
+                    z-index: 30;
+                  }
+                `}</style>
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchNumber}
+                  onChange={e => setSearchNumber(e.target.value.replace(/[^0-9]/g, ''))}
+                  // Numeric keypad on phones — this is the single most
+                  // important input on the site and it was popping the
+                  // full alpha keyboard on iOS/Android.
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="off"
+                  aria-label="Your Shirt Number"
+                  placeholder="Your Shirt Number"
+                  className="relative z-10 flex-1 min-w-0 px-4 py-4 text-base text-[#0d0d0d] bg-white placeholder-[#999] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="relative z-10 px-7 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
+                >
+                  Find
+                </button>
+              </form>
+              <p className="hidden md:block text-xs text-[#FFF8F0]/60 mt-3 leading-snug">
+                Type the Number from your shirt to meet your kid.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -337,8 +434,69 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
             <span className="w-1.5 h-1.5 rounded-full bg-[#D4A843]" />
             $25/month Sponsorship
           </span>
+          {/* How many Numbers are held today, read from the database
+              when the page is built (countNumbersHeld). Hidden when
+              the read fails or the count is too small to mean much. */}
+          {numbersHeld != null && numbersHeld >= 25 && (
+            <span className="flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#D4A843]" />
+              <span>
+                <strong className="text-[#0d0d0d] font-semibold tabular-nums">{numbersHeld.toLocaleString()}</strong> Numbers out in the world
+              </span>
+            </span>
+          )}
         </div>
       </section>
+
+      {/* ========== THE SHOP, IN FOUR TILES ==========
+          The page said "shirt, $25" and nothing else, while the shop
+          has hoodies, kids' pieces and gifts (Kevin, 2026-12-08). One
+          tile per shelf, each a photo, a lowest price and a link
+          straight to that shelf (src/lib/home-tiles.ts). */}
+      {tiles.length > 0 && (
+        <section className="py-16 md:py-20 px-5 bg-white border-b border-[#e8e0d4]">
+          <div className="max-w-5xl mx-auto">
+            <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-5 text-center">The Shop</p>
+            <h2
+              className="text-3xl md:text-4xl text-[#0d0d0d] mb-10 text-center leading-snug"
+              style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
+            >
+              Every piece comes with a Number.
+            </h2>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-5">
+              {tiles.map(t => (
+                <ShopLink
+                  key={t.spot}
+                  spot={t.spot}
+                  href={t.href}
+                  className="group flex flex-col border border-[#e8e0d4] bg-[#fffdf8] hover:border-[#0d0d0d] transition-colors"
+                >
+                  {t.photo && (
+                    <Image
+                      src={t.photo}
+                      alt=""
+                      width={400}
+                      height={400}
+                      sizes="(min-width: 768px) 240px, 45vw"
+                      className="w-full h-auto aspect-square object-contain p-2"
+                    />
+                  )}
+                  <span className="px-3 pt-1 pb-3 text-center">
+                    <span className="block text-sm font-bold text-[#0d0d0d] group-hover:underline">{t.label}</span>
+                    <span className="block text-xs text-[#777] mt-0.5">From ${t.from}</span>
+                  </span>
+                </ShopLink>
+              ))}
+            </div>
+            <div className="mt-8 max-w-xl mx-auto text-center">
+              <p className="text-base text-[#444] leading-relaxed">
+                Giving one this Christmas? Whoever opens it types the Number in here and meets the kid it belongs to.
+              </p>
+              <ArriveBy className="mt-3 text-sm text-[#777] leading-snug" />
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ========== THE CHILDREN ========== */}
       <section className="py-24 px-5 bg-[#FFF8F0]">
@@ -418,12 +576,12 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
                   as real is on the other end of every shirt.
                 </p>
                 <div>
-                  <Link
-                    href="/shirts"
+                  <ShopLink
+                    spot="featured-kid"
                     className="inline-block px-8 py-3.5 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
                   >
                     Get a Shirt, meet yours
-                  </Link>
+                  </ShopLink>
                 </div>
               </div>
             </div>
@@ -443,12 +601,12 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
             <p className="text-[#999] text-sm mb-8 px-6">
               Get a shirt now and we&rsquo;ll introduce you to your child as soon as their profile is ready.
             </p>
-            <Link
-              href="/shirts"
+            <ShopLink
+              spot="roster-empty"
               className="inline-block px-6 py-3 bg-[#D4A843] text-[#0d0d0d] font-bold text-sm uppercase tracking-wider hover:bg-[#c49a3a] transition-colors"
             >
               Get a Shirt
-            </Link>
+            </ShopLink>
           </div>
         ) : (
           <div className="relative max-w-6xl mx-auto">
@@ -538,12 +696,12 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
             <div className="mt-10 md:mt-12 text-center">
               <p className="text-base md:text-lg text-[#444] max-w-2xl mx-auto leading-relaxed">
                 These are real children at a small school in Northern Uganda.{' '}
-                <Link
-                  href="/shirts"
+                <ShopLink
+                  spot="roster"
                   className="text-[#D4A843] font-bold hover:underline whitespace-nowrap"
                 >
                   Get a shirt to meet one of them &rarr;
-                </Link>
+                </ShopLink>
               </p>
             </div>
           </div>
@@ -588,14 +746,71 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
               </div>
               <h3 className="text-lg font-semibold text-[#0d0d0d] mb-3">Stay With Them</h3>
               <p className="text-[#777] text-sm leading-relaxed">
-                For $25/month, about 83&cent; a day, you stay connected. Write to your Kid and see their handwritten replies, photos of your child through the year, a year-end report card, and the monthly campus newsletter.
+                $25 a month, about 83&cent; a day, keeps you in their life. What it brings is right below.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ========== QUOTE BREAK ========== */}
+      {/* ========== THE $25 A MONTH ==========
+          Subscriptions are the first goal, and the monthly used to be
+          one sentence in step three (Kevin, 2026-12-08). It gets its
+          own band, with the four things a sponsor receives, in the
+          words the shop and the kid page already use.
+
+          Shirt-first holds: the only button is Get a Shirt, and the
+          copy says where the monthly is chosen. No cadence is promised
+          for letters (docs/claude/voice.md).
+
+          Owed, and never to be faked: a photo of one real handwritten
+          reply and one real report card, with the OK of the people in
+          them. When they exist they go here, above the button. */}
+      <section className="py-20 md:py-24 px-5 bg-[#0d0d0d]">
+        <div className="max-w-5xl mx-auto">
+          <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-5 text-center">$25 a month</p>
+          <h2
+            className="text-3xl md:text-4xl text-[#FFF8F0] mb-4 text-center leading-snug"
+            style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
+          >
+            Stay in their life.
+          </h2>
+          <p className="text-[#FFF8F0]/70 text-center mb-12 max-w-lg mx-auto leading-relaxed">
+            The Number is how you meet your Kid. About 83&cent; a day is how you stay, and it keeps their campus running.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {STAY_BRINGS.map(b => (
+              <div key={b.title} className="border border-[#FFF8F0]/15 bg-[#FFF8F0]/[0.04] p-6">
+                <div className="w-8 h-px bg-[#D4A843] mb-5" />
+                <h3
+                  className="text-xl text-[#FFF8F0] mb-2"
+                  style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
+                >
+                  {b.title}
+                </h3>
+                <p className="text-sm text-[#FFF8F0]/70 leading-relaxed">{b.line}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-12 text-center">
+            <p className="text-sm text-[#FFF8F0]/70 max-w-lg mx-auto leading-relaxed mb-6">
+              It starts with a shirt. Choose Stay when you order and shipping is free, with the first $25 thirty days later. You can also add it any time after you meet your Kid. Cancel anytime.
+            </p>
+            <ShopLink
+              spot="monthly"
+              className="inline-block px-8 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
+            >
+              Get a Shirt
+            </ShopLink>
+          </div>
+        </div>
+      </section>
+
+      {/* ========== QUOTE BREAK ==========
+          A real sponsor's sentence goes here once there is one
+          (src/lib/home-proof.ts). Until then, St. John Bosco. */}
       <section className="py-20 px-5 bg-[#FFF8F0] border-t border-[#e8e0d4]">
         <div className="max-w-3xl mx-auto text-center">
           <Logo variant="cross" className="h-10 w-10 text-[#D4A843] mx-auto mb-8" />
@@ -603,9 +818,11 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
             className="text-xl md:text-2xl text-[#0d0d0d]/70 leading-relaxed"
             style={{ fontFamily: 'var(--font-lora), serif', fontStyle: 'italic' }}
           >
-            &ldquo;You have not lived today until you have done something for someone who can never repay you.&rdquo;
+            &ldquo;{SPONSOR_QUOTE ? SPONSOR_QUOTE.text : 'You have not lived today until you have done something for someone who can never repay you.'}&rdquo;
           </blockquote>
-          <p className="text-xs text-[#999] uppercase tracking-[0.3em] mt-4">St. John Bosco, Italian priest &amp; educator</p>
+          <p className="text-xs text-[#999] uppercase tracking-[0.3em] mt-4">
+            {SPONSOR_QUOTE ? SPONSOR_QUOTE.by : <>St. John Bosco, Italian priest &amp; educator</>}
+          </p>
         </div>
       </section>
 
@@ -620,7 +837,7 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
             A place they can call home.
           </h2>
           <p className="text-[#999] text-center mb-16 max-w-lg mx-auto">
-            Six acres in Africa. A school, a medical center, vocational training,
+            Six acres in Northern Uganda. A school, a medical center, vocational training,
             and 30 people from the community employed to run it. Your $25 keeps it going.
           </p>
 
@@ -660,16 +877,16 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
             Someone is waiting for you.
           </h2>
           <p className="text-[#999] mb-12 max-w-md mx-auto leading-relaxed">
-            A child in Africa with a name, a classroom, and a story that&rsquo;s just getting started. Your number is how you meet them.
+            A child in Northern Uganda with a name, a classroom, and a story that&rsquo;s just getting started. Your number is how you meet them.
           </p>
 
           <div className="flex justify-center">
-            <Link
-              href="/shirts"
+            <ShopLink
+              spot="final-button"
               className="px-8 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
             >
               Get a Shirt
-            </Link>
+            </ShopLink>
           </div>
         </div>
       </section>
@@ -690,10 +907,13 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
  */
 export function HomePageContent({
   initialChildren,
+  numbersHeld = null,
 }: {
   initialChildren: Child[];
+  /** Numbers held today, or null when the count could not be read. */
+  numbersHeld?: number | null;
 }) {
-  return <HomePageInner initialChildren={initialChildren} />;
+  return <HomePageInner initialChildren={initialChildren} numbersHeld={numbersHeld} />;
 }
 
 // ---------------------------------------------------------------------------

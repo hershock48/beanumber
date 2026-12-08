@@ -3,8 +3,8 @@ import ShirtsPageContent from './ShirtsPageContent';
 
 export const metadata = {
   alternates: { canonical: '/shirts' },
-  title: 'Shirts',
-  description: 'Every Shirt has a Number. Heavyweight blanks. Handmade to order. Your Number belongs to a real Child.',
+  title: 'Shop',
+  description: 'Tees, hoodies, kids pieces and gifts, printed to order. Every piece has a Number, and every Number belongs to a real kid at our campus in Northern Uganda.',
 };
 
 const faqJsonLd = {

@@ -28,6 +28,7 @@ import { mockupDetail, mockupLabels, mockupPanel, mockupPhoto } from '@/lib/mock
 import Image from 'next/image';
 import { BuyButtons, ShippingNote } from './BuyButtons';
 import { pieceName } from '@/lib/printful/shipped-email';
+import { ArriveBy } from '@/components/ArriveBy';
 
 const LORA = { fontFamily: 'var(--font-lora), serif' } as const;
 
@@ -206,6 +207,7 @@ function PieceDetail({ product, onAdded }: { product: Product; onAdded: () => vo
           justAdded={false}
           addOnly={product.shelf === 'gifts'}
         />
+        <ArriveBy className="mt-3 text-xs text-[#0d0d0d] leading-snug" />
 
         <p className="text-sm text-[#666] leading-relaxed mt-6 mb-2">{product.description}</p>
         <p className="text-xs text-[#888]">{product.detail ?? 'Adult S to 2XL · Unisex · Printed to order, ships in about two weeks'}</p>

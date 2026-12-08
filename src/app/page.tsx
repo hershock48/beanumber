@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { HomePageContent } from './HomePageContent';
 import { getHomepageRoster } from '@/lib/homepage-roster';
+import { countNumbersHeld } from '@/lib/db/queries';
 
 // ISR: regenerate at most hourly. The kid carousel used to be
 // client-fetched (blank slots + pop-in after hydration, nothing in
@@ -15,7 +16,7 @@ export const revalidate = 3600;
 export const metadata: Metadata = {
   alternates: { canonical: '/' },
   title: "Be A Number | Every Number Is a Child",
-  description: "Every Be A Number shirt carries a unique number connected to a real child in Africa. Find your number, meet your child, $25 gets you a shirt and sponsors a child for your first month.",
+  description: "Every Be A Number shirt carries a unique number connected to a real child in Northern Uganda. Find your number, meet your child, $25 gets you a shirt and sponsors a child for your first month.",
   openGraph: {
     title: "Be A Number | Every Number Is a Child",
     description: "Every shirt carries a number. Every number is a child. Find yours and start a story.",
@@ -39,5 +40,13 @@ export default async function Home() {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
-  return <HomePageContent initialChildren={shuffled} />;
+  // Numbers out in the world, for the line under the hero. A failed
+  // read hides the line; it never shows a zero.
+  let numbersHeld: number | null = null;
+  try {
+    numbersHeld = await countNumbersHeld();
+  } catch (err) {
+    console.warn('[home] numbers count failed:', err);
+  }
+  return <HomePageContent initialChildren={shuffled} numbersHeld={numbersHeld} />;
 }

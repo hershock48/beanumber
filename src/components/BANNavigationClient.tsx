@@ -169,8 +169,11 @@ export function BANNavigationClient({
   // the rest of the campus actually makes sense. The nav now
   // reinforces the brand mechanic (shirts → number → kid)
   // instead of presenting a parallel directory surface.
+  // Shop is the gold button, not a text link (Kevin, 2026-12-08): the
+  // site is shirt-first, and the one loud thing in the header used to
+  // be Donate, which pulls a new visitor off that path. Donate is a
+  // plain link now, last in the row.
   const navLinks = [
-    { href: '/shirts', label: 'Shop' },
     // "My campus" is the signed-in home base. Renamed 2026-07-06 from
     // "Your kids" — the page had already outgrown the label (campus
     // snapshot + newsletter + monthly stats + kid cards). "My campus"
@@ -185,6 +188,7 @@ export function BANNavigationClient({
     // being a number rather than hiding it behind sign-in.
     { href: '/me', label: 'My Campus' },
     { href: '/founder', label: 'Story' },
+    { href: '/donate', label: 'Donate' },
   ];
 
   // Signed-out users see Sign in as a visible outlined pill button
@@ -290,17 +294,26 @@ export function BANNavigationClient({
             ))}
             {authButton}
             <Link
-              href="/donate"
+              href="/shirts"
+              aria-current={currentPath === '/shirts' ? 'page' : undefined}
               className="px-5 py-2 bg-[#D4A843] text-[#0d0d0d] text-xs font-bold uppercase tracking-[0.15em] hover:bg-[#c49a3a] transition-colors"
             >
-              Donate
+              Shop
             </Link>
           </div>
 
-          {/* Mobile Hamburger */}
+          {/* Phones: the gold Shop button stays in the bar, next to the
+              menu, so the main action is one tap from any page. */}
+          <div className="md:hidden flex items-center gap-2">
+          <Link
+            href="/shirts"
+            className="px-4 py-2 bg-[#D4A843] text-[#0d0d0d] text-xs font-bold uppercase tracking-[0.15em]"
+          >
+            Shop
+          </Link>
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="md:hidden p-2"
+            className="p-2"
             aria-label="Toggle menu"
           >
             <svg
@@ -316,6 +329,7 @@ export function BANNavigationClient({
               )}
             </svg>
           </button>
+          </div>
         </div>
 
         {/* Mobile Menu */}
@@ -339,11 +353,11 @@ export function BANNavigationClient({
             {authButtonMobile}
             <div className="px-3 pt-2">
               <Link
-                href="/donate"
+                href="/shirts"
                 className="block w-full text-center py-3 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
                 onClick={() => setMobileOpen(false)}
               >
-                Donate
+                Shop
               </Link>
             </div>
           </div>

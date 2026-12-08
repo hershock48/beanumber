@@ -1696,3 +1696,21 @@ export async function getExploreKids(args: {
   }));
 }
 
+
+/**
+ * Numbers out in the world, for the home page (2026-12-08).
+ *
+ * One sponsorship row is made for each number someone holds, so this
+ * counts the rows that are a holder's ("Holder") or a monthly
+ * sponsor's ("Active"). Cancelled and never-finished rows are left
+ * out. A few Active rows are sponsors who added a second kid without
+ * a shirt, so the count can run a handful above the shirts actually
+ * out; it is shown as "Numbers held", which is true of every row.
+ */
+export async function countNumbersHeld(): Promise<number> {
+  const rows = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(sponsorships)
+    .where(inArray(sponsorships.status, ['Active', 'Holder']));
+  return rows[0]?.n ?? 0;
+}

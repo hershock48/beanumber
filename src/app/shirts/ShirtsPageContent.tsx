@@ -13,6 +13,7 @@ import { track } from '@/lib/track';
 import { HeldBanner, NextUpPill, RestoreCapture } from './NumberStatus';
 import { getProduct, TEES_VIA_PRINTFUL } from '@/lib/products';
 import { mockupPhoto } from '@/lib/mockups';
+import { ArriveBy } from '@/components/ArriveBy';
 import Image from 'next/image';
 
 /* ── Color palette + per-color theme ────────────────────────── */
@@ -877,6 +878,10 @@ export default function ShirtsPageContent() {
               ))}
             </nav>
           )}
+
+          {/* When it gets there. Shown through Christmas, then gone
+              (src/lib/arrive-by.ts). */}
+          <ArriveBy className="mt-6 inline-block max-w-md border border-[#D4A843]/50 bg-[#D4A843]/10 px-4 py-2.5 text-sm text-[#0d0d0d] leading-snug" />
         </div>
       </section>
 
