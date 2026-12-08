@@ -89,6 +89,8 @@ function PieceDetail({ product, onAdded }: { product: Product; onAdded: () => vo
                   width={900}
                   height={900}
                   sizes="(min-width: 768px) 25vw, 50vw"
+                  // Fetched the moment the piece opens: a shopper who tapped a tile is waiting on these.
+                  loading="eager"
                   className="w-full h-auto select-none"
                 />
                 <p className="text-[11px] text-[#999] mt-2 font-bold uppercase tracking-wider">{label}</p>
@@ -105,6 +107,7 @@ function PieceDetail({ product, onAdded }: { product: Product; onAdded: () => vo
                   width={900}
                   height={900}
                   sizes="(min-width: 768px) 50vw, 100vw"
+                  loading="eager"
                   className="w-full h-auto select-none"
                 />
                 <p className="text-[11px] text-[#999] mt-2 font-bold uppercase tracking-wider">{detail.label}</p>
