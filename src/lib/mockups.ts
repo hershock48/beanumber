@@ -11,6 +11,16 @@
  * toddler tee, 111528990 + 111529018 baby one-piece, 111529062 + 111529099
  * tote, 111529167 mug, 111529229 sticker, 111529290 ornament.
  *
+ * The tote photos are Printful's "Women's" mockups (a person carrying the
+ * bag), not the flat ones, which read as a drawing.
+ *
+ * The ornament photos are composed, because Printful only offers a flat
+ * render of the disc and on its own that reads as a sticker. Each one is
+ * Printful's render (disc, hole and ribbon untouched, so the print is
+ * exactly what Printful shows) with the ribbon carried up into a drawn
+ * evergreen bough and a soft shadow behind it. Swap in a real photo once
+ * a sample ornament is in hand.
+ *
  * The mug's "front" is the globe side and its "back" the number side. The
  * sticker's "back" is the sticker on a laptop, since it has no back.
  *
