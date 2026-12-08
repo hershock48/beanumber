@@ -5,7 +5,15 @@ import { useCart } from './CartContext';
 import { clearHeldCheckout, readHeldCheckout, saveHeldCheckout } from '@/lib/checkout-hold-client';
 import { CUSTOM_NUMBER_PREMIUM, canPickNumber } from '@/lib/custom-numbers';
 import { getProduct } from '@/lib/products';
+import { cartLeaders } from '@/lib/shared-numbers';
+import { pieceName } from '@/lib/printful/shipped-email';
 import { NumberPicker } from './NumberPicker';
+
+/** "Onyx shirt", "hoodie", "mug": the piece a sticker follows, as the cart names it. */
+function leaderLabel(item: { shirtId: string; shirtName: string }): string {
+  const piece = pieceName(item.shirtId);
+  return getProduct(item.shirtId)?.garment === 'tee' ? `${item.shirtName} ${piece}` : piece;
+}
 
 export function CartDrawer() {
   const {
@@ -20,6 +28,7 @@ export function CartDrawer() {
     totalMonthly,
     shippingCost,
     isMonthlySponsor,
+    isSignedIn,
     totalWithShipping,
     totalWithShippingDiscounted,
     itemCount,
@@ -27,6 +36,7 @@ export function CartDrawer() {
     setPromoCode,
     promo,
   } = useCart();
+  const leaders = cartLeaders(items);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Codeable-by-the-user input for the &ldquo;Have a code?&rdquo; fallback
@@ -150,7 +160,12 @@ export function CartDrawer() {
             </div>
           )}
 
-          {items.map(item => (
+          {items.map((item, at) => {
+            // A sticker bought with another piece carries that piece's
+            // number (src/lib/shared-numbers.ts): say which, and leave
+            // the $25 a month to that piece.
+            const leader = leaders[at] != null ? items[leaders[at] as number] : null;
+            return (
             <div key={item.id} className="border border-[#e8e0d4] bg-white p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
@@ -173,7 +188,14 @@ export function CartDrawer() {
                 </div>
               </div>
 
+              {leader && (
+                <p className="mt-3 text-xs text-[#777]">
+                  Carries the same number as your {leaderLabel(leader)}.
+                </p>
+              )}
+
               {/* Per-item monthly toggle */}
+              {!leader && (
               <button
                 type="button"
                 onClick={() => toggleMonthly(item.id)}
@@ -204,8 +226,9 @@ export function CartDrawer() {
                   </p>
                 </div>
               </button>
+              )}
 
-              {canPickNumber({ fulfillment: getProduct(item.shirtId)?.fulfillment, continueMonthly: item.continueMonthly }) && (
+              {!leader && canPickNumber({ fulfillment: getProduct(item.shirtId)?.fulfillment, continueMonthly: item.continueMonthly }) && (
                 <NumberPicker
                   value={item.customNumber}
                   onChange={n => setCustomNumber(item.id, n)}
@@ -213,7 +236,8 @@ export function CartDrawer() {
                 />
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Footer */}
@@ -240,6 +264,18 @@ export function CartDrawer() {
               {shippingCost > 0 && (
                 <p className="text-xs text-[#D4A843]">
                   Sponsor a child and shipping is free
+                </p>
+              )}
+              {/* A sponsor who is not signed in pays the flat price: the
+                  site cannot know them until they do. New tab, so the
+                  cart stays; CartContext rechecks when they come back. */}
+              {shippingCost > 0 && !isSignedIn && (
+                <p className="text-xs text-[#777]">
+                  Already sponsoring?{' '}
+                  <a href="/signin" target="_blank" rel="noopener" className="underline text-[#0d0d0d] hover:text-[#D4A843]">
+                    Sign in
+                  </a>{' '}
+                  and shipping is free.
                 </p>
               )}
               {promo?.applicable && (

@@ -23,18 +23,22 @@
  * A number held by an open checkout (number_holds) is skipped too, and
  * goes to that checkout when it is paid.
  *
+ * One exception to "one number, one piece": a sticker bought with
+ * another piece carries that piece's number (src/lib/shared-numbers.ts).
+ *
  * Concurrency: the pick and the write happen inside one transaction
  * under a Postgres advisory lock, so two webhook deliveries that land
  * together cannot pick the same number.
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, gte, isNotNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, isNotNull, lt, lte, sql } from 'drizzle-orm';
 import { db, type DbClient } from './db/client';
 import { children, fulfillments, numberHolds, sponsorships, stockedNumbers } from './db/schema';
 import { listBatches, type BatchRecord } from './cycle';
 import { CANONICAL_ROSTER_MAX } from './roster-config';
 import { customNumberFromNotes, judgeCustomNumber, type CustomNumberVerdict } from './custom-numbers';
+import { followsAnotherPiece, numberLeaders } from './shared-numbers';
 
 const LOCK_KEY = 48_211_7; // arbitrary, only has to be stable
 
@@ -147,6 +151,23 @@ async function holdsTableExists(q: Q): Promise<boolean> {
   return holdsTableSeen;
 }
 
+/**
+ * True once migration 0023 lets a sticker share a number: the database
+ * refuses two Printful rows on one number, and 0023 leaves stickers out
+ * of that rule. Until then a sticker gets its own number, as before.
+ * Cached once it is true.
+ */
+let stickersShareSeen = false;
+async function stickersCanShare(q: Q): Promise<boolean> {
+  if (stickersShareSeen) return true;
+  const res = await q.execute(
+    sql`select not exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'fulfillments_printful_number_uq' and indexdef not like '%sticker%') as ok`
+  );
+  const rows = (Array.isArray(res) ? res : (res as { rows?: unknown[] }).rows ?? []) as { ok?: boolean }[];
+  stickersShareSeen = Boolean(rows[0]?.ok);
+  return stickersShareSeen;
+}
+
 /** Numbers held by checkouts still open, other than `exceptSession`'s own. */
 async function activeHolds(q: Q, lo: number, hi: number, exceptSession?: string | null): Promise<Set<number>> {
   const held = new Set<number>();
@@ -175,72 +196,106 @@ export function lowestFree(lo: number, hi: number, taken: Set<number>, count = 1
  * picked numbers to their own rows; failing that, the lowest free number
  * in the active batch that no open checkout is holding. If the row
  * already has a number (a retry), that number is returned untouched.
+ *
+ * A sticker bought with another piece skips all of that and takes that
+ * piece's number, giving the piece its number first if it has none yet.
  */
 export async function assignNumberToFulfillment(fulfillmentId: string): Promise<number> {
   const batches = await activeBatches();
 
   return db.transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KEY})`);
-
-    const existing = await tx
-      .select({ orderNumber: fulfillments.orderNumber, sessionId: fulfillments.stripeSessionId, notes: fulfillments.notes })
-      .from(fulfillments)
-      .where(eq(fulfillments.id, fulfillmentId))
-      .limit(1);
-    if (!existing[0]) throw new Error(`Fulfillment ${fulfillmentId} not found`);
-    if (existing[0].orderNumber != null) return existing[0].orderNumber;
-    const sessionId = existing[0].sessionId;
-    const wanted = customNumberFromNotes(existing[0].notes);
-
-    const hasHolds = await holdsTableExists(tx);
-
-    let pick: number | null = null;
-
-    // The buyer's own pick, unless someone else has it now.
-    const home = wanted != null ? batches.find(b => wanted >= b.startShirtNumber && wanted <= b.endShirtNumber) : undefined;
-    if (wanted != null && home) {
-      const lo = home.startShirtNumber;
-      const hi = home.endShirtNumber;
-      const unavailable = await takenInRange(tx, lo, hi);
-      for (const n of await activeHolds(tx, lo, hi, sessionId)) unavailable.add(n);
-      if (judgeCustomNumber(wanted, lo, hi, unavailable) === 'ok') {
-        pick = wanted;
-        if (hasHolds) await tx.delete(numberHolds).where(eq(numberHolds.shirtNumber, pick));
-      }
-    }
-
-    // Then the checkout's own holds, other than the numbers it picked.
-    // A row whose pick was lost skips these: they are the numbers the
-    // checkout page showed its other rows.
-    if (pick == null && wanted == null && sessionId && hasHolds) {
-      const mine = await tx
-        .select({ n: numberHolds.shirtNumber })
-        .from(numberHolds)
-        .where(and(eq(numberHolds.stripeSessionId, sessionId), eq(numberHolds.custom, false)))
-        .orderBy(numberHolds.shirtNumber);
-      for (const { n } of mine) {
-        if ((await takenInRange(tx, n, n)).size === 0) {
-          pick = n;
-          break;
-        }
-      }
-      if (pick != null) await tx.delete(numberHolds).where(eq(numberHolds.shirtNumber, pick));
-    }
-
-    if (pick == null) {
-      // Every open hold stays out, this checkout's too: what is left of
-      // its own holds is a number another of its rows picked.
-      pick = (await freeAcross(tx, batches, 1))[0] ?? null;
-    }
-    if (pick == null) throw new BatchExhaustedError(batches[batches.length - 1]);
-
-    await tx
-      .update(fulfillments)
-      .set({ orderNumber: pick, updatedAt: new Date() })
-      .where(eq(fulfillments.id, fulfillmentId));
-
-    return pick;
+    return assignIn(tx, batches, fulfillmentId);
   });
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** The assignment itself. Runs inside the caller's transaction, under the lock. */
+async function assignIn(tx: Tx, batches: BatchRecord[], fulfillmentId: string): Promise<number> {
+  const existing = await tx
+    .select({ orderNumber: fulfillments.orderNumber, sessionId: fulfillments.stripeSessionId, notes: fulfillments.notes, productId: fulfillments.productId })
+    .from(fulfillments)
+    .where(eq(fulfillments.id, fulfillmentId))
+    .limit(1);
+  if (!existing[0]) throw new Error(`Fulfillment ${fulfillmentId} not found`);
+  if (existing[0].orderNumber != null) return existing[0].orderNumber;
+  const sessionId = existing[0].sessionId;
+  const wanted = customNumberFromNotes(existing[0].notes);
+
+  const hasHolds = await holdsTableExists(tx);
+
+  let pick: number | null = null;
+
+  // A sticker bought with another piece: that piece's number. Canceled
+  // rows are left out, so a sticker never follows a piece that was
+  // never made.
+  if (wanted == null && sessionId && followsAnotherPiece(existing[0].productId) && (await stickersCanShare(tx))) {
+    const siblings = (
+      await tx
+        .select({
+          id: fulfillments.id,
+          productId: fulfillments.productId,
+          source: fulfillments.fulfillmentSource,
+          status: fulfillments.printfulStatus,
+          orderNumber: fulfillments.orderNumber,
+        })
+        .from(fulfillments)
+        .where(eq(fulfillments.stripeSessionId, sessionId))
+        .orderBy(asc(fulfillments.itemIndex), asc(fulfillments.createdAt))
+    ).filter(s => s.id === fulfillmentId || s.status !== 'canceled');
+    const leaders = numberLeaders(siblings.map(s => ({ productId: s.productId, printful: s.source === 'printful' })));
+    const leaderAt = leaders[siblings.findIndex(s => s.id === fulfillmentId)];
+    if (leaderAt != null) {
+      const leader = siblings[leaderAt];
+      pick = leader.orderNumber ?? (await assignIn(tx, batches, leader.id));
+    }
+  }
+
+  // The buyer's own pick, unless someone else has it now.
+  const home = wanted != null ? batches.find(b => wanted >= b.startShirtNumber && wanted <= b.endShirtNumber) : undefined;
+  if (pick == null && wanted != null && home) {
+    const lo = home.startShirtNumber;
+    const hi = home.endShirtNumber;
+    const unavailable = await takenInRange(tx, lo, hi);
+    for (const n of await activeHolds(tx, lo, hi, sessionId)) unavailable.add(n);
+    if (judgeCustomNumber(wanted, lo, hi, unavailable) === 'ok') {
+      pick = wanted;
+      if (hasHolds) await tx.delete(numberHolds).where(eq(numberHolds.shirtNumber, pick));
+    }
+  }
+
+  // Then the checkout's own holds, other than the numbers it picked.
+  // A row whose pick was lost skips these: they are the numbers the
+  // checkout page showed its other rows.
+  if (pick == null && wanted == null && sessionId && hasHolds) {
+    const mine = await tx
+      .select({ n: numberHolds.shirtNumber })
+      .from(numberHolds)
+      .where(and(eq(numberHolds.stripeSessionId, sessionId), eq(numberHolds.custom, false)))
+      .orderBy(numberHolds.shirtNumber);
+    for (const { n } of mine) {
+      if ((await takenInRange(tx, n, n)).size === 0) {
+        pick = n;
+        break;
+      }
+    }
+    if (pick != null) await tx.delete(numberHolds).where(eq(numberHolds.shirtNumber, pick));
+  }
+
+  if (pick == null) {
+    // Every open hold stays out, this checkout's too: what is left of
+    // its own holds is a number another of its rows picked.
+    pick = (await freeAcross(tx, batches, 1))[0] ?? null;
+  }
+  if (pick == null) throw new BatchExhaustedError(batches[batches.length - 1]);
+
+  await tx
+    .update(fulfillments)
+    .set({ orderNumber: pick, updatedAt: new Date() })
+    .where(eq(fulfillments.id, fulfillmentId));
+
+  return pick;
 }
 
 // ── Holds and the next number up ───────────────────────────────

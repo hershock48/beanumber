@@ -98,7 +98,9 @@ function SeasonalCard({ product }: { product: Product }) {
         </div>
         )}
         <p className="text-xs text-[#999] mt-3 text-center">
-          Sample shown. Every piece is printed with its own number {numberPlaceOf(product)}.
+          {product.garment === 'sticker'
+            ? `Sample shown. Every sticker is printed with a number ${numberPlaceOf(product)}.`
+            : `Sample shown. Every piece is printed with its own number ${numberPlaceOf(product)}.`}
         </p>
       </div>
 

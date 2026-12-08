@@ -107,8 +107,10 @@ type DripDonor = {
 };
 
 // Helpers for multi-shirt handling
+// Each number once: a sticker bought with a shirt carries the shirt's
+// number (src/lib/shared-numbers.ts), and that is one kid, not two.
 function parseShirtNumbers(raw: string): number[] {
-  return String(raw).split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
+  return Array.from(new Set(String(raw).split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n))));
 }
 function parseChildNames(raw: string): string[] {
   return String(raw).split(',').map(s => s.trim()).filter(Boolean);

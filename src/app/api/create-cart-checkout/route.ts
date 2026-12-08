@@ -8,6 +8,7 @@ import {
 import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
 import { getProduct, isPurchasable } from '@/lib/products';
 import { shippingDollarsFor } from '@/lib/shipping';
+import { cartLeaders, settleCart } from '@/lib/shared-numbers';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { isActiveMonthlySponsor } from '@/lib/db/queries';
 import { CustomNumberUnavailableError, attachHoldToSession, holdNextNumbers, releaseHold, type Hold } from '@/lib/shirt-numbers';
@@ -79,7 +80,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { items, email, name, ref_code, promo_code, previous_session_id } = parsed.data;
+    const { email, name, ref_code, promo_code, previous_session_id } = parsed.data;
+    // A sticker bought with another piece carries that piece's number,
+    // so the $25 a month and a picked number go on that piece, never on
+    // the sticker (src/lib/shared-numbers.ts). The cart already shows it
+    // this way; this holds an out-of-date cart to the same rule.
+    const items = settleCart(parsed.data.items);
 
     // Picked numbers: Printful pieces with the $25 a month only, one
     // piece per number, and only while CUSTOM_NUMBERS_ON.
@@ -237,7 +243,9 @@ export async function POST(request: NextRequest) {
     // a pile, so they hold nothing. A hold that cannot be made (no
     // Active batch, migration 0022 not applied) never blocks checkout:
     // the order still gets the next free number when it is paid.
-    const printfulCount = items.filter(i => getProduct(i.shirtId)?.fulfillment === 'printful').length;
+    // A sticker that follows another piece needs no number of its own.
+    const leaders = cartLeaders(items);
+    const printfulCount = items.filter((i, at) => getProduct(i.shirtId)?.fulfillment === 'printful' && leaders[at] == null).length;
     const previousSession = /^cs_[A-Za-z0-9_]+$/.test(previous_session_id) ? previous_session_id : null;
     if (previousSession) {
       // Close the earlier page so it can't be paid with numbers this

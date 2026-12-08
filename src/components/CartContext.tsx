@@ -15,6 +15,7 @@ import {
 } from '@/lib/promo-codes';
 import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
 import { shippingDollarsFor } from '@/lib/shipping';
+import { settleCart } from '@/lib/shared-numbers';
 import { CUSTOM_NUMBER_PREMIUM } from '@/lib/custom-numbers';
 
 /** The monthly sponsorship is $25 whatever the piece cost. */
@@ -96,20 +97,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isSignedIn, setIsSignedIn] = useState(false);
 
   // Sponsors ship free. The session cookie is httpOnly, so ask the
-  // server once per page load. A failed check leaves the flat price
-  // showing, which is also what checkout would charge.
+  // server on page load, and again each time the tab comes back into
+  // view: a sponsor who signs in from the emailed link in another tab
+  // comes back to free shipping with the cart still here. A failed
+  // check leaves the flat price showing, which is also what checkout
+  // would charge.
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/session/status', { credentials: 'same-origin' })
-      .then(r => (r.ok ? r.json() : null))
-      .then((d: { signedIn?: boolean; monthlySponsor?: boolean } | null) => {
-        if (cancelled || !d) return;
-        setIsSignedIn(Boolean(d.signedIn));
-        setIsMonthlySponsor(Boolean(d.monthlySponsor));
-      })
-      .catch(() => {});
+    const check = () => {
+      fetch('/api/session/status', { credentials: 'same-origin' })
+        .then(r => (r.ok ? r.json() : null))
+        .then((d: { signedIn?: boolean; monthlySponsor?: boolean } | null) => {
+          if (cancelled || !d) return;
+          setIsSignedIn(Boolean(d.signedIn));
+          setIsMonthlySponsor(Boolean(d.monthlySponsor));
+        })
+        .catch(() => {});
+    };
+    check();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 
@@ -147,27 +159,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addItem = useCallback((item: Omit<CartItem, 'id'>) => {
-    setItems(prev => [...prev, { ...item, id: `cart-${nextId++}` }]);
+    // settleCart, here and below: a sticker bought with another piece
+    // carries that piece's number, so the $25 a month and a picked
+    // number live on that piece (src/lib/shared-numbers.ts).
+    setItems(prev => settleCart([...prev, { ...item, id: `cart-${nextId++}` }]));
     setIsOpen(true);
   }, []);
 
   const removeItem = useCallback((id: string) => {
-    setItems(prev => prev.filter(i => i.id !== id));
+    setItems(prev => settleCart(prev.filter(i => i.id !== id)));
   }, []);
 
   const toggleMonthly = useCallback((id: string) => {
     setItems(prev =>
       // A picked number comes with the $25 a month: turning it off lets the number go.
-      prev.map(i =>
-        i.id === id
-          ? { ...i, continueMonthly: !i.continueMonthly, ...(i.continueMonthly ? { customNumber: undefined } : {}) }
-          : i
+      settleCart(
+        prev.map(i =>
+          i.id === id
+            ? { ...i, continueMonthly: !i.continueMonthly, ...(i.continueMonthly ? { customNumber: undefined } : {}) }
+            : i
+        )
       )
     );
   }, []);
 
   const setCustomNumber = useCallback((id: string, n: number | null) => {
-    setItems(prev => prev.map(i => (i.id === id ? { ...i, customNumber: n ?? undefined } : i)));
+    setItems(prev => settleCart(prev.map(i => (i.id === id ? { ...i, customNumber: n ?? undefined } : i))));
   }, []);
 
   const clearCart = useCallback(() => {

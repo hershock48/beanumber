@@ -32,6 +32,7 @@ import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
 import { GIFT_NOTE_FIELD, MONTHLY_NOTE, giftNoteNotesLine } from '@/lib/printful/orders-copy';
 import { customNumberNotesLine } from '@/lib/custom-numbers';
+import { numberLeaders } from '@/lib/shared-numbers';
 import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
@@ -1711,7 +1712,13 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // The buyer's gift note, on its own line of every row's notes:
       // the Printful slip prints it, Kevin's prep slip shows it.
       const giftNote = giftNoteNotesLine(session.custom_fields?.find(f => f.key === GIFT_NOTE_FIELD)?.text?.value);
-      for (let i = 0; i < assignments.length; i++) {
+      // A sticker bought with another piece carries that piece's number
+      // (src/lib/shared-numbers.ts), so those stickers are placed last,
+      // after the piece they follow has its row and its number. The row
+      // keeps its cart position in itemIndex either way.
+      const leaders = numberLeaders(assignments.map(a => ({ productId: a.productId, printful: a.source === 'printful' })));
+      const placeOrder = assignments.map((_, i) => i).sort((x, y) => Number(leaders[x] != null) - Number(leaders[y] != null));
+      for (const i of placeOrder) {
         const a = assignments[i];
         try {
           const rowId = await createFulfillmentRecord({
@@ -1903,6 +1910,8 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             ? 'on it'
             : numberPlace(assignments[0]?.productId ?? null),
           monthlyCount: monthlyOptIns.length,
+          // Fewer than the pieces when a sticker shares a number.
+          numbers: leaders.filter(l => l == null).length,
           // A tee's name is its color ("Onyx"), so the color is not said twice.
           lines: assignments.map(a => [a.shirtName, a.shirtColor !== a.shirtName ? a.shirtColor : null, a.shirtSize !== 'One size' ? a.shirtSize : null].filter(Boolean).join(' · ')),
         });

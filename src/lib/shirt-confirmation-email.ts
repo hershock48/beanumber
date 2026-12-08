@@ -42,6 +42,10 @@ export interface ShirtConfirmationData {
   // Where the one piece carries its number (numberPlace): "on the back"
   // unless it is the mug or the sticker.
   where?: string;
+  // How many different numbers the order carries. Fewer than the pieces
+  // when a sticker shares one (src/lib/shared-numbers.ts). Defaults to
+  // one per piece.
+  numbers?: number;
 }
 
 const GOLD = '#D4A843';
@@ -72,6 +76,12 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
   const noun = multi ? 'order' : piece;
   const monthlies = Math.max(1, orderData.monthlyCount ?? 1);
   const where = orderData.where || 'on the back';
+  // A sticker bought with another piece carries that piece's number:
+  // several pieces, but one number and one kid, or fewer kids than pieces.
+  const pieces = orderData.lines?.length ?? 1;
+  const numbers = orderData.numbers ?? pieces;
+  const oneNumber = multi && numbers === 1;
+  const sharing = multi && numbers < pieces;
 
   // The reveal block is generic for first-time buyers. Portal repeats
   // (sponsor reorders) get a different block, since they already know
@@ -81,8 +91,11 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
               <p>This one ships with <strong>#${orderData.shirtNumber || ''}</strong> ${orderData.printful ? 'printed' : 'pressed'} on the back, the same number you already know, connected to ${orderData.childDisplayName || 'your kid'}. Free shipping, no new sponsorship, same kid.</p>
     `
     : `
-              ${multi && where !== 'on the back'
-                ? `<p>When they arrive, find the number on each one. Every piece has its own number, and every number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter each number, and meet them: their names, their faces, their stories.</p>
+              ${oneNumber
+                ? `<p>When they arrive, find the number on each one. They carry the same number, and that number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter your number, and meet them: their name, their face, their story.</p>
+              <p>Your order supports school, meals, and medical care for the kids on that campus. The number is your way in.</p>`
+                : multi && where !== 'on the back'
+                ? `<p>When they arrive, find the number on each one. ${sharing ? 'A sticker carries the same number as the piece it came with' : 'Every piece has its own number'}, and every number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter each number, and meet them: their names, their faces, their stories.</p>
               <p>Your order supports school, meals, and medical care for the kids on that campus. The numbers are your way in.</p>`
                 : multi
                 ? `<p>When they arrive, look at the back of each one. Every piece has its own number ${orderData.printful ? 'printed' : 'pressed'} below the main design, and every number belongs to a real child at the campus in Northern Uganda. Go to <a href="${siteUrl}" style="color: ${GOLD}; font-weight: bold;">beanumber.org</a>, enter each number, and meet them: their names, their faces, their stories.</p>
@@ -130,7 +143,7 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
 
               ${orderData.printful
                 ? multi
-                  ? `<p>Your order is being printed right now. It ships straight from our print shop, usually within about a week. Each piece ships on its own, so you&rsquo;ll get a tracking email for each one. Those emails also have what to do when they arrive, including how to send each kid the letter that comes with their piece.</p>`
+                  ? `<p>Your order is being printed right now. It ships straight from our print shop, usually within about a week. Each piece ships on its own, so you&rsquo;ll get a tracking email for each one. Those emails also have what to do when they arrive, including how to send ${oneNumber ? 'your kid the letter that comes with your order' : 'each kid the letter that comes with their piece'}.</p>`
                   : `<p>Your order is being printed right now. It ships straight from our print shop, usually within about a week, and I&rsquo;ll email you the tracking when it does. That email also has what to do when it arrives, including how to send your kid the letter that comes with it.</p>`
                 : `<p>Your shirt is in the works. I&rsquo;m screen-printing it by hand, and I&rsquo;ll get it in the mail as soon as I can.</p>`}
 

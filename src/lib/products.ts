@@ -381,7 +381,9 @@ export const PRODUCTS: Product[] = [
   },
 
   // ── Gifts (2026-12-04) ────────────────────────────────────────
-  // Each carries its own number, like every piece. PLACEHOLDER prices.
+  // Each carries its own number, like every piece, except a sticker
+  // bought with another piece: that one carries the piece's number
+  // (src/lib/shared-numbers.ts). PLACEHOLDER prices.
   // Every cart line ships as its own Printful order, so each pays its
   // own shipping: a sticker or mug added to a hoodie order does not
   // ride in the hoodie's box. Kevin to set prices with that in mind.
@@ -440,7 +442,7 @@ export const PRODUCTS: Product[] = [
     design: 'Sticker',
     garment: 'sticker',
     price: 8,
-    description: `A 3 inch sticker with the globe and its own number. ${meetLine}`,
+    description: `A 3 inch sticker with the globe and a number. Bought with another piece, it carries that piece's number. ${meetLine}`,
     sizes: printfulSizes('sticker', () => '3 in'),
     colors: printfulColorsAs('sticker', { White: { ink: 'white', name: 'Black', hex: '#0d0d0d' } }, () => '3 in'),
     fulfillment: 'printful',
