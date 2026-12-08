@@ -280,12 +280,15 @@ const SHARED_DESCRIPTION = TEES_VIA_PRINTFUL
 
 const SHARED_SPECS = 'Youth S – Adult 2XL · Unisex · Heavyweight cotton';
 
+// One price for the tee, read from the list checkout charges from.
+const TEE_PRICE = getProduct('onyx')?.price ?? 25;
+
 const SHIRTS_SOURCE: Shirt[] = [
   {
     id: 'onyx',
     name: 'Onyx',
     color: 'Onyx',
-    price: 25,
+    price: TEE_PRICE,
     description: SHARED_DESCRIPTION,
     Front: GlobeFront,
     Back: NumberBack,
@@ -296,7 +299,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     id: 'meadow',
     name: 'Meadow',
     color: 'Meadow',
-    price: 25,
+    price: TEE_PRICE,
     description: SHARED_DESCRIPTION,
     Front: GlobeFront,
     Back: NumberBack,
@@ -307,7 +310,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     id: 'blossom',
     name: 'Blossom',
     color: 'Blossom',
-    price: 25,
+    price: TEE_PRICE,
     description: SHARED_DESCRIPTION,
     Front: GlobeFront,
     Back: NumberBack,
@@ -318,7 +321,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     id: 'sky',
     name: 'Sky',
     color: 'Sky',
-    price: 25,
+    price: TEE_PRICE,
     description: SHARED_DESCRIPTION,
     Front: GlobeFront,
     Back: NumberBack,
@@ -410,9 +413,19 @@ function TeeCard() {
   const { addItem } = useCart();
 
   useEffect(() => {
-    const named = SHIRTS_SOURCE.find(s => s.id === window.location.hash.slice(1));
+    // Runs on arrival and again when the address changes while the page is
+    // open, so a color link followed from this page still switches the card.
+    const sync = () => {
+      const named = SHIRTS_SOURCE.find(s => s.id === window.location.hash.slice(1));
+      if (!named) return;
+      setShirt(named);
+      const sizes = getProduct(named.id)?.sizes ?? [];
+      setSelectedSize(prev => (prev && sizes.length > 0 && !sizes.includes(prev) ? null : prev));
+    };
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address bar only exists in the browser
-    if (named) setShirt(named);
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
   }, []);
 
   const previewTheme = THEMES[shirt.color];
@@ -599,6 +612,7 @@ function TeeCard() {
                     type="button"
                     onClick={() => { setSelectedSize(size); setError(null); }}
                     className={sizeButton(selectedSize === size)}
+                    aria-pressed={selectedSize === size}
                   >
                     {size}
                   </button>
@@ -617,6 +631,7 @@ function TeeCard() {
                     type="button"
                     onClick={() => { setSelectedSize(value); setError(null); }}
                     className={sizeButton(selectedSize === value)}
+                    aria-pressed={selectedSize === value}
                     aria-label={value}
                     title={value}
                   >
@@ -628,7 +643,7 @@ function TeeCard() {
             )}
 
             {error && (
-              <p className="text-sm text-red-600 mb-3">{error}</p>
+              <p role="alert" className="text-sm text-red-600 mb-3">{error}</p>
             )}
 
             {/* Memo §1: active-choice pattern. Two side-by-side buttons of
@@ -885,11 +900,11 @@ export default function ShirtsPageContent() {
 
           <p className="text-xs text-[#777] text-center mt-6 leading-relaxed">
             Be A Number, International is a 501(c)(3), EIN 93-1948872.{' '}
-            <a href="/reports/2025-impact-financial-summary" className="underline text-[#0d0d0d] hover:text-[#D4A843]">
+            <a href="/reports/2025-impact-financial-summary" target="_blank" rel="noopener" className="underline text-[#0d0d0d] hover:text-[#D4A843]">
               Read the 2025 financial summary
             </a>{' '}
             or{' '}
-            <a href="/impact" className="underline text-[#0d0d0d] hover:text-[#D4A843]">
+            <a href="/impact" target="_blank" rel="noopener" className="underline text-[#0d0d0d] hover:text-[#D4A843]">
               see the campus
             </a>
             .
@@ -947,11 +962,11 @@ export default function ShirtsPageContent() {
               },
               {
                 q: 'Who\'s on the ground doing this work?',
-                a: 'Our partner is Youth Development Organisation Uganda (YDO), led by Simon Peter Wilobo in Gulu District. YDO was born out of Northern Uganda\'s post-conflict recovery and has deep roots in the community. Every program (education, health, vocational training, child protection) is designed and run by Ugandan leadership. Be A Number provides the systems architecture, funding, and international bridge. The community owns the work.',
+                a: 'Our partner is Youth Development Organisation Uganda (YDO), led by Simon Peter Wilobo in Omoro District. YDO was born out of Northern Uganda\'s post-conflict recovery and has deep roots in the community. Every program (education, health, vocational training, child protection) is designed and run by Ugandan leadership. Be A Number provides the systems architecture, funding, and international bridge. The community owns the work.',
               },
               {
-                q: 'What if I just want a shirt and don\'t want to sponsor?',
-                a: 'Every shirt still carries a number, and that number still belongs to a child. But continuing the sponsorship at $25/month after your first month is completely your choice (no pressure, no guilt, cancel anytime). Some people buy the shirt, meet their child, and can\'t stop. Some wear the shirt and let it start conversations. Both matter.',
+                q: 'What if I only want the shirt?',
+                a: 'Then buy the shirt. It is a one-time purchase. It still carries a number, and that number still belongs to a child. The $25 a month is your choice, now or later (no pressure, no guilt, cancel anytime). Some people buy the shirt, meet their child, and can\'t stop. Some wear the shirt and let it start conversations. Both matter.',
               },
               {
                 q: 'Can I actually visit?',

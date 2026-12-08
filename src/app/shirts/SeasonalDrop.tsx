@@ -145,6 +145,7 @@ function SeasonalCard({ product }: { product: Product }) {
                 type="button"
                 onClick={() => setColor(c)}
                 aria-label={c.name}
+                aria-pressed={color.name === c.name}
                 title={c.name}
                 className={`w-9 h-9 border-2 transition-all cursor-pointer ${
                   color.name === c.name ? 'border-[#0d0d0d] scale-110' : 'border-[#e8e0d4] hover:border-[#999]'
@@ -167,6 +168,7 @@ function SeasonalCard({ product }: { product: Product }) {
                   setSize(s);
                   setError(null);
                 }}
+                aria-pressed={size === s}
                 className={`min-w-12 px-3 h-10 text-sm font-semibold border transition-all cursor-pointer ${
                   size === s ? 'bg-[#0d0d0d] text-white border-[#0d0d0d]' : 'bg-white text-[#555] border-[#e8e0d4] hover:border-[#999]'
                 }`}
@@ -178,7 +180,7 @@ function SeasonalCard({ product }: { product: Product }) {
           </>
           )}
 
-          {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+          {error && <p role="alert" className="text-sm text-red-600 mb-3">{error}</p>}
 
           <BuyButtons
             // The short name ("Long sleeve", not "Gold Edition long sleeve"): the

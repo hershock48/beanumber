@@ -253,7 +253,7 @@ export function CartDrawer() {
                   <button
                     onClick={() => removeItem(item.id)}
                     className="w-6 h-6 flex items-center justify-center text-[#ccc] hover:text-red-500 transition-colors cursor-pointer"
-                    aria-label="Remove item"
+                    aria-label={`Remove ${item.shirtName}`}
                   >
                     <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
                       <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
@@ -274,6 +274,7 @@ export function CartDrawer() {
               <button
                 type="button"
                 onClick={() => toggleMonthly(item.id)}
+                aria-pressed={item.continueMonthly}
                 className={`mt-3 w-full text-left flex items-center gap-2.5 p-2.5 border transition-all cursor-pointer ${
                   item.continueMonthly
                     ? 'border-[#D4A843] bg-[#D4A843]/5'
@@ -649,7 +650,7 @@ export function CartButton() {
     <button
       onClick={() => setIsOpen(true)}
       className="fixed bottom-6 right-6 z-30 bg-[#0d0d0d] text-white shadow-lg flex items-center gap-2.5 pl-5 pr-4 py-3.5 hover:bg-[#222] transition-colors cursor-pointer"
-      aria-label={`Open cart (${itemCount} items)`}
+      aria-label={`Open cart (${itemCount} ${itemCount === 1 ? 'item' : 'items'})`}
     >
       <svg viewBox="0 0 24 24" fill="none" className="w-5 h-5">
         <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4H6zM3 6h18M16 10a4 4 0 01-8 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

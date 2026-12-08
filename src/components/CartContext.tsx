@@ -15,7 +15,7 @@ import {
 } from '@/lib/promo-codes';
 import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
 import { shippingDollarsFor } from '@/lib/shipping';
-import { settleCart } from '@/lib/shared-numbers';
+import { cartLeaders, settleCart } from '@/lib/shared-numbers';
 import { CUSTOM_NUMBER_PREMIUM } from '@/lib/custom-numbers';
 import { track } from '@/lib/track';
 
@@ -169,7 +169,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const removeItem = useCallback((id: string) => {
-    setItems(prev => settleCart(prev.filter(i => i.id !== id)));
+    setItems(prev => {
+      const gone = prev.find(i => i.id === id);
+      const rest = settleCart(prev.filter(i => i.id !== id));
+      // The buyer chose to stay. Taking out the piece that carried the
+      // $25 a month does not undo that choice: the next piece that can
+      // carry it does. A picked number leaves with its piece.
+      if (!gone?.continueMonthly || rest.some(i => i.continueMonthly)) return rest;
+      const leaders = cartLeaders(rest);
+      const at = rest.findIndex((_, n) => leaders[n] == null);
+      if (at < 0) return rest;
+      return settleCart(rest.map((i, n) => (n === at ? { ...i, continueMonthly: true } : i)));
+    });
   }, []);
 
   const toggleMonthly = useCallback((id: string) => {

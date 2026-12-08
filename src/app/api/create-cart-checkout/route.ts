@@ -50,7 +50,10 @@ const cartItemSchema = z
   });
 
 const cartSchema = z.object({
-  items: z.array(cartItemSchema).min(1).max(10),
+  items: z
+    .array(cartItemSchema)
+    .min(1)
+    .max(10, 'An order holds up to 10 pieces. Take one out, or place a second order.'),
   email: z.string().email().optional().or(z.literal('')),
   name: z.string().max(255).optional().default(''),
   ref_code: z.string().max(50).optional().default(''),
@@ -309,7 +312,7 @@ export async function POST(request: NextRequest) {
             expires_at: Math.floor(new Date(hold.checkoutExpiresAt).getTime() / 1000),
             custom_text: {
               submit: {
-                message: `${heldNumbersText(hold.numbers)} ${hold.numbers.length === 1 ? 'is' : 'are'} held for you for the next 30 minutes. When your shirt arrives, enter the number at beanumber.org to meet the kid behind it.`,
+                message: `${heldNumbersText(hold.numbers)} ${hold.numbers.length === 1 ? 'is' : 'are'} held for you for the next 30 minutes. When your order arrives, enter the number at beanumber.org to meet the kid behind it.`,
               },
             },
           }

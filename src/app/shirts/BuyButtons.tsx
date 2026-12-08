@@ -107,7 +107,6 @@ export function BuyButtons({
         <button
           type="button"
           onClick={() => onAdd(true)}
-          aria-label={`Add the ${label.toLowerCase()} and start the $25 a month`}
           className={`flex-1 sm:flex-[2] px-5 py-4 font-bold uppercase tracking-wider text-balance transition-colors inline-flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
             justAdded ? 'bg-[#2a7a2a] text-white' : 'bg-[#D4A843] text-[#0d0d0d] hover:bg-[#c49a3a]'
           }`}
@@ -126,7 +125,6 @@ export function BuyButtons({
         <button
           type="button"
           onClick={() => onAdd(false)}
-          aria-label={`Add the ${label.toLowerCase()} only, one-time purchase`}
           className={`flex-1 px-5 py-4 font-bold uppercase tracking-wider text-balance transition-colors inline-flex flex-col items-center justify-center gap-0.5 cursor-pointer border ${
             justAdded ? 'bg-[#2a7a2a] text-white border-[#2a7a2a]' : 'bg-white text-[#0d0d0d] border-[#0d0d0d] hover:bg-[#FFF8F0]'
           }`}
