@@ -832,7 +832,7 @@ export default function ShirtsPageContent() {
     // photos are a man and a boy. Each shelf shows its face piece (the
     // hoodie for "Warmer"; it was the Gold Edition tee until 2026-12-08).
     { href: '#tees', label: 'Tees', photo: mockupPhoto('sky', null, 'front') },
-    ...shelves.map(s => ({ href: `#shelf-${s.key}`, label: s.jump, photo: shelfPhoto(s.products, s.face, s.faceColor) })),
+    ...shelves.map(s => ({ href: `#shelf-${s.key}`, label: s.jump, photo: shelfPhoto(s.products, s.face) })),
   ];
 
   return (

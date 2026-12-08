@@ -8,7 +8,7 @@ import { SPONSOR_QUOTE } from '../src/lib/home-proof';
 
 const tiles = homeTiles();
 // Four shelves are open today, and each tile has what the page prints.
-assert.deepEqual(tiles.map(t => t.label), ['Tees', 'Sweatshirts and long sleeves', 'Gifts', 'For kids']);
+assert.deepEqual(tiles.map(t => t.label), ['Tees', 'Hoodies and long sleeves', 'Gifts', 'For kids']);
 for (const t of tiles) {
   assert.ok(HOME_SPOTS[t.spot], `${t.spot} has a plain name for the admin readout`);
   assert.match(t.href, /^\/shirts#[a-z-]+$/);
@@ -32,10 +32,10 @@ const warm = PRODUCTS.filter(
 );
 assert.ok(warm.length > 0);
 assert.deepEqual(warm.filter(p => p.garment === 'tee').map(p => p.id), []);
-// The warm tile is the crewneck (on a woman) and the kids tile the youth
-// crewneck (the youngest-looking child in a warm piece), not the hoodies,
-// whose photos are a man and a teenager (Kevin, 2026-12-08).
-assert.match(tiles[1].photo as string, /mockups\/crewneck-sand-front/);
+// The warm tile is the hoodie in Sand, whose photo is a smiling woman, and
+// the kids tile is the youth crewneck, a young girl: the youth hoodie's
+// model reads as a teenager (Kevin, 2026-12-08).
+assert.match(tiles[1].photo as string, /mockups\/hoodie-sand-front/);
 assert.match(tiles[3].photo as string, /mockups\/youth-crewneck-/);
 
 // A sponsor quote is real or absent, never a stand-in.

@@ -26,14 +26,7 @@ const onShelf = (key: 'drop' | 'gifts' | 'kids') => (p: Product) =>
   p.fulfillment === 'printful' && !plainTee(p) && (p.shelf ?? 'drop') === key;
 
 /** The piece whose photo stands for the shelf, when it is for sale; else the shelf's first. */
-function tile(
-  spot: string,
-  href: string,
-  label: string,
-  pieces: Product[],
-  face: string,
-  faceColor?: string,
-): HomeTile | null {
+function tile(spot: string, href: string, label: string, pieces: Product[], face: string): HomeTile | null {
   const open = pieces.filter(forSale);
   if (open.length === 0) return null;
   const shown = open.find(p => p.id === face) ?? open[0];
@@ -42,20 +35,14 @@ function tile(
     href,
     label,
     from: Math.min(...open.map(p => p.price)),
-    photo: mockupPhoto(
-      shown.id,
-      shown.id === face && shown.colors.some(c => c.name === faceColor)
-        ? (faceColor as string)
-        : (shown.colors[0]?.name ?? null),
-      'front',
-    ),
+    photo: mockupPhoto(shown.id, shown.colors[0]?.name ?? null, 'front'),
   };
 }
 
 export function homeTiles(): HomeTile[] {
   return [
     tile('tile-tees', '/shirts#tees', 'Tees', PRODUCTS.filter(plainTee), 'sky'),
-    tile('tile-drop', '/shirts#shelf-drop', 'Sweatshirts and long sleeves', PRODUCTS.filter(onShelf('drop')), 'crewneck', 'Sand'),
+    tile('tile-drop', '/shirts#shelf-drop', 'Hoodies and long sleeves', PRODUCTS.filter(onShelf('drop')), 'hoodie'),
     tile('tile-gifts', '/shirts#shelf-gifts', 'Gifts', PRODUCTS.filter(onShelf('gifts')), 'ornament'),
     tile('tile-kids', '/shirts#shelf-kids', 'For kids', PRODUCTS.filter(onShelf('kids')), 'youth-crewneck'),
   ].filter((t): t is HomeTile => t !== null);

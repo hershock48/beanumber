@@ -44,6 +44,15 @@
  * back file is now the 0305 one), 111528791 crewneck (the black-ink
  * template) and 111451011 long sleeve each hold those three colors.
  *
+ * Hoodie fronts in Sand, Light Blue, Light Pink and Sport Grey
+ * (2026-12-08) are Printful's "Women's 2" mockup from template
+ * 111451233: a woman smiling at the camera. Kevin found the crewneck
+ * woman soft and unsmiling as the face of the warm shelf, and the hoodie
+ * was a man. The backs stay "Men's 2": his hood is up, so the whole
+ * "Change the World" line shows, where her hood lies over it. Black,
+ * Navy and Forest Green fronts are still the man, because they are in
+ * no saved template.
+ *
  * The tote photos are Printful's "Women's" mockups (a person carrying the
  * bag), not the flat ones, which read as a drawing.
  *
