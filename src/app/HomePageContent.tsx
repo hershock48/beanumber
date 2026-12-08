@@ -67,20 +67,15 @@ function useCountUp(end: number, duration = 1800) {
   return { count };
 }
 
+/** A kid as the home page draws them. No number: see src/app/page.tsx. */
 interface Child {
   id: string;
-  child_id: string;
   first_name: string;
-  last_initial?: string;
   display_name?: string;
   age?: number;
   grade_class?: string;
   photo_url?: string;
   fun_fact?: string;
-  months_waiting?: number;
-  sponsor_count?: number;
-  shirt_number_start?: number;
-  shirt_number_end?: number;
 }
 
 /** A link into the shop that counts which button was tapped (src/lib/track.ts). */
@@ -218,7 +213,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
         <div className="absolute inset-0 z-0">
           <Image
             src="/images/homepage/hero-community-group.jpg"
-            alt="Children at the campus in Northern Uganda"
+            alt="Women and small children from the community, sitting together in the shade of a thatched house"
             fill
             className="object-cover"
             priority
@@ -239,18 +234,18 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
               The kid is the featured kid below, and the line under the
               pair says "a kid like", never that this sample number is
               theirs. The kid's photo is not a link: nobody picks a kid. */}
-          <div className="flex items-stretch justify-center gap-3 sm:gap-4 mb-4 sm:mb-3">
+          <div className="flex items-stretch justify-center gap-3 sm:gap-4 mb-2.5 sm:mb-3">
             <ShopLink
               spot="hero-photo"
               aria-label="See the shirts"
-              className="group relative block w-[104px] sm:w-[128px] aspect-[4/5] overflow-hidden bg-[#fffdf8] shadow-2xl"
+              className="group relative block w-[96px] sm:w-[128px] aspect-[4/5] overflow-hidden bg-[#fffdf8] shadow-2xl"
             >
               <Image
                 src="/shirts/mockups/onyx-back.webp"
                 alt="The back of a Be A Number shirt, with its number printed under the design"
                 fill
                 priority
-                sizes="(min-width: 640px) 128px, 104px"
+                sizes="(min-width: 640px) 128px, 96px"
                 className="object-cover scale-[1.75] origin-[50%_30%] transition-transform duration-500 group-hover:scale-[1.85]"
               />
               <span className="absolute inset-x-0 bottom-0 bg-[#0d0d0d]/80 py-1.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843]">
@@ -258,7 +253,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
               </span>
             </ShopLink>
             {featuredKid && (
-              <div className="relative w-[104px] sm:w-[128px] aspect-[4/5] overflow-hidden bg-[#f5f0e8] shadow-2xl">
+              <div className="relative w-[96px] sm:w-[128px] aspect-[4/5] overflow-hidden bg-[#f5f0e8] shadow-2xl">
                 <img
                   src={featuredKid.photo_url as string}
                   alt={featuredKid.display_name || featuredKid.first_name}
@@ -270,10 +265,15 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
               </div>
             )}
           </div>
-          <p className="hidden sm:block text-sm text-[#FFF8F0]/75 mb-5 max-w-xl mx-auto leading-snug">
+{/* Stays on phones too: the shirt in the photo is a sample
+              with a sample number, and "a kid like" is what keeps it
+              from reading as this kid's number. "Every shirt", not
+              "every piece": a mug's number is on its side. */}
+          <p className="text-[13px] sm:text-sm text-[#FFF8F0]/80 mb-4 sm:mb-5 max-w-xl mx-auto leading-snug">
+            <span className="hidden sm:inline">Every shirt has a Number on the back. </span>
             {featuredKid
-              ? `Every piece has a Number on the back. Every Number belongs to a kid like ${featuredKid.first_name}.`
-              : 'Every piece has a Number on the back. Every Number belongs to a kid.'}
+              ? `Every Number belongs to a kid like ${featuredKid.first_name}.`
+              : 'Every Number belongs to a kid.'}
           </p>
 
           <h1
@@ -440,13 +440,13 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
             $25/month Sponsorship
           </span>
           {/* How many Numbers are held today, read from the database
-              when the page is built (countNumbersHeld). Hidden when
+              when the page is built (countNumbersOut). Hidden when
               the read fails or the count is too small to mean much. */}
           {numbersHeld != null && numbersHeld >= 25 && (
             <span className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-[#D4A843]" />
               <span>
-                <strong className="text-[#0d0d0d] font-semibold tabular-nums">{numbersHeld.toLocaleString()}</strong> Numbers out in the world
+                <strong className="text-[#0d0d0d] font-semibold tabular-nums">{numbersHeld.toLocaleString('en-US')}</strong> Numbers out in the world
               </span>
             </span>
           )}
@@ -488,7 +488,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
                   )}
                   <span className="px-3 pt-1 pb-3 text-center">
                     <span className="block text-sm font-bold text-[#0d0d0d] group-hover:underline">{t.label}</span>
-                    <span className="block text-xs text-[#777] mt-0.5">From ${t.from}</span>
+                    <span className="block text-xs text-[#666] mt-0.5">From ${t.from}</span>
                   </span>
                 </ShopLink>
               ))}
@@ -657,7 +657,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
                   // BAN deliberately isn&rsquo;t. The single CTA below
                   // routes everyone to /shirts.
                   <div
-                    key={child.id || child.child_id}
+                    key={child.id}
                     className="snap-start shrink-0 w-[280px] sm:w-[320px] bg-white overflow-hidden border border-[#e8e0d4]"
                   >
                     <div className="aspect-[4/5] bg-[#f5f0e8] overflow-hidden relative">

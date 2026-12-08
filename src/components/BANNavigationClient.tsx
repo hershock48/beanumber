@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { Logo } from '@/components/Logo';
 import { UnreadYourKidsDot } from '@/components/UnreadYourKidsDot';
+import { track } from '@/lib/track';
 
 interface BANNavigationClientProps {
   currentPath?: string;
@@ -173,6 +174,13 @@ export function BANNavigationClient({
   // site is shirt-first, and the one loud thing in the header used to
   // be Donate, which pulls a new visitor off that path. Donate is a
   // plain link now, last in the row.
+  // The header's Shop button is on every page. A tap on it from the home
+  // page is counted with the home page's other buttons, or "went on to
+  // the shop" on /admin/shop would miss what is likely the busiest one.
+  const shopFromHeader = useCallback(() => {
+    if (window.location.pathname === '/') track('home_shop_click', { spot: 'header' });
+  }, []);
+
   const navLinks = [
     // "My campus" is the signed-in home base. Renamed 2026-07-06 from
     // "Your kids" — the page had already outgrown the label (campus
@@ -192,7 +200,7 @@ export function BANNavigationClient({
   ];
 
   // Signed-out users see Sign in as a visible outlined pill button
-  // — subordinate to Donate but no longer indistinguishable from the
+  // — subordinate to the gold Shop button but no longer indistinguishable from the
   // other nav labels. Users kept telling Kevin "I don't see where to
   // sign in" because it read as small grey text next to a big yellow
   // Donate button. Fixed 2026-07-12.
@@ -296,6 +304,7 @@ export function BANNavigationClient({
             <Link
               href="/shirts"
               aria-current={currentPath === '/shirts' ? 'page' : undefined}
+              onClick={shopFromHeader}
               className="px-5 py-2 bg-[#D4A843] text-[#0d0d0d] text-xs font-bold uppercase tracking-[0.15em] hover:bg-[#c49a3a] transition-colors"
             >
               Shop
@@ -307,6 +316,8 @@ export function BANNavigationClient({
           <div className="md:hidden flex items-center gap-2">
           <Link
             href="/shirts"
+            aria-current={currentPath === '/shirts' ? 'page' : undefined}
+            onClick={() => { shopFromHeader(); setMobileOpen(false); }}
             className="px-4 py-3 bg-[#D4A843] text-[#0d0d0d] text-xs font-bold uppercase tracking-[0.15em]"
           >
             Shop
@@ -355,7 +366,7 @@ export function BANNavigationClient({
               <Link
                 href="/shirts"
                 className="block w-full text-center py-3 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => { shopFromHeader(); setMobileOpen(false); }}
               >
                 Shop
               </Link>

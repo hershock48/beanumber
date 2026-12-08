@@ -34,7 +34,7 @@ export const HOME_SPOTS: Record<string, string> = {
   'hero-button': 'Get a Shirt, top of the page',
   'hero-photo': 'Shirt photo, top of the page',
   'tile-tees': 'Shop tile: Tees',
-  'tile-drop': 'Shop tile: Warmer',
+  'tile-drop': 'Shop tile: Hoodies and long sleeves',
   'tile-gifts': 'Shop tile: Gifts',
   'tile-kids': 'Shop tile: Kids',
   monthly: 'The $25 a month section',
@@ -42,6 +42,7 @@ export const HOME_SPOTS: Record<string, string> = {
   roster: 'Under the row of kids',
   'roster-empty': 'When no kids are shown',
   'final-button': 'Get a Shirt, bottom of the page',
+  header: 'Shop button in the header',
 };
 
 export interface SpotCount {
