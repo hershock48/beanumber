@@ -21,7 +21,7 @@ import { getProduct, getProductColor, printfulVariantId } from '@/lib/products';
 import { assignNumberToFulfillment } from '@/lib/shirt-numbers';
 import { notifyWatchers } from '@/lib/number-watch';
 import { CUSTOM_NUMBER_PREMIUM, customNumberFromNotes, formatShirtNumber } from '@/lib/custom-numbers';
-import { PACKING_SLIP_LOGO, giftNoteFromNotes, notesSayMonthly, packingSlipMessage } from './orders-copy';
+import { PACKING_SLIP_LOGO, giftNoteFromNotes, notesSayMonthly, packingSlipMessage, sameNumberAsFromNotes } from './orders-copy';
 import { numberPlace, pieceName } from './shipped-email';
 import { placementFiles } from './print-files';
 import { toPrintfulExternalId } from './external-id';
@@ -64,6 +64,10 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
     // A picked number someone else got first: the piece still ships on
     // the next number, and Kevin refunds the premium. Only on the call
     // that assigned it, so a retry never asks for a second refund.
+    // Known gap, for when picked numbers are switched on: if this
+    // piece's own first submit fails before it has a number and a
+    // sticker that follows it numbers it first, firstAssignment is
+    // false here and a lost pick raises no alert.
     const wanted = customNumberFromNotes(row.notes);
     if (firstAssignment && wanted != null && wanted !== shirtNumber) {
       await alertKevin(
@@ -130,6 +134,7 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
           giftNote: giftNoteFromNotes(row.notes),
           giftFrom: row.buyerName,
           where: numberPlace(row.productId),
+          sameNumberAs: sameNumberAsFromNotes(row.notes),
         }),
         logo_url: PACKING_SLIP_LOGO,
         store_name: 'Be A Number',

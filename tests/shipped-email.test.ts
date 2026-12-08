@@ -9,6 +9,8 @@ import {
   giftNoteNotesLine,
   notesSayMonthly,
   packingSlipMessage,
+  sameNumberAsFromNotes,
+  sameNumberNote,
 } from '../src/lib/printful/orders-copy';
 import { shirtConfirmationEmail } from '../src/lib/shirt-confirmation-email';
 
@@ -161,5 +163,39 @@ assert.match(hood.html, /another \$25 will be charged/);
 assert.doesNotMatch(cart.html, EM_DASH);
 // No piece given: still a shirt, as before.
 assert.equal(shirtConfirmationEmail({ ...base, printful: true }, 'https://www.beanumber.org').subject, 'Your shirt is being made right now.');
+
+
+// ── A sticker that carries another piece's number (shared-numbers.ts).
+// The notes marker names the piece, and reads back off the first line only.
+assert.equal(sameNumberNote('hoodie'), ' +same number as the hoodie');
+assert.equal(sameNumberNote(null), '');
+assert.equal(sameNumberAsFromNotes('Printful dropship +same number as the hoodie'), 'hoodie');
+assert.equal(sameNumberAsFromNotes(`Printful dropship ${MONTHLY_NOTE} +same number as the long sleeve\nGift note: hi`), 'long sleeve');
+assert.equal(sameNumberAsFromNotes('Printful dropship +same number as the one-piece'), 'one-piece');
+assert.equal(sameNumberAsFromNotes('Printful dropship'), null);
+assert.equal(sameNumberAsFromNotes('Printful dropship\nGift note: +same number as the hoodie'), null);
+assert.equal(sameNumberAsFromNotes(null), null);
+assert.ok(notesSayMonthly(`Printful dropship ${MONTHLY_NOTE} +same number as the hoodie`));
+// Its slip says it is the same kid and promises the order's one letter, not a second.
+const sharedSlip = packingSlipMessage('sticker', { where: 'on it', sameNumberAs: 'hoodie' });
+assert.match(sharedSlip, /Your sticker carries the same number as your hoodie, so it is the same kid\. Your order comes with one letter to them and one letter back\./);
+assert.doesNotMatch(sharedSlip, /Your sticker comes with one letter/);
+assert.match(sharedSlip, /\$25 a month is how you stay\./);
+assert.doesNotMatch(sharedSlip, EM_DASH);
+// When the piece it follows started the $25 a month, the sticker thanks the sponsor too.
+const sharedSponsorSlip = packingSlipMessage('sticker', { where: 'on it', sameNumberAs: 'hoodie', sponsoring: true });
+assert.match(sharedSponsorSlip, /Your \$25 a month is already going to them\./);
+assert.doesNotMatch(sharedSponsorSlip, /how you stay|one letter/);
+// A piece on its own number is unchanged.
+assert.equal(packingSlipMessage('sticker', { where: 'on it', sameNumberAs: null }), packingSlipMessage('sticker', { where: 'on it' }));
+// The shipped email, the same three ways.
+const sharedMail = shippedEmail({ name: 'Ronna', productId: 'sticker', sameNumberAs: 'hoodie' }).html;
+assert.match(sharedMail, /Your sticker carries the same number as your hoodie, so it is the same kid\. Your order comes with one letter to them and one letter back\./);
+assert.doesNotMatch(sharedMail, /Your sticker comes with one letter/);
+const sharedSponsorMail = shippedEmail({ name: 'Ronna', productId: 'sticker', sameNumberAs: 'hoodie', sponsoring: true }).html;
+assert.match(sharedSponsorMail, /already sponsoring them/);
+assert.doesNotMatch(sharedSponsorMail, /one letter to them|how you stay/);
+assert.equal(shippedEmail({ name: 'Ronna', productId: 'sticker' }).html, shippedEmail({ name: 'Ronna', productId: 'sticker', sameNumberAs: null }).html);
+assert.doesNotMatch(noStyles(sharedMail), EM_DASH);
 
 console.log('shipped-email: ok');

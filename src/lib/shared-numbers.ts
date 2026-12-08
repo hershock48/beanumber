@@ -74,10 +74,22 @@ export function cartLeaders(items: Array<Pick<CartLine, 'shirtId'>>): Array<numb
 /**
  * The cart with every following sticker set straight: no $25 a month
  * and no picked number of its own, because both belong to the piece it
- * follows. Returns the same array when nothing changes.
+ * follows. A $25 a month asked for on the sticker moves to that piece
+ * (it is the same kid), so "Sticker + Stay" next to a hoodie, or a
+ * hoodie added next to a sticker that had Stay, keeps the sponsorship.
+ * A number picked on the sticker is let go: the piece it follows has
+ * its own. Returns the same array when nothing changes.
  */
 export function settleCart<T extends CartLine>(items: T[]): T[] {
   const leaders = cartLeaders(items);
   if (!items.some((item, i) => leaders[i] != null && (item.continueMonthly || item.customNumber != null))) return items;
-  return items.map((item, i) => (leaders[i] != null ? { ...item, continueMonthly: false, customNumber: undefined } : item));
+  const stay = new Set<number>();
+  items.forEach((item, i) => {
+    const leader = leaders[i];
+    if (leader != null && item.continueMonthly) stay.add(leader);
+  });
+  return items.map((item, i) => {
+    if (leaders[i] != null) return { ...item, continueMonthly: false, customNumber: undefined };
+    return stay.has(i) && !item.continueMonthly ? { ...item, continueMonthly: true } : item;
+  });
 }

@@ -19,13 +19,13 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { eq, or, sql } from 'drizzle-orm';
+import { and, eq, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { donors, fulfillments } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
 import { getEmailConfig } from '@/lib/env';
 import { shippedEmail } from '@/lib/printful/shipped-email';
-import { notesSayMonthly } from '@/lib/printful/orders-copy';
+import { notesSayMonthly, sameNumberAsFromNotes } from '@/lib/printful/orders-copy';
 import { fulfillmentIdFromExternal } from '@/lib/printful/external-id';
 
 interface PrintfulEvent {
@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
           })
           .where(eq(fulfillments.id, row.id));
         await startDripClock(row.buyerEmail);
-        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, row.size, s.tracking_url, s.carrier, notesSayMonthly(row.notes));
+        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, row.size, s.tracking_url, s.carrier, notesSayMonthly(row.notes), sameNumberAsFromNotes(row.notes));
         break;
       }
       case 'order_failed':
@@ -117,11 +117,29 @@ export async function POST(request: NextRequest) {
         // pool instead of sitting on the "printing" page forever. Failed
         // and on-hold keep theirs: Retry prints the same number.
         const freeNumber = status === 'canceled' && row.orderNumber != null && !row.shippedAt;
+        // A sticker and the piece it follows carry one number. When one
+        // of the two is canceled the other still has it, so the number
+        // is not free and the alert must not say it is.
+        const stillCarried =
+          freeNumber && row.orderNumber != null
+            ? (
+                await db
+                  .select({ id: fulfillments.id })
+                  .from(fulfillments)
+                  .where(and(eq(fulfillments.orderNumber, row.orderNumber), ne(fulfillments.id, row.id)))
+                  .limit(1)
+              ).length > 0
+            : false;
+        const released = freeNumber
+          ? stillCarried
+            ? ` (number #${row.orderNumber} taken off this row; the other piece in the order still carries it)`
+            : ` (number #${row.orderNumber} released)`
+          : '';
         await db
           .update(fulfillments)
           .set({
             printfulStatus: status,
-            lastError: (reason || event.type) + (freeNumber ? ` (number #${row.orderNumber} released)` : ''),
+            lastError: (reason || event.type) + released,
             ...(freeNumber ? { orderNumber: null } : {}),
             updatedAt: new Date(),
           })
@@ -130,7 +148,7 @@ export async function POST(request: NextRequest) {
           `[BAN] Printful order ${status}${row.orderNumber ? ` for #${row.orderNumber}` : ''}`,
           `<p>Printful reports <strong>${status}</strong> on the order for ${esc(row.buyerName)} &lt;${esc(row.buyerEmail)}&gt; (${esc(row.productId)} / ${esc(row.shirtColor)} / ${esc(row.size)}).</p>
            ${reason ? `<p><strong>Reason:</strong> ${esc(reason)}</p>` : ''}
-           ${freeNumber ? `<p>Number #${row.orderNumber} is free again for the next order. If the buyer paid, refund them in Stripe and let them know; nothing here refunds on its own.</p>` : ''}
+           ${freeNumber ? `<p>${stillCarried ? `Number #${row.orderNumber} is off this piece, but the other piece in the same order still carries it, so it is not free.` : `Number #${row.orderNumber} is free again for the next order.`} If the buyer paid, refund them in Stripe and let them know; nothing here refunds on its own.</p>` : ''}
            <p>Open it in the Printful dashboard: order ${esc(orderId)}. On hold usually means a print file or address problem.</p>`
         );
         break;
@@ -185,10 +203,11 @@ async function emailBuyerShipped(
   size: string | null,
   trackingUrl: string | undefined,
   carrier: string | undefined,
-  sponsoring: boolean
+  sponsoring: boolean,
+  sameNumberAs: string | null
 ): Promise<void> {
   if (!email) return;
-  const { subject, html } = shippedEmail({ name, productId, size, trackingUrl, carrier, sponsoring });
+  const { subject, html } = shippedEmail({ name, productId, size, trackingUrl, carrier, sponsoring, sameNumberAs });
   try {
     await sendEmail({
       to: { email, name: name || email },

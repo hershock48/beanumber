@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { PRODUCTS, isPurchasable } from '../src/lib/products';
+import { PRODUCTS, isPurchasable, isValidSelection, printfulVariantId } from '../src/lib/products';
 import { MAX_CART_ITEMS, giftIdeas } from '../src/lib/gift-ideas';
 
 // The catalog with every piece switched on, the way it is at launch.
@@ -26,7 +26,16 @@ for (const p of giftIdeas(['hoodie'], live)) {
   assert.equal(p.sizes.length, 1, `${p.id} has more than one size`);
   assert.ok(p.colors[0], `${p.id} has no color`);
 }
-// Against the real catalog: whatever is offered can be bought as offered.
+// What the strip adds is a real selection with a Printful variant
+// behind it. Checked on the switched-on catalog, because while the
+// gifts are hidden the real one offers nothing to check.
+const offered = giftIdeas(['hoodie'], live);
+assert.equal(offered.length, 4);
+for (const p of offered) {
+  assert.ok(isValidSelection(p.id, p.colors[0].name, p.sizes[0]), `${p.id} is not a valid selection`);
+  assert.equal(typeof printfulVariantId(p, p.colors[0].name, p.sizes[0]), 'number', `${p.id} has no Printful variant`);
+}
+// And on the real catalog, nothing is offered that cannot be bought today.
 for (const p of giftIdeas(['hoodie'])) assert.ok(isPurchasable(p.id, p.colors[0].name, p.sizes[0]), `${p.id} is not purchasable`);
 
 console.log('gift-ideas: ok');

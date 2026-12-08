@@ -30,7 +30,7 @@ import { legacyIdForShirtNumber } from '@/lib/claim-resolve';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
-import { GIFT_NOTE_FIELD, MONTHLY_NOTE, giftNoteNotesLine } from '@/lib/printful/orders-copy';
+import { GIFT_NOTE_FIELD, MONTHLY_NOTE, giftNoteNotesLine, sameNumberNote } from '@/lib/printful/orders-copy';
 import { customNumberNotesLine } from '@/lib/custom-numbers';
 import { numberLeaders } from '@/lib/shared-numbers';
 import { getEmailConfig } from '@/lib/env';
@@ -1720,6 +1720,11 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       const placeOrder = assignments.map((_, i) => i).sort((x, y) => Number(leaders[x] != null) - Number(leaders[y] != null));
       for (const i of placeOrder) {
         const a = assignments[i];
+        // The piece a sticker follows. Its $25 a month is this sticker's
+        // too (one number, one kid), so the sticker's slip thanks the
+        // sponsor instead of asking them to sponsor.
+        const leader = leaders[i] != null ? assignments[leaders[i] as number] : null;
+        const monthly = a.continueMonthly || !!leader?.continueMonthly;
         try {
           const rowId = await createFulfillmentRecord({
             design: a.design,
@@ -1733,7 +1738,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             // MONTHLY_NOTE only when Stripe actually made the subscription:
             // it turns the packing slip into the "already sponsoring" one.
             // A missing sub alerts Kevin below and gets the shirt-only slip.
-            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${a.continueMonthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}${a.source === 'printful' ? customNumberNotesLine(a.customNumber) : ''}${giftNote}`,
+            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${monthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}${leader ? sameNumberNote(pieceName(leader.productId)) : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}${a.source === 'printful' ? customNumberNotesLine(a.customNumber) : ''}${giftNote}`,
             // Idempotency: session + line-item index. Prevents Stripe
             // webhook retries from double-inserting the same cart row.
             stripeSessionId: session.id,

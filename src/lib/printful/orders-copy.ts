@@ -23,7 +23,7 @@
  */
 export function packingSlipMessage(
   piece: string,
-  opts: { sponsoring?: boolean; giftNote?: string | null; giftFrom?: string | null; where?: string } = {}
+  opts: { sponsoring?: boolean; giftNote?: string | null; giftFrom?: string | null; where?: string; sameNumberAs?: string | null } = {}
 ): string {
   // Where the number is: "on the back" unless the piece says otherwise (numberPlace).
   const where = opts.where || 'on the back';
@@ -41,9 +41,14 @@ export function packingSlipMessage(
       'Your $25 a month is already going to them. Write to them from their page, and they write back by hand.',
     ].join('\n');
   }
+  // A sticker that carries another piece's number is the same kid, so
+  // the letter is the one the order already comes with, not a second.
+  const letter = opts.sameNumberAs
+    ? `Your ${piece} carries the same number as your ${opts.sameNumberAs}, so it is the same kid. Your order comes with one letter to them and one letter back. The steps are on their page.`
+    : `Your ${piece} comes with one letter to them and one letter back. The steps are on their page.`;
   return [
     ...opening,
-    `Your ${piece} comes with one letter to them and one letter back. The steps are on their page.`,
+    letter,
     '',
     `The ${piece} is how you meet them. $25 a month is how you stay.`,
   ].join('\n');
@@ -61,6 +66,28 @@ export function notesSayMonthly(notes: string | null | undefined): boolean {
   // First line only: the gift note and the picked number ride below it,
   // and a buyer could type "+monthly" into the gift note.
   return !!notes && notes.split('\n')[0].includes(MONTHLY_NOTE);
+}
+
+/**
+ * Marker on fulfillments.notes for a sticker that carries another
+ * piece's number (src/lib/shared-numbers.ts), naming that piece the way
+ * the buyer does: "+same number as the hoodie". Kevin sees it in the
+ * admin queue, and the slip and the shipped email read it so they do
+ * not promise a second letter for the same kid.
+ */
+const SAME_NUMBER_NOTE = '+same number as the ';
+
+export function sameNumberNote(piece: string | null | undefined): string {
+  return piece ? ` ${SAME_NUMBER_NOTE}${piece}` : '';
+}
+
+/** The piece a row's number is shared with ("hoodie"), or null. First line only, like the monthly marker. */
+export function sameNumberAsFromNotes(notes: string | null | undefined): string | null {
+  const first = String(notes ?? '').split('\n')[0];
+  const at = first.indexOf(SAME_NUMBER_NOTE);
+  if (at < 0) return null;
+  const piece = /^[a-z][a-z-]*(?: [a-z][a-z-]*)?/.exec(first.slice(at + SAME_NUMBER_NOTE.length))?.[0];
+  return piece || null;
 }
 
 /**

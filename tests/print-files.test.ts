@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { fulfillmentIdFromExternal, toPrintfulExternalId } from '../src/lib/printful/external-id';
 import {
   BACK_AREA,
@@ -189,6 +190,10 @@ const goldTeeFiles = placementFiles(gold, 'gold', 'L', 412);
 assert.deepEqual(goldTeeFiles.map(f => f.type), ['default', 'back', 'sleeve_left']);
 assert.match(goldTeeFiles[2].url, /\/print\/sleeve\/tagline\.png\?ink=gold&v=/);
 assert.equal(sleevePlacementSvg('gold', SLEEVE_AREAS.tee), sleeve);
+// The tee's file, pinned: this is the hash of the SVG from before the
+// long sleeve area existed (checked against commit bdf75b3). A change
+// here changes what prints on the Gold Edition tee's sleeve.
+assert.equal(createHash('sha256').update(sleeve).digest('hex'), '8986797e21fc3ffcf5738644ade93e7a8eb3050fbc16ae7a239bc483184ec8fb');
 // The plain long sleeve still has no sleeve file.
 assert.deepEqual(placementFiles(PRODUCTS.find(p => p.id === 'long-sleeve')!, 'white', 'L', 412).map(f => f.type), ['default', 'back']);
 

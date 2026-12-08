@@ -90,11 +90,14 @@ export function shippedEmail(opts: {
   carrier?: string;
   /** The buyer started the $25 a month with this piece: thank, don't ask. */
   sponsoring?: boolean;
+  /** A sticker carrying another piece's number: that piece ("hoodie"). Same kid, one letter. */
+  sameNumberAs?: string | null;
 }): { subject: string; html: string } {
   const first = (opts.name || 'there').trim().split(/\s+/)[0] || 'there';
   const piece = pieceName(opts.productId);
   const where = numberPlace(opts.productId);
   const sponsoring = !!opts.sponsoring;
+  const sameAs = opts.sameNumberAs || null;
   const youth = /^youth\b/i.test(opts.size || '');
   const track = opts.trackingUrl
     ? `<p style="margin: 24px 0;"><a href="${esc(opts.trackingUrl)}" style="display: inline-block; background: ${GOLD}; color: #0d0d0d; padding: 14px 28px; font-weight: bold; text-decoration: none; font-size: 14px; letter-spacing: 0.05em;">Track the package</a></p>`
@@ -115,7 +118,7 @@ export function shippedEmail(opts: {
           <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
             ${step(1, `Find the number ${where}.`, 'That number belongs to a real kid at our school.')}
             ${step(2, 'Meet them.', `Go to ${link(SITE, 'beanumber.org')}, enter the number, and you&rsquo;ll see who they are: their name, their face, their story.`)}
-            ${step(3, 'Write to them.', `${sponsoring ? '' : `Your ${piece} comes with one letter to them and one letter back. `}Ask them a question: what they love at school, what they eat for breakfast, what makes them laugh. Tell them about you: your family, your dog, what you did today. Draw a picture or glue in a photo. Any paper works, or ${link(`${SITE}/letter`, 'print our letter sheet')}.`)}
+            ${step(3, 'Write to them.', `${sponsoring ? '' : sameAs ? `Your ${piece} carries the same number as your ${esc(sameAs)}, so it is the same kid. Your order comes with one letter to them and one letter back. ` : `Your ${piece} comes with one letter to them and one letter back. `}Ask them a question: what they love at school, what they eat for breakfast, what makes them laugh. Tell them about you: your family, your dog, what you did today. Draw a picture or glue in a photo. Any paper works, or ${link(`${SITE}/letter`, 'print our letter sheet')}.`)}
             ${step(4, 'Send it to them.', 'Take a photo of the whole page, lit well enough to read. On their page, sign in with your email and upload the photo. The rest is on us.')}
           </table>
           <p>Our team walks the letter to your kid and reads it aloud. Your kid writes back by hand, and we email you when their reply lands on their page.</p>
