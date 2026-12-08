@@ -18,7 +18,7 @@ assert.equal(mockupPhoto('hoodie', 'Purple', 'front'), null);
 assert.equal(mockupPhoto('nope', null, 'front'), null);
 assert.deepEqual(mockupLabels('hoodie'), ['Front', 'Back']);
 assert.deepEqual(mockupLabels('mug'), ['Globe side', 'Number side']);
-assert.deepEqual(mockupLabels('sticker'), ['Sticker', 'On a laptop']);
+assert.deepEqual(mockupLabels('sticker'), ['Sticker', 'On a notebook']);
 
 // The Gold Edition pieces show their sleeve line in a third photo; nothing else has one.
 const DETAILS: Record<string, string> = {

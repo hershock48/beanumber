@@ -21,8 +21,15 @@
  * evergreen bough and a soft shadow behind it. Swap in a real photo once
  * a sample ornament is in hand.
  *
- * The mug's "front" is the globe side and its "back" the number side. The
- * sticker's "back" is the sticker on a laptop, since it has no back.
+ * The mug's "front" is the globe side and its "back" the number side.
+ * Both are Printful's "Lifestyle 2" mockups (hands holding the mug), not
+ * the cutouts on a blank ground.
+ *
+ * The sticker has no back. Its "front" is composed like the ornament:
+ * our own print file on a drawn backing sheet with one edge peeled up
+ * (scripts/sticker-photo.cjs), so it reads as a sticker and the number
+ * is big enough to read. Its "back" is Printful's mockup of the sticker
+ * on a notebook in someone's hand.
  *
  * The Gold Edition has a third photo, gold-sleeve.webp: its left-side
  * mockup cropped to the sleeve, because the sleeve line is what sets it
@@ -72,7 +79,7 @@ export function mockupPhoto(productId: string, color: string | null, side: Mocku
 /** What the two photos are called under each one. The mug has sides, and the sticker has no back. */
 export function mockupLabels(productId: string): readonly [string, string] {
   if (productId === 'mug') return ['Globe side', 'Number side'];
-  if (productId === 'sticker') return ['Sticker', 'On a laptop'];
+  if (productId === 'sticker') return ['Sticker', 'On a notebook'];
   return ['Front', 'Back'];
 }
 
