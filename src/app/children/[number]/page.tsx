@@ -238,6 +238,8 @@ interface ChildPageProps {
      * things it always does.
      */
     met?: string;
+    /** '1' on the way back from a paid reorder checkout: the reorder card says the order is in. */
+    repeat_order?: string;
     /**
      * When set to 'me', the visitor arrived from /me and the "Back
      * to home" link on the not-found + main pages swaps to "Back to
@@ -1211,6 +1213,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
       this single render; subsequent navigations don't carry it. */
   const justSignedIn = sp?.just_signed_in === '1';
   const metInEmail = sp?.met === '1';
+  const justReordered = sp?.repeat_order === '1';
   const num = parseInt(number, 10);
 
   // A number the shirts have not reached (or one still being printed)
@@ -2510,6 +2513,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               shirtNumber={Number(number)}
               sponsorCode={child.sponsor_code}
               returnTo={`/children/${number}`}
+              justOrdered={justReordered}
             />
           )}
 

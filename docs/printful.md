@@ -1,6 +1,6 @@
 # Printful: the dropship line
 
-Every piece sold on /shirts is printed and shipped by Printful, the four colorway tees included (since 2026-12-07, `TEES_VIA_PRINTFUL` in `src/lib/products.ts`). Only two things still come from Kevin's press: a market booth sale, and a sponsor reordering a shirt with the number they already hold. Built 2026-09-14.
+Every piece sold on /shirts is printed and shipped by Printful, the four colorway tees included (since 2026-12-07, `TEES_VIA_PRINTFUL` in `src/lib/products.ts`). The only thing still handed over by Kevin is a market booth sale. A sponsor reordering a shirt with the number they already hold prints at Printful too (since 2026-12-08, see "Reorders" below). Built 2026-09-14.
 
 ## What happens on an order
 
@@ -12,6 +12,19 @@ Every piece sold on /shirts is printed and shipped by Printful, the four colorwa
 6. Printful calls `/api/webhooks/printful?key=...` as the order moves. On `package_shipped` the row flips to Shipped with tracking, the buyer gets a shipped email with the tracking link, and the drip clock starts at ship plus 3 days (same as the in-house ship button). On failed, canceled, or on-hold, Kevin gets an alert email and the row shows the reason in the admin Printful tab with a Retry.
 
 If the submit fails (Printful down, bad address, no active batch), nothing is lost: Stripe has the money, the row sits in the Printful tab with the error and a Retry button, and Kevin gets an email.
+
+## Reorders
+
+A monthly sponsor can order another shirt with their own number from the card on their kid's page (`ReorderShirtCard`, `/api/sponsor/portal-purchase`, `order_type: 'portal_repeat'`). It prints at Printful like any tee, with these differences:
+
+- The Stripe webhook writes the row with the number already on it, and `REORDER_NOTE` (`+reorder`) on the first line of its notes. `submitPrintfulOrder` never assigns a number to a row that already has one, and refuses a reorder row that has none.
+- The packing slip and the shipped email are the short reorder versions: same number, same kid, no reveal steps, no letter, no monthly ask.
+- The drip does not restart when it ships.
+- A canceled reorder keeps its number on the row, so a Retry prints the same number. The number never goes back to the pool.
+- The number's page stays open while the reorder prints.
+- Meadow has no youth sizes at Printful. The card does not offer them and the route rejects them before checkout.
+
+Free shipping on a reorder is unchanged, so Printful's shipping comes out of the $25.
 
 ## Setup (once)
 

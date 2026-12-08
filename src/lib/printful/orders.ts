@@ -21,7 +21,7 @@ import { getProduct, getProductColor, printfulVariantId } from '@/lib/products';
 import { assignNumberToFulfillment } from '@/lib/shirt-numbers';
 import { notifyWatchers } from '@/lib/number-watch';
 import { CUSTOM_NUMBER_PREMIUM, customNumberFromNotes, formatShirtNumber } from '@/lib/custom-numbers';
-import { PACKING_SLIP_LOGO, giftNoteFromNotes, notesSayMonthly, packingSlipMessage, sameNumberAsFromNotes } from './orders-copy';
+import { PACKING_SLIP_LOGO, giftNoteFromNotes, notesSayMonthly, notesSayReorder, packingSlipMessage, sameNumberAsFromNotes } from './orders-copy';
 import { numberPlace, pieceName } from './shipped-email';
 import { placementFiles } from './print-files';
 import { toPrintfulExternalId } from './external-id';
@@ -60,6 +60,13 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
     // and before anything here can fail: a paid row keeps the number its
     // checkout held (or the one its buyer picked) through every retry.
     const firstAssignment = row.orderNumber == null;
+    // A reorder prints the number its buyer already holds, written on
+    // the row when it was made. Without one, stop: the next free number
+    // would put a stranger's kid on their shirt.
+    const reorder = notesSayReorder(row.notes);
+    if (reorder && row.orderNumber == null) {
+      throw new Error('Reorder row has no number on it. Set the number the buyer already holds, then retry.');
+    }
     const shirtNumber = await assignNumberToFulfillment(fulfillmentId);
     // A picked number someone else got first: the piece still ships on
     // the next number, and Kevin refunds the premium. Only on the call
@@ -135,6 +142,7 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
           giftFrom: row.buyerName,
           where: numberPlace(row.productId),
           sameNumberAs: sameNumberAsFromNotes(row.notes),
+          reorder,
         }),
         logo_url: PACKING_SLIP_LOGO,
         store_name: 'Be A Number',

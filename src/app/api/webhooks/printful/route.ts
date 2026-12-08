@@ -7,7 +7,8 @@
  *
  *   package_shipped   mark the row Shipped, store tracking, email the
  *                     buyer, start the drip clock at ship + 3 days
- *                     (same as the in-house ship button)
+ *                     (same as the in-house ship button). A reorder
+ *                     gets the short email and no drip.
  *   order_failed, order_canceled, order_put_hold
  *                     record the status and alert Kevin
  *   order_remove_hold, order_updated
@@ -25,7 +26,7 @@ import { donors, fulfillments } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
 import { getEmailConfig } from '@/lib/env';
 import { shippedEmail } from '@/lib/printful/shipped-email';
-import { notesSayMonthly, sameNumberAsFromNotes } from '@/lib/printful/orders-copy';
+import { notesSayMonthly, notesSayReorder, sameNumberAsFromNotes } from '@/lib/printful/orders-copy';
 import { fulfillmentIdFromExternal } from '@/lib/printful/external-id';
 
 interface PrintfulEvent {
@@ -86,6 +87,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true, ignored: 'unknown order' });
   }
 
+  // Another shirt with a number the buyer already holds: they are past
+  // the reveal and the drip, and the number stays theirs whatever
+  // happens to this order.
+  const reorder = notesSayReorder(row.notes);
+
   try {
     switch (event.type) {
       case 'package_shipped': {
@@ -104,8 +110,8 @@ export async function POST(request: NextRequest) {
             updatedAt: new Date(),
           })
           .where(eq(fulfillments.id, row.id));
-        await startDripClock(row.buyerEmail);
-        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, row.size, s.tracking_url, s.carrier, notesSayMonthly(row.notes), sameNumberAsFromNotes(row.notes));
+        if (!reorder) await startDripClock(row.buyerEmail);
+        await emailBuyerShipped(row.buyerEmail, row.buyerName, row.productId, row.size, s.tracking_url, s.carrier, notesSayMonthly(row.notes), sameNumberAsFromNotes(row.notes), reorder);
         break;
       }
       case 'order_failed':
@@ -116,7 +122,9 @@ export async function POST(request: NextRequest) {
         // A canceled piece never prints, so its number goes back to the
         // pool instead of sitting on the "printing" page forever. Failed
         // and on-hold keep theirs: Retry prints the same number.
-        const freeNumber = status === 'canceled' && row.orderNumber != null && !row.shippedAt;
+        // A reorder keeps its number on the row: it was never from the
+        // pool, and a Retry must print that number, not the next one.
+        const freeNumber = status === 'canceled' && row.orderNumber != null && !row.shippedAt && !reorder;
         // A sticker and the piece it follows carry one number. When one
         // of the two is canceled the other still has it, so the number
         // is not free and the alert must not say it is.
@@ -148,6 +156,7 @@ export async function POST(request: NextRequest) {
           `[BAN] Printful order ${status}${row.orderNumber ? ` for #${row.orderNumber}` : ''}`,
           `<p>Printful reports <strong>${status}</strong> on the order for ${esc(row.buyerName)} &lt;${esc(row.buyerEmail)}&gt; (${esc(row.productId)} / ${esc(row.shirtColor)} / ${esc(row.size)}).</p>
            ${reason ? `<p><strong>Reason:</strong> ${esc(reason)}</p>` : ''}
+           ${reorder && status === 'canceled' ? `<p>This was a reorder of #${row.orderNumber}, a number the buyer already holds, so the number stays theirs. If they paid, refund them in Stripe and let them know; nothing here refunds on its own.</p>` : ''}
            ${freeNumber ? `<p>${stillCarried ? `Number #${row.orderNumber} is off this piece, but the other piece in the same order still carries it, so it is not free.` : `Number #${row.orderNumber} is free again for the next order.`} If the buyer paid, refund them in Stripe and let them know; nothing here refunds on its own.</p>` : ''}
            <p>Open it in the Printful dashboard: order ${esc(orderId)}. On hold usually means a print file or address problem.</p>`
         );
@@ -204,10 +213,11 @@ async function emailBuyerShipped(
   trackingUrl: string | undefined,
   carrier: string | undefined,
   sponsoring: boolean,
-  sameNumberAs: string | null
+  sameNumberAs: string | null,
+  reorder: boolean
 ): Promise<void> {
   if (!email) return;
-  const { subject, html } = shippedEmail({ name, productId, size, trackingUrl, carrier, sponsoring, sameNumberAs });
+  const { subject, html } = shippedEmail({ name, productId, size, trackingUrl, carrier, sponsoring, sameNumberAs, reorder });
   try {
     await sendEmail({
       to: { email, name: name || email },

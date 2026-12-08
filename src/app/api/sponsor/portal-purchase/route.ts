@@ -5,8 +5,9 @@
  * shirt number, not a newly-assigned one. This endpoint creates a
  * payment-mode Stripe Checkout Session with the existing number in
  * metadata; the webhook branches on `order_type=portal_repeat` to skip
- * the new-child-assignment logic and write the order to Fulfillment
- * with the existing number stamped.
+ * the new-child-assignment logic, write the order to Fulfillment with
+ * the existing number stamped, and hand it to Printful to print (the
+ * tees print there since TEES_VIA_PRINTFUL in src/lib/products.ts).
  *
  * Auth: sponsor session cookie (same as /api/sponsor/updates).
  * Gating: sponsorship must be Active (anything else 403s). This makes
@@ -27,15 +28,7 @@ import {
   getDonorByEmail,
   getSponsorshipBySponsorCode,
 } from '@/lib/db/queries';
-
-const SHIRTS: Record<string, { name: string }> = {
-  onyx: { name: 'Onyx' },
-  meadow: { name: 'Meadow' },
-  blossom: { name: 'Blossom' },
-  sky: { name: 'Sky' },
-};
-
-const SHIRT_PRICE = 25;
+import { getProduct, isPurchasable } from '@/lib/products';
 
 const purchaseSchema = z.object({
   sponsorCode: z.string().min(1).max(64),
@@ -81,6 +74,17 @@ export async function POST(request: NextRequest) {
 
     if (!(await verifySession(sponsorCode))) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // The catalog decides what can be made. Meadow has no youth sizes
+    // at the print shop, so that pick stops here with a plain reason
+    // instead of failing after the card is charged.
+    const shirt = getProduct(shirtId);
+    if (!shirt || !isPurchasable(shirtId, color, size)) {
+      return NextResponse.json(
+        { error: `${color} does not come in ${size}. Pick another size or color.` },
+        { status: 400 }
+      );
     }
 
     // 1. Look up the sponsorship row to check Active status + grab the
@@ -145,7 +149,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const shirt = SHIRTS[shirtId]!;
     const origin = request.headers.get('origin') || 'https://www.beanumber.org';
 
     // 4. Build the Stripe Checkout Session. Payment mode (no new
@@ -177,10 +180,12 @@ export async function POST(request: NextRequest) {
           price_data: {
             currency: 'usd',
             product_data: {
-              name: `REORDER · #${shirtNumber} · ${shirt.name} ${size}`,
-              description: `Reorder for ${sponsorName || 'an existing shirt-holder'}. Press #${shirtNumber} on the back, SAME number as their original shirt. Do NOT assign a new number, do NOT create a new sponsorship, do NOT change the kid pairing.`,
+              // The buyer reads this on Stripe's page, so it is written
+              // to them. The print instruction rides on the order row.
+              name: `${shirt.name} tee · ${size} · #${shirtNumber}`,
+              description: `Another shirt with your number, #${shirtNumber}, on the back. Same kid. Printed to order.`,
             },
-            unit_amount: SHIRT_PRICE * 100,
+            unit_amount: shirt.price * 100,
           },
           quantity: 1,
         },

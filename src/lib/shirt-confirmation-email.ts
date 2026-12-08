@@ -141,7 +141,9 @@ export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl
 
               <p style="margin-top: 0;">Hey ${firstName},</p>
 
-              ${orderData.printful
+              ${orderData.printful && orderData.isPortalRepeat
+                ? `<p>Your order is being printed right now. It ships straight from our print shop, usually within about a week, and I&rsquo;ll email you the tracking when it does.</p>`
+                : orderData.printful
                 ? multi
                   ? `<p>Your order is being printed right now. It ships straight from our print shop, usually within about a week. Each piece ships on its own, so you&rsquo;ll get a tracking email for each one. Those emails also have what to do when they arrive, including how to send ${oneNumber ? 'your kid the letter that comes with your order' : 'each kid the letter that comes with their piece'}.</p>`
                   : `<p>Your order is being printed right now. It ships straight from our print shop, usually within about a week, and I&rsquo;ll email you the tracking when it does. That email also has what to do when it arrives, including how to send your kid the letter that comes with it.</p>`

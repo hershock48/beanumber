@@ -27,6 +27,7 @@ import { donors as donorsTable, fulfillments } from '@/lib/db/schema';
 import { getEmailConfig } from '@/lib/env';
 import { TEES_VIA_PRINTFUL } from '@/lib/products';
 import { isWorn, numberPlace, pieceName } from '@/lib/printful/shipped-email';
+import { notesSayReorder } from '@/lib/printful/orders-copy';
 import { dripPiece, swapPieceWords } from '@/lib/drip-pieces';
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -654,9 +655,13 @@ async function printfulState(email: string): Promise<{ any: boolean; unshipped: 
         shippedAt: fulfillments.shippedAt,
         status: fulfillments.printfulStatus,
         productId: fulfillments.productId,
+        notes: fulfillments.notes,
       })
       .from(fulfillments)
-      .where(and(sql`lower(${fulfillments.buyerEmail}) = ${email.toLowerCase()}`, gte(fulfillments.createdAt, since)));
+      .where(and(sql`lower(${fulfillments.buyerEmail}) = ${email.toLowerCase()}`, gte(fulfillments.createdAt, since)))
+      // A reorder is a second shirt with a number they already hold. It
+      // is not the piece the drip is about, and it holds nothing back.
+      .then(all => all.filter(r => !notesSayReorder(r.notes)));
     const pf = rows.filter(r => r.source === 'printful');
     const piece = dripPiece(
       pf.map(r => ({ piece: pieceName(r.productId), where: numberPlace(r.productId), worn: isWorn(r.productId) }))
