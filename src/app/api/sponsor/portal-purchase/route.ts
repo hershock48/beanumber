@@ -29,6 +29,8 @@ import {
   getSponsorshipBySponsorCode,
 } from '@/lib/db/queries';
 import { getProduct, isPurchasable } from '@/lib/products';
+import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { reorderNumber } from '@/lib/reorder-number';
 
 const purchaseSchema = z.object({
   sponsorCode: z.string().min(1).max(64),
@@ -36,6 +38,13 @@ const purchaseSchema = z.object({
   // Adult run S–2XL plus the July 2026 youth run.
   size: z.enum(['S', 'M', 'L', 'XL', '2XL', 'Youth S', 'Youth M', 'Youth L', 'Youth XL']),
   color: z.enum(['Onyx', 'Meadow', 'Blossom', 'Sky']),
+  /**
+   * The number the card showed. The server decides the number from the
+   * sponsorship row; this is only checked against it, so the shirt can
+   * never print a number other than the one the buyer was shown.
+   * Optional so a page left open across a deploy still works.
+   */
+  shirtNumber: z.number().int().positive().max(1000000).optional(),
   /**
    * Optional path (relative, must start with '/') to route the buyer
    * back to on success. Used by the kid-page reorder CTA so a holder
@@ -70,7 +79,7 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    const { sponsorCode, shirtId, size, color, returnTo } = parsed.data;
+    const { sponsorCode, shirtId, size, color, returnTo, shirtNumber: shownNumber } = parsed.data;
 
     if (!(await verifySession(sponsorCode))) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -119,19 +128,36 @@ export async function POST(request: NextRequest) {
     if (!child && sponsorship.childIdLegacy) {
       child = await getChildByChildId(sponsorship.childIdLegacy);
     }
+    // A number past the first run has no kid row of its own: the claim
+    // wrote a per-number id on the sponsorship and no kid link. The kid
+    // behind the number is found the way the kid page finds them.
+    const claimed = sponsorship.claimedShirtNumber ?? null;
+    if (!child && claimed) {
+      const identity = await resolveShirtNumberForClaim(claimed);
+      child = identity?.canonicalRow ?? null;
+    }
     if (!child) {
       return NextResponse.json(
         { error: 'No child match found on this sponsorship.' },
         { status: 400 }
       );
     }
-    const shirtNumber = child.shirtNumber;
-    if (typeof shirtNumber !== 'number') {
+    // The number is the one the sponsor HOLDS, not the kid's own number
+    // (see reorder-number.ts). The two differ for every number past the
+    // first run.
+    const pick = reorderNumber({ claimed, childNumber: child.shirtNumber, shown: shownNumber });
+    if (!pick.ok) {
       return NextResponse.json(
-        { error: 'No shirt number on the matched child record.' },
+        {
+          error:
+            pick.reason === 'mismatch'
+              ? `Your number is #${pick.held}. Open that number's page to order another shirt with it.`
+              : 'We could not find the number on your sponsorship. Write to us and we will sort it out.',
+        },
         { status: 400 }
       );
     }
+    const shirtNumber = pick.number;
 
     // 3. Best-effort: look up the donor's existing Stripe Customer ID
     //    so the new Checkout Session can use saved payment methods (the

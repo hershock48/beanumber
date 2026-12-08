@@ -32,6 +32,7 @@ import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
 import { GIFT_NOTE_FIELD, MONTHLY_NOTE, REORDER_NOTE, giftNoteNotesLine, sameNumberNote } from '@/lib/printful/orders-copy';
+import { isSessionRetryConflict, isUniqueViolation } from '@/lib/fulfillment-conflict';
 import { customNumberNotesLine } from '@/lib/custom-numbers';
 import { numberLeaders } from '@/lib/shared-numbers';
 import {
@@ -266,20 +267,21 @@ async function createFulfillmentRecord(opts: {
     return inserted[0]?.id ?? null;
   } catch (err: unknown) {
     // Concurrent-retry defense: if the pre-check missed a race window
-    // and both retries reached INSERT, the partial unique index fires
-    // 23505 on the second. Treat that as success (the first insert
-    // already landed the row) — the retry was doing nothing anyway.
-    const pgCode =
-      typeof err === 'object' && err !== null && 'code' in err
-        ? String((err as { code: unknown }).code)
-        : '';
-    if (pgCode === '23505') {
+    // and both retries reached INSERT, the session-and-item unique
+    // index fires 23505 on the second. Treat that as success (the first
+    // insert already landed the row) — the retry was doing nothing anyway.
+    //
+    // Only that index. The other unique index on this table refuses a
+    // second Printful row on one number, and that refusal means a paid
+    // order has no row: it falls through to the alert below.
+    if (isSessionRetryConflict(err)) {
       console.log(
         `[WH] Fulfillment already existed (unique-index caught retry) for session=${opts.stripeSessionId} item=${opts.itemIndex}.`
       );
       return null;
     }
     const message = err instanceof Error ? err.message : String(err);
+    const numberRefused = isUniqueViolation(err);
     console.error('[WH] Fulfillment PG insert FAILED (queue will be missing this order):', message.slice(0, 300));
 
 
@@ -319,6 +321,7 @@ async function createFulfillmentRecord(opts: {
           fulfillment insert failed. The shirt buyer sees a normal
           confirmation, but the admin shirts-to-ship queue is
           missing this order. Reconcile manually.</p>
+          ${numberRefused ? `<p><strong>Why:</strong> the database refused a second Printful row on this number. The buyer has paid and nothing was sent to Printful. If this is a reorder, migration 0026 has not been applied yet.</p>` : ''}
           <p><strong>Number:</strong> ${escape(numLabel)}<br>
           <strong>Design:</strong> ${escape(opts.design)}<br>
           <strong>Color / Size:</strong> ${escape(opts.shirtColor)} / ${escape(opts.shirtSize)}<br>
