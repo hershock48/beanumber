@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { HomePageContent } from './HomePageContent';
 import { getHomepageRoster } from '@/lib/homepage-roster';
-import { countNumbersOut } from '@/lib/db/queries';
+import { NUMBER_LOCK_ON } from '@/lib/number-lock';
+import { numberFrontier } from '@/lib/shirt-numbers';
 
 // ISR: regenerate at most hourly. The kid carousel used to be
 // client-fetched (blank slots + pop-in after hydration, nothing in
@@ -43,13 +44,16 @@ export default async function Home() {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
-  // Numbers out in the world, for the line under the hero. A failed
-  // read hides the line; it never shows a zero.
-  let numbersHeld: number | null = null;
-  try {
-    numbersHeld = await countNumbersOut();
-  } catch (err) {
-    console.warn('[home] numbers count failed:', err);
+  // The number the next shirt gets, for the line under the hero (the
+  // same one the shop shows). The page reads it again in the browser,
+  // so this is only what it starts with. A failed read hides the line.
+  let nextNumber: number | null = null;
+  if (NUMBER_LOCK_ON) {
+    try {
+      nextNumber = (await numberFrontier())?.nextUp ?? null;
+    } catch (err) {
+      console.warn('[home] next number read failed:', err);
+    }
   }
   // Only what the page draws goes to the browser. The roster rows also
   // carry each kid's number, village and family notes, and all of it
@@ -64,5 +68,5 @@ export default async function Home() {
     photo_url: c.photo_url,
     fun_fact: c.fun_fact,
   }));
-  return <HomePageContent initialChildren={cards} numbersHeld={numbersHeld} />;
+  return <HomePageContent initialChildren={cards} nextNumber={nextNumber} />;
 }
