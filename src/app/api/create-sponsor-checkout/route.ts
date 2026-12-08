@@ -3,6 +3,8 @@ import type Stripe from 'stripe';
 import { z } from 'zod';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { findSponsorshipForEmailAndChild } from '@/lib/db/queries';
+import { alreadySponsoringMessage, isPayingRow, subscriptionIsForChild } from '@/lib/sponsor-checkout-guard';
 
 /*
  * Gate per the Number-is-identity model: every sponsorship must
@@ -80,6 +82,12 @@ export async function POST(request: NextRequest) {
       //      claimed by a different email — those payers become
       //      co-sponsors of the kid, and the number stays exclusive).
       shirtNumber: z.number().int().positive().optional(),
+      // The number of the /children/[N] page a SIGNED-IN viewer
+      // pressed the button on. Unlike shirtNumber it claims nothing:
+      // it only says where to send them back (cancel, and the link
+      // on the thank-you page and in the welcome email). Checked
+      // against the kid below before it is trusted.
+      pageNumber: z.number().int().positive().optional(),
     });
 
     const parsed = sponsorSchema.safeParse(await request.json());
@@ -89,7 +97,7 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    const { childRecordId, childId, childDisplayName, email, name, referringShirtSessionId, existingCustomerId, buyerEmail, returnPath, shirtNumber } = parsed.data;
+    const { childRecordId, childId, childDisplayName, email, name, referringShirtSessionId, existingCustomerId, buyerEmail, returnPath, shirtNumber, pageNumber } = parsed.data;
 
     // Number-is-identity gate. A sponsor-checkout request must carry
     // one of three proofs it traces to a Number:
@@ -144,6 +152,67 @@ export async function POST(request: NextRequest) {
         identity.displayName || identity.firstName || childDisplayName;
     }
 
+    // Which kid page to send them back to. A claim number is already
+    // resolved above. A bare pageNumber is only kept when it really is
+    // a page for this kid, so a hand-made request cannot put another
+    // kid's number in the welcome email.
+    let returnNumber: number | null = shirtNumber ?? null;
+    if (!returnNumber && pageNumber) {
+      try {
+        const pageIdentity = await resolveShirtNumberForClaim(pageNumber);
+        if (pageIdentity && pageIdentity.canonicalRow.id === effChildRecordId) {
+          returnNumber = pageNumber;
+        }
+      } catch (err) {
+        console.warn('[Sponsor Checkout] page number check failed:', err);
+      }
+    }
+
+    // One monthly per person per kid. Without this a sponsor who
+    // presses the button again (back button, second tab, the ask
+    // still on the page before the payment has been recorded) starts
+    // a second $25 a month for the same kid. Two looks: our own
+    // records, then Stripe itself for a payment that landed seconds
+    // ago. Only possible when we know who is asking; a signed-out
+    // payer types their email at Stripe. A failed look never blocks
+    // a real sponsorship.
+    const knownEmail = sessionEmail || email || buyerEmail || '';
+    if (knownEmail || oneTapContext) {
+      let already = false;
+      try {
+        if (knownEmail) {
+          const row = await findSponsorshipForEmailAndChild(knownEmail, {
+            id: effChildRecordId,
+            childId: effChildId,
+          });
+          already = isPayingRow(row);
+        }
+        if (!already) {
+          const customerIds = oneTapContext
+            ? [existingCustomerId as string]
+            : (await stripe.customers.list({ email: knownEmail, limit: 5 })).data.map(c => c.id);
+          for (const customer of customerIds) {
+            const subs = await stripe.subscriptions.list({ customer, status: 'active', limit: 20 });
+            if (subs.data.some(s => subscriptionIsForChild(s.metadata, effChildRecordId))) {
+              already = true;
+              break;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[Sponsor Checkout] already-sponsoring check failed (letting it through):', err);
+      }
+      if (already) {
+        return NextResponse.json(
+          {
+            error: alreadySponsoringMessage(effChildDisplayName),
+            alreadySponsoring: true,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     // Attribution breadcrumb. When a sponsor arrives via the shirt success
     // page, we thread the original shirt checkout session id here so the
     // retention dashboard can tie the subscription back to the exact shirt
@@ -179,10 +248,12 @@ export async function POST(request: NextRequest) {
       mode: 'subscription',
       success_url: `${origin}/sponsor/welcome?session_id={CHECKOUT_SESSION_ID}`,
       // Cancel returns to the caller's preserved context (e.g.
-      // /meet/[childId]) when provided, otherwise the generic
-      // sponsorship browse page. Schema validation already ensured
-      // returnPath is a same-origin absolute path.
-      cancel_url: `${origin}${returnPath || '/shirts'}`,
+      // /meet/[childId]) when provided, then to the kid page the
+      // button was pressed on, and only then to the shop. Someone who
+      // backs out of paying should land back with the kid, not in a
+      // store. Schema validation already ensured returnPath is a
+      // same-origin absolute path.
+      cancel_url: `${origin}${returnPath || (returnNumber ? `/children/${returnNumber}` : '/shirts')}`,
       ...(hasExistingCustomer
         ? { customer: existingCustomerId as string }
         : {
@@ -227,6 +298,9 @@ export async function POST(request: NextRequest) {
         // Webhook claims this number with the payer's email (guarded
         // against numbers already claimed by another email).
         claim_shirt_number: shirtNumber ? String(shirtNumber) : '',
+        // The kid page they came from. Claims nothing; the thank-you
+        // page and the welcome email link back to it.
+        page_shirt_number: returnNumber ? String(returnNumber) : '',
       },
       subscription_data: {
         metadata: {

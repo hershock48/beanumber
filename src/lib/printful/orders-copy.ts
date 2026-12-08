@@ -179,3 +179,27 @@ export const PACKING_SLIP_MESSAGE = packingSlipMessage('shirt');
  * that name is an old "be." grid, not the mark.
  */
 export const PACKING_SLIP_LOGO = 'https://www.beanumber.org/packing-slip-logo.png';
+
+/**
+ * One line per piece for Kevin's "New Shirt order" email, saying who is
+ * making it and whether Printful has it. Until 2026-12-08 that email
+ * was silent on this, and "no failure email came" was the only sign an
+ * order had gone through. `number` is the formatted number (0305).
+ */
+export function adminMakerLine(p: {
+  /** What the piece is, e.g. "hoodie, Onyx, M". */
+  piece: string;
+  maker: 'printful' | 'inhouse';
+  /** Printful only: the hand-off result. Leave out for a hand-made piece. */
+  sent?: { ok: boolean; status?: string | null; number?: string | null; error?: string | null } | null;
+}): string {
+  if (p.maker === 'inhouse') return `${p.piece}: made by hand, not sent to Printful`;
+  if (!p.sent) return `${p.piece}: NOT sent to Printful. No order row was made. Check the admin Printful tab.`;
+  if (!p.sent.ok) {
+    const why = (p.sent.error || 'no reason given').replace(/\s+/g, ' ').slice(0, 160);
+    return `${p.piece}: NOT sent to Printful (${why}). Retry it in the admin Printful tab.`;
+  }
+  const number = p.sent.number ? `, number ${p.sent.number}` : '';
+  const draft = (p.sent.status || '').toLowerCase() === 'draft';
+  return `${p.piece}: sent to Printful${number}${draft ? '. It is a draft there until you confirm it' : ''}`;
+}

@@ -36,6 +36,15 @@ export interface PenpalBoxSponsorCtaProps {
    * 2026-08-02 direct-pay funnel: no sign-in round-trip before money.
    */
   shirtNumber?: number;
+  /**
+   * The kid page a SIGNED-IN viewer pressed the button on. Claims
+   * nothing (a co-sponsor must never take the number by paying). It
+   * only sends them back here if they back out of paying, and lets
+   * the thank-you page and welcome email link back to this page.
+   */
+  pageNumber?: number;
+  /** Slim version for the strip at the top of the kid page. */
+  compact?: boolean;
 }
 
 export function PenpalBoxSponsorCta({
@@ -45,6 +54,8 @@ export function PenpalBoxSponsorCta({
   childDisplayName,
   variant,
   shirtNumber,
+  pageNumber,
+  compact,
 }: PenpalBoxSponsorCtaProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +97,9 @@ export function PenpalBoxSponsorCta({
                 shirtNumber,
                 returnPath: `/children/${shirtNumber}`,
               }
-            : {}),
+            : pageNumber
+              ? { pageNumber }
+              : {}),
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -123,14 +136,14 @@ export function PenpalBoxSponsorCta({
         type="button"
         onClick={handleClick}
         disabled={loading}
-        className={`inline-block bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider py-4 px-8 hover:bg-[#c49a3a] transition-colors disabled:opacity-70 disabled:cursor-not-allowed${
-          variant === 'anon' ? ' w-full text-center' : ''
-        }`}
+        className={`inline-block bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider hover:bg-[#c49a3a] transition-colors disabled:opacity-70 disabled:cursor-not-allowed ${
+          compact ? 'whitespace-nowrap text-xs py-2.5 px-4' : 'py-4 px-8'
+        }${variant === 'anon' ? ' w-full text-center' : ''}`}
       >
         {label}
       </button>
       {error && (
-        <p className="text-sm text-[#c0392b] mt-3 leading-relaxed">
+        <p className={`text-sm text-[#c0392b] leading-relaxed ${compact ? 'mt-2 basis-full' : 'mt-3'}`}>
           {error}
         </p>
       )}

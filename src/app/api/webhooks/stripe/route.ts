@@ -31,7 +31,8 @@ import { legacyIdForShirtNumber } from '@/lib/claim-resolve';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
-import { GIFT_NOTE_FIELD, MONTHLY_NOTE, REORDER_NOTE, giftNoteNotesLine, sameNumberNote } from '@/lib/printful/orders-copy';
+import { GIFT_NOTE_FIELD, MONTHLY_NOTE, REORDER_NOTE, adminMakerLine, giftNoteNotesLine, sameNumberNote } from '@/lib/printful/orders-copy';
+import { formatShirtNumber } from '@/lib/custom-numbers';
 import { isSessionRetryConflict, isUniqueViolation } from '@/lib/fulfillment-conflict';
 import { customNumberNotesLine } from '@/lib/custom-numbers';
 import { numberLeaders } from '@/lib/shared-numbers';
@@ -1229,7 +1230,7 @@ async function sendSponsorWelcomeEmail(data: {
 
               <p><strong>${data.childDisplayName}'s page is at <a href="${childUrl}" style="color: #D4A843;">${childUrlLabel}</a>.</strong> Bookmark it. That's where photos, updates, and penpal letters from the campus will show up over the year, and where you can pick up gear with their number on it. Your browser will remember you, so most of the time you'll land on your page when you visit.</p>
 
-              <p>Here's what else to expect: a monthly newsletter from the campus in Gulu, photos of ${data.childDisplayName} every few months, and a year-end report card. You'll get an email each time your penpal writes back or something new lands on their page.</p>
+              <p>Here's what else to expect: a monthly newsletter from the campus in Gulu and a year-end report card. You'll get an email each time your penpal writes back or something new lands on their page.</p>
 
               <p>If you ever want to write to ${childFirstName}, visit, change your monthly, or ask anything at all, reply here. I read every one.</p>
 
@@ -1291,9 +1292,13 @@ async function sendAdminOrderNotification(data: {
   sponsorCode?: string;
   // For building the inspector link
   stripeSessionId?: string;
+  // One line per piece: who makes it and whether Printful has it
+  // (adminMakerLine). Left out for sponsorships and donations.
+  makerLines?: string[];
 }): Promise<void> {
   const fromEmail = getEmailConfig().fromEmail;
   const adminEmail = process.env.ADMIN_NOTIFY_EMAIL || 'kevin@beanumber.org';
+  const escLine = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const amountStr = `$${data.amount.toFixed(2)}`;
   const recurringTag = data.isRecurring ? '/mo' : '';
 
@@ -1332,6 +1337,11 @@ async function sendAdminOrderNotification(data: {
       `<tr><td style="padding: 6px 12px 6px 0; color: #999; font-size: 13px;">Child</td><td style="padding: 6px 0; font-size: 14px;">${numStr}${data.childDisplayName}</td></tr>`
     );
   }
+  if (data.makerLines && data.makerLines.length > 0) {
+    detailsRows.push(
+      `<tr><td style="padding: 6px 12px 6px 0; color: #999; font-size: 13px; vertical-align: top;">Made by</td><td style="padding: 6px 0; font-size: 14px;">${data.makerLines.map(l => (l.includes('NOT sent') ? `<strong style="color: #c0392b;">${escLine(l)}</strong>` : escLine(l))).join('<br>')}</td></tr>`
+    );
+  }
   if (data.sponsorCode) {
     detailsRows.push(
       `<tr><td style="padding: 6px 12px 6px 0; color: #999; font-size: 13px;">Sponsor code</td><td style="padding: 6px 0; font-size: 14px; font-family: monospace;">${data.sponsorCode}</td></tr>`
@@ -1367,7 +1377,7 @@ async function sendAdminOrderNotification(data: {
       from,
       subject: shortLine,
       html,
-      text: `New ${data.kind.toLowerCase()}: ${shortLine}`,
+      text: `New ${data.kind.toLowerCase()}: ${shortLine}${data.makerLines?.length ? `\n${data.makerLines.join('\n')}` : ''}`,
     });
 
     if (!adminResult.success) {
@@ -1907,8 +1917,12 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // keeps its cart position in itemIndex either way.
       const leaders = numberLeaders(assignments.map(a => ({ productId: a.productId, printful: a.source === 'printful' })));
       const placeOrder = assignments.map((_, i) => i).sort((x, y) => Number(leaders[x] != null) - Number(leaders[y] != null));
+      // What happened to each piece, for Kevin's order email.
+      const makerLines: string[] = new Array(assignments.length).fill('');
       for (const i of placeOrder) {
         const a = assignments[i];
+        const pieceLabel = [pieceName(a.productId ?? null), a.shirtColor, a.shirtSize].filter(Boolean).join(', ');
+        makerLines[i] = adminMakerLine({ piece: pieceLabel, maker: a.source, sent: null });
         // The piece a sticker follows. Its $25 a month is this sticker's
         // too (one number, one kid), so the sticker's slip thanks the
         // sponsor instead of asking them to sponsor.
@@ -1939,6 +1953,11 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           if (a.source === 'printful' && rowId) {
             const sub = await submitPrintfulOrder(rowId);
             console.log(`[WH] Printful submit for item ${i}:`, sub.ok ? `order ${sub.printfulOrderId} #${sub.shirtNumber}` : `FAILED ${sub.error}`);
+            makerLines[i] = adminMakerLine({
+              piece: pieceLabel,
+              maker: 'printful',
+              sent: { ok: sub.ok, status: sub.status, number: sub.shirtNumber != null ? formatShirtNumber(sub.shirtNumber) : null, error: sub.error },
+            });
           }
         } catch (err: any) {
           console.error('[WH] Cart fulfillment record failed:', String(err?.message || err).slice(0, 200));
@@ -2142,6 +2161,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           shirtColor: cartItems.length === 1 ? assignments[0].shirtColor : 'assorted',
           shirtSize: cartItems.length === 1 ? assignments[0].shirtSize : 'assorted',
           stripeSessionId: session.id,
+          makerLines: makerLines.filter(Boolean),
         });
       } catch (err: any) {
         console.error('[WH] Cart admin notify failed:', String(err?.message || err).slice(0, 200));
@@ -2284,6 +2304,11 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
         }
       }
 
+      // The kid page the checkout began on, when it claimed nothing
+      // (a signed-in holder going monthly on their own number).
+      const pageNumRaw = parseInt(session.metadata?.page_shirt_number || '', 10);
+      const pageShirtNumber = Number.isFinite(pageNumRaw) && pageNumRaw > 0 ? pageNumRaw : null;
+
       // Step 3c: Create Sponsorship record (bidirectionally linked to Child)
       let sponsorCode = '';
       let sponsorshipRecordId = '';
@@ -2325,7 +2350,9 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             // claim (#70) trumps the canonical kid's own number
             // (#48) — the welcome email should name the number on
             // their shirt, not the kid's roster number.
-            shirtNumber: claimShirtNumber ?? childShirtNumber,
+            // A signed-in holder claims nothing at checkout, so their
+            // page number rides separately (page_shirt_number).
+            shirtNumber: claimShirtNumber ?? pageShirtNumber ?? childShirtNumber,
           });
         }
       } catch (err) {
@@ -2736,6 +2763,13 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // colorway that is no longer in the catalog stays in Kevin's queue.
       const reorderProductId = session.metadata?.shirt_id || '';
       const reorderViaPrintful = getProduct(reorderProductId)?.fulfillment === 'printful';
+      // For Kevin's order email: who makes it, and whether Printful has it.
+      const reorderPieceLabel = [pieceName(reorderProductId || null), shirtColor, shirtSize].filter(Boolean).join(', ');
+      let reorderMakerLine = adminMakerLine({
+        piece: reorderPieceLabel,
+        maker: reorderViaPrintful ? 'printful' : 'inhouse',
+        sent: null,
+      });
 
       console.log(
         `[WH] S2: portal-repeat flow, shirt=${shirtName}, #${existingShirtNumber}, sponsor=${sponsorCode}, ${reorderViaPrintful ? 'printful' : 'inhouse'}`
@@ -2776,6 +2810,11 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             // the admin Printful tab with a Retry and emails Kevin.
             const sub = await submitPrintfulOrder(rowId);
             console.log('[WH] Printful submit for reorder:', sub.ok ? `order ${sub.printfulOrderId} #${sub.shirtNumber}` : `FAILED ${sub.error}`);
+            reorderMakerLine = adminMakerLine({
+              piece: reorderPieceLabel,
+              maker: 'printful',
+              sent: { ok: sub.ok, status: sub.status, number: sub.shirtNumber != null ? formatShirtNumber(sub.shirtNumber) : null, error: sub.error },
+            });
           }
         } catch (err: any) {
           console.error('[WH] Fulfillment record failed (portal-repeat):', String(err?.message || err).slice(0, 200));
@@ -2854,6 +2893,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           childDisplayName,
           shirtNumber: existingShirtNumber,
           stripeSessionId: session.id,
+          makerLines: [reorderMakerLine],
         });
       } catch (err: any) {
         console.error('[WH] admin notify failed (portal-repeat):', String(err?.message || err).slice(0, 200));

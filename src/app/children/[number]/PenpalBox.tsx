@@ -193,6 +193,7 @@ export function PenpalBox({
                 childId={childId}
                 childDisplayName={childDisplayName}
                 variant="holder"
+                pageNumber={shirtNumber}
               />
             </div>
           ) : null}
@@ -310,6 +311,14 @@ export function PenpalBox({
   // are enough on their own once they've seen the real thing.
   const showRealHolderThread =
     viewerState === 'holder' && !!thread && thread.length > 0;
+  // Where their one included letter stands. The label used to read
+  // "One letter, one reply · done" the moment the letter was sent,
+  // days before any reply could exist.
+  const holderLetterLabel = thread?.some(t => t.direction === 'kid_to_sponsor')
+    ? 'One letter, one reply'
+    : thread?.some(t => t.direction === 'sponsor_to_kid' && t.deliveredAt)
+      ? `${firstName} has your letter`
+      : `Your letter is on its way to ${firstName}`;
 
   return (
     <div className="mt-12 md:mt-16">
@@ -345,7 +354,7 @@ export function PenpalBox({
              once they've seen the real one.' */
           <div className="p-8 md:p-10 text-center bg-[#FFF8F0]">
             <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#D4A843] mb-3">
-              One letter, one reply &middot; done
+              {holderLetterLabel}
             </p>
             <p
               className="text-2xl md:text-[26px] text-[#0d0d0d] mb-4 leading-tight text-balance"
@@ -367,6 +376,7 @@ export function PenpalBox({
                   childId={childId}
                   childDisplayName={childDisplayName}
                   variant="holder"
+                  pageNumber={shirtNumber}
                 />
               ) : (
                 <Link
@@ -560,6 +570,7 @@ export function PenpalBox({
                 childId={childId}
                 childDisplayName={childDisplayName}
                 variant={viewerState === 'holder' ? 'holder' : 'signed_in_visitor'}
+                pageNumber={shirtNumber}
               />
             ) : (
               /* Missing checkout props (shouldn't happen given page.tsx

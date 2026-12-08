@@ -1,15 +1,69 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { BANNavigation } from '@/components/BANNavigation';
 import { BANFooter } from '@/components/BANFooter';
 import { ConfettiBurst } from '@/components/ConfettiBurst';
+import { getViewerEmail } from '@/lib/sponsor-session';
+import { welcomeFromCheckout, type SponsorWelcome } from '@/lib/sponsor-checkout-guard';
 import { ShareButton } from './ShareButton';
 
 export const metadata: Metadata = {
   title: "Welcome, sponsor",
   description: "Your monthly sponsorship is active. Watch your inbox.",
+  robots: { index: false, follow: false },
 };
 
-export default function SponsorWelcomePage() {
+// Reads the finished checkout, so it is built per visit.
+export const dynamic = 'force-dynamic';
+
+/**
+ * Who they just sponsored, read back from the Stripe checkout this
+ * page was reached from (?session_id=). Until 2026-12-08 the page was
+ * the same for everyone: no kid name and no way back to the kid, at
+ * the one moment the sponsor most wants both. Any failure falls back
+ * to the plain page; the sponsorship itself is recorded by the
+ * webhook, never here.
+ */
+async function loadWelcome(sessionId: string | undefined): Promise<SponsorWelcome | null> {
+  if (!sessionId || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) return null;
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey) return null;
+  try {
+    const StripeModule = (await import('stripe')).default;
+    const stripe = new StripeModule(secretKey, { apiVersion: '2025-12-15.clover' });
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    return welcomeFromCheckout(session);
+  } catch (err) {
+    console.warn('[sponsor welcome] could not read the checkout:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+export default async function SponsorWelcomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ session_id?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const sessionId = Array.isArray(params.session_id) ? params.session_id[0] : params.session_id;
+  const [welcome, viewerEmail] = await Promise.all([
+    loadWelcome(sessionId),
+    getViewerEmail().catch(() => null),
+  ]);
+  const first = welcome?.firstName ?? null;
+  // Signed in already: straight to the kid. Paid without signing in
+  // (the kid page lets them): the same page needs a sign-in first, or
+  // it would greet them as a stranger and ask for the $25 again.
+  const kidLink = welcome?.number
+    ? viewerEmail
+      ? { href: `/children/${welcome.number}`, label: `Go to ${first}’s page`, note: null as string | null }
+      : {
+          href: `/signin?n=${welcome.number}`,
+          label: `Sign in to ${first}’s page`,
+          note: 'Use the email you paid with and we will send you a link in.',
+        }
+    : null;
+
   return (
     <div className="min-h-screen bg-[#FFF8F0]">
       <ConfettiBurst />
@@ -23,24 +77,37 @@ export default function SponsorWelcomePage() {
               Sponsorship Active
             </p>
             <h1
-              className="text-4xl md:text-5xl text-[#0d0d0d] mb-6 leading-tight"
+              className="text-4xl md:text-5xl text-[#0d0d0d] mb-6 leading-tight text-balance"
               style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
             >
-              You just changed a life.
+              {first ? `You’re ${first}’s sponsor now.` : 'Your sponsorship is active.'}
             </h1>
 
             <p className="text-lg text-[#555] leading-relaxed mb-6">
-              Your sponsorship is active. Within the next business day you&rsquo;ll
-              receive an email from Kevin with your sponsor code, your child&rsquo;s
-              profile, and a link to the sponsor portal.
+              Your $25 a month supports the campus where {first ?? 'your kid'} goes
+              to school, eats two meals a day, and gets medical care.
             </p>
 
             <p className="text-[#777] leading-relaxed">
-              Keep an eye on your inbox. The first monthly campus newsletter will
-              land soon, and photos of your child start arriving over the coming
-              months. A handwritten letter from them and a year-end report card
-              follow once a year.
+              A welcome email from Kevin is on its way now with a link
+              to {first ? `${first}’s` : 'your kid’s'} page. That page is where you write
+              to {first ?? 'them'}, and where their handwritten replies, photos, and
+              report cards show up.
             </p>
+
+            {kidLink && (
+              <div className="mt-8">
+                <Link
+                  href={kidLink.href}
+                  className="inline-block px-8 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
+                >
+                  {kidLink.label} &rarr;
+                </Link>
+                {kidLink.note && (
+                  <p className="text-xs text-[#888] mt-3">{kidLink.note}</p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* What your $25 supports each month */}
@@ -88,7 +155,7 @@ export default function SponsorWelcomePage() {
                   I
                 </span>
                 <p className="text-[#666] text-sm leading-relaxed">
-                  A confirmation email is on its way now with your receipt and sponsor code.
+                  Your welcome email from Kevin is on its way now.
                 </p>
               </div>
               <div className="flex gap-4 items-start">
@@ -99,8 +166,9 @@ export default function SponsorWelcomePage() {
                   II
                 </span>
                 <p className="text-[#666] text-sm leading-relaxed">
-                  Within a day, Kevin will email you your child&rsquo;s profile and
-                  a link to the sponsor portal, where updates, photos, and letters land.
+                  The team at the campus tells {first ?? 'your kid'} they have a
+                  sponsor. They will ask who you are, so reply to that email
+                  with a first note and we will pass it on.
                 </p>
               </div>
               <div className="flex gap-4 items-start">
@@ -111,8 +179,9 @@ export default function SponsorWelcomePage() {
                   III
                 </span>
                 <p className="text-[#666] text-sm leading-relaxed">
-                  Monthly campus newsletters start arriving. Once a year, you get a
-                  handwritten letter from your child and their year-end report card.
+                  The campus newsletter starts arriving each month, and we email
+                  you whenever {first ?? 'your penpal'} writes back or something new
+                  lands on their page.
                 </p>
               </div>
             </div>
@@ -199,12 +268,21 @@ export default function SponsorWelcomePage() {
             <p className="font-semibold text-[#0d0d0d] mb-8">Kevin</p>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center mb-8">
-              <a
-                href="/impact"
-                className="px-8 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
-              >
-                See the Impact
-              </a>
+              {kidLink ? (
+                <Link
+                  href={kidLink.href}
+                  className="px-8 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
+                >
+                  {kidLink.label}
+                </Link>
+              ) : (
+                <a
+                  href={viewerEmail ? '/me' : '/impact'}
+                  className="px-8 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors"
+                >
+                  {viewerEmail ? 'Your campus' : 'See the Impact'}
+                </a>
+              )}
               <a
                 href="/founder"
                 className="px-8 py-4 bg-transparent text-[#0d0d0d] font-bold uppercase tracking-wider text-sm border border-[#e8e0d4] hover:border-[#D4A843]/50 transition-colors"

@@ -52,6 +52,9 @@ export function SponsorIntentRunner({
     'idle' | 'launching' | 'error'
   >('idle');
   const [errorMessage, setErrorMessage] = useState('');
+  // The server says they already sponsor this kid: show that, and no
+  // button to try the same payment again.
+  const [alreadySponsoring, setAlreadySponsoring] = useState(false);
 
   async function launch() {
     setPhase('launching');
@@ -66,6 +69,7 @@ export function SponsorIntentRunner({
           childId,
           childDisplayName,
           returnPath: `/children/${shirtNumber}`,
+          pageNumber: shirtNumber,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -74,6 +78,7 @@ export function SponsorIntentRunner({
         return;
       }
       setPhase('error');
+      setAlreadySponsoring(Boolean(data?.alreadySponsoring));
       setErrorMessage(
         data?.error ||
           'Checkout didn’t start. The sponsor button below works, or tap here to retry.'
@@ -120,16 +125,16 @@ export function SponsorIntentRunner({
         </p>
       ) : (
         <div>
-          <p className="text-[#0d0d0d] text-base leading-relaxed mb-3">
+          <p className={`text-[#0d0d0d] text-base leading-relaxed${alreadySponsoring ? '' : ' mb-3'}`}>
             {errorMessage}
           </p>
-          <button
+          {!alreadySponsoring && <button
             type="button"
             onClick={() => void launch()}
             className="inline-block bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider py-3 px-6 hover:bg-[#c49a3a] transition-colors"
           >
             Sponsor {firstName}, $25/month
-          </button>
+          </button>}
         </div>
       )}
     </div>

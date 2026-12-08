@@ -20,34 +20,43 @@
  * want one that only fires post-reveal.
  *
  * The `ready` flag flips once one of:
+ *   - The page is skipping the reveal for this viewer (`skipReveal`,
+ *     the same value RevealOverlay gets)
  *   - The `ban-reveal-done` window event fires
  *   - localStorage['ban-revealed-{N}'] === 'yes' (RevealOverlay
  *     short-circuits on return visits and doesn't dispatch the
  *     event; we infer completion from its persistent flag)
- *   - A 4s safety timeout (RevealOverlay finishes at ~3.8s; the
- *     safety fallback catches the case where the event dispatch
- *     was suppressed for whatever reason)
+ *
+ * There used to be a 4 second safety timer as well, from when the
+ * reveal played on its own. The reveal is Hold to Meet now and waits
+ * for the visitor, so the timer showed "Sponsor {name} for $25/mo"
+ * above the curtain four seconds in, naming the kid before the hold.
+ * Removed 2026-12-08: nothing here may name the kid before the reveal.
  *
  * Renders children immediately with opacity: 0, then fades in
  * ~250ms after ready. Pointer events also gated so the invisible
  * strip doesn't intercept clicks during the reveal moment.
  */
 
-import { useEffect, useRef, useState } from 'react';
-
-const REVEAL_SAFETY_MS = 4000;
+import { useEffect, useState } from 'react';
 
 export function AnonStripShimmer({
   shirtNumber,
+  skipReveal = false,
   children,
 }: {
   shirtNumber: number;
+  /** True when the page shows this viewer no Hold to Meet gate. */
+  skipReveal?: boolean;
   children: React.ReactNode;
 }) {
   const [ready, setReady] = useState(false);
-  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (skipReveal) {
+      setReady(true);
+      return;
+    }
     // Return visits — RevealOverlay persists a flag and skips the
     // animation. Detect that and mark ready immediately so the
     // shimmer runs on this pageview too.
@@ -57,27 +66,17 @@ export function AnonStripShimmer({
         return;
       }
     } catch {
-      // localStorage unavailable (private mode / quota) — fall
-      // through to event listener + safety timer.
+      // localStorage unavailable (private mode / quota). RevealOverlay
+      // treats that as already revealed and shows the page bare, so
+      // the strip shows too.
+      setReady(true);
+      return;
     }
 
     const onReveal = () => setReady(true);
     window.addEventListener('ban-reveal-done', onReveal);
-
-    // Safety timer — if the event never fires (RevealOverlay bug,
-    // signed-out visitor whose overlay path skips, etc.) still
-    // trigger the shimmer within 4s of mount so the strip isn't
-    // permanently static.
-    timerRef.current = window.setTimeout(() => setReady(true), REVEAL_SAFETY_MS);
-
-    return () => {
-      window.removeEventListener('ban-reveal-done', onReveal);
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, [shirtNumber]);
+    return () => window.removeEventListener('ban-reveal-done', onReveal);
+  }, [shirtNumber, skipReveal]);
 
   return (
     <div
