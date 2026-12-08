@@ -462,10 +462,14 @@ function PieceDialog({ product, onClose }: { product: Product | null; onClose: (
 // used to be the last thing on a very long page.
 // `face` is the piece whose photo stands for the shelf on its jump
 // button, the same one the home page tile uses (src/lib/home-tiles.ts).
-const SHELVES: { key: 'drop' | 'gifts' | 'kids'; eyebrow: string; heading: string; jump: string; face: string }[] = [
-  { key: 'drop', eyebrow: 'The fall drop', heading: 'Same number. Warmer.', jump: 'Warmer', face: 'hoodie' },
+// The warm shelf shows the crewneck because its photo is a woman, in
+// Sand so it does not sit beside the Sky tee in the same blue; the kids
+// shelf shows the youth crewneck, the youngest child in a warm piece
+// (Kevin, 2026-12-08).
+const SHELVES: { key: 'drop' | 'gifts' | 'kids'; eyebrow: string; heading: string; jump: string; face: string; faceColor?: string }[] = [
+  { key: 'drop', eyebrow: 'The fall drop', heading: 'Same number. Warmer.', jump: 'Warmer', face: 'crewneck', faceColor: 'Sand' },
   { key: 'gifts', eyebrow: 'Gifts', heading: 'Small gifts, each with its own number.', jump: 'Gifts', face: 'ornament' },
-  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids', face: 'youth-hoodie' },
+  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids', face: 'youth-crewneck' },
 ];
 
 /** Columns past two-across, picked so a shelf of four or five leaves no piece alone on a row where it fits. */
@@ -493,9 +497,11 @@ export function teeExtras(): Product[] {
 }
 
 /** A small photo for a shelf's jump button: its face piece when that is for sale, else its first. */
-export function shelfPhoto(products: Product[], face?: string): string | null {
+export function shelfPhoto(products: Product[], face?: string, faceColor?: string): string | null {
   const p = products.find(x => x.id === face) ?? products[0];
-  return p ? mockupPhoto(p.id, p.colors[0].name, 'front') : null;
+  if (!p) return null;
+  const color = p.id === face && p.colors.some(c => c.name === faceColor) ? faceColor! : p.colors[0].name;
+  return mockupPhoto(p.id, color, 'front');
 }
 
 export function SeasonalDrop() {

@@ -34,7 +34,7 @@ export const HOME_SPOTS: Record<string, string> = {
   'hero-button': 'Get a Shirt, top of the page',
   'hero-photo': 'Shirt photo, top of the page',
   'tile-tees': 'Shop tile: Tees',
-  'tile-drop': 'Shop tile: Hoodies and long sleeves',
+  'tile-drop': 'Shop tile: Sweatshirts and long sleeves',
   'tile-gifts': 'Shop tile: Gifts',
   'tile-kids': 'Shop tile: Kids',
   monthly: 'The $25 a month section',
