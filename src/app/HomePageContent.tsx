@@ -226,7 +226,12 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
           <div className="absolute inset-0 bg-gradient-to-b from-[#0d0d0d]/70 via-[#0d0d0d]/40 to-[#0d0d0d]/80" />
         </div>
 
-        <div className="relative z-10 max-w-4xl mx-auto px-5 pt-10 pb-20 md:py-20 text-center">
+        {/* Sized so both doors show without scrolling on a phone
+            (about 650px of page under the browser's bars) and on a
+            small laptop (1366 by 768). Measured 2026-12-08: the first
+            cut put Get a Shirt at the bottom edge of a phone and the
+            number box below it. */}
+        <div className="relative z-10 max-w-4xl mx-auto px-5 pt-5 pb-16 md:pt-8 md:pb-14 text-center">
           {/* The product, first thing on the page (Kevin, 2026-12-08):
               the back of a shirt with its number, next to a kid's face.
               This sat where a large logo used to be; the logo is in the
@@ -234,18 +239,18 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
               The kid is the featured kid below, and the line under the
               pair says "a kid like", never that this sample number is
               theirs. The kid's photo is not a link: nobody picks a kid. */}
-          <div className="flex items-stretch justify-center gap-3 sm:gap-4 mb-4">
+          <div className="flex items-stretch justify-center gap-3 sm:gap-4 mb-4 sm:mb-3">
             <ShopLink
               spot="hero-photo"
               aria-label="See the shirts"
-              className="group relative block w-[128px] sm:w-[168px] md:w-[190px] aspect-[4/5] overflow-hidden bg-[#fffdf8] shadow-2xl"
+              className="group relative block w-[104px] sm:w-[128px] aspect-[4/5] overflow-hidden bg-[#fffdf8] shadow-2xl"
             >
               <Image
                 src="/shirts/mockups/onyx-back.webp"
                 alt="The back of a Be A Number shirt, with its number printed under the design"
                 fill
                 priority
-                sizes="(min-width: 768px) 190px, (min-width: 640px) 168px, 128px"
+                sizes="(min-width: 640px) 128px, 104px"
                 className="object-cover scale-[1.75] origin-[50%_30%] transition-transform duration-500 group-hover:scale-[1.85]"
               />
               <span className="absolute inset-x-0 bottom-0 bg-[#0d0d0d]/80 py-1.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843]">
@@ -253,7 +258,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
               </span>
             </ShopLink>
             {featuredKid && (
-              <div className="relative w-[128px] sm:w-[168px] md:w-[190px] aspect-[4/5] overflow-hidden bg-[#f5f0e8] shadow-2xl">
+              <div className="relative w-[104px] sm:w-[128px] aspect-[4/5] overflow-hidden bg-[#f5f0e8] shadow-2xl">
                 <img
                   src={featuredKid.photo_url as string}
                   alt={featuredKid.display_name || featuredKid.first_name}
@@ -265,14 +270,14 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
               </div>
             )}
           </div>
-          <p className="text-sm text-[#FFF8F0]/70 mb-8 max-w-sm mx-auto leading-snug">
+          <p className="hidden sm:block text-sm text-[#FFF8F0]/75 mb-5 max-w-xl mx-auto leading-snug">
             {featuredKid
               ? `Every piece has a Number on the back. Every Number belongs to a kid like ${featuredKid.first_name}.`
               : 'Every piece has a Number on the back. Every Number belongs to a kid.'}
           </p>
 
           <h1
-            className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl text-[#FFF8F0] mb-5 leading-tight tracking-tight"
+            className="text-[2rem] sm:text-5xl lg:text-6xl text-[#FFF8F0] mb-3 md:mb-4 leading-[1.15] tracking-tight"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
             One shirt. One kid.<br />
@@ -281,7 +286,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
                 line; below md the nbsp in "meet them." keeps the
                 only allowed wrap at "Open the bag / to meet them." */}
             <span className="md:whitespace-nowrap">
-              Open the bag to meet them.
+              Open the bag to meet&nbsp;them.
             </span>
           </h1>
           {/* 83¢/day: Gourville's pennies-a-day research — the same
@@ -290,7 +295,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
               known expenses (a coffee, a vending machine) instead of
               comparing against big ones. One clause, biggest cheap
               lift from the 2026-07-16 conversion audit. */}
-          <p className="text-lg md:text-xl text-[#FFF8F0]/80 mb-9 max-w-xl mx-auto leading-snug italic">
+          <p className="text-base md:text-lg text-[#FFF8F0]/80 mb-5 md:mb-6 max-w-xl mx-auto leading-snug italic">
             The number is how you meet them.<br />
             $25 a month, about 83&cent; a day, is how you stay.
           </p>
@@ -320,22 +325,22 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
               link under it. Now the new visitor's door and the buyer's
               door sit side by side, each with a gold button. Someone
               who has just signed in gets the number door first. */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 max-w-2xl mx-auto text-left">
-            <div className={`flex flex-col bg-[#0d0d0d]/55 border border-[#FFF8F0]/15 p-4 md:p-5 ${welcomeFlow ? 'order-2' : ''}`}>
-              <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#D4A843] mb-3">No Number yet?</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 md:gap-4 max-w-2xl mx-auto text-left">
+            <div className={`flex flex-col bg-[#0d0d0d]/55 border border-[#FFF8F0]/15 p-3 md:p-4 ${welcomeFlow ? 'order-2' : ''}`}>
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#D4A843] mb-2">No Number yet?</p>
               <ShopLink
                 spot="hero-button"
                 className="block w-full text-center px-6 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors shadow-2xl"
               >
                 Get a Shirt
               </ShopLink>
-              <p className="hidden md:block text-xs text-[#FFF8F0]/60 mt-3 leading-snug">
+              <p className="hidden md:block text-xs text-[#FFF8F0]/70 mt-2.5 leading-snug">
                 From $25. Your Number comes printed on it.
               </p>
             </div>
 
-            <div className="flex flex-col bg-[#0d0d0d]/55 border border-[#FFF8F0]/15 p-4 md:p-5">
-              <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#D4A843] mb-3">Have a Number?</p>
+            <div className="flex flex-col bg-[#0d0d0d]/55 border border-[#FFF8F0]/15 p-3 md:p-4">
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#D4A843] mb-2">Have a Number?</p>
               {/* Search box wrapped in a relative shimmer host. A single
                   diagonal gold sweep fires ~1.2s after mount so the user
                   has time to read the headline before the affordance
@@ -409,7 +414,7 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
                   Find
                 </button>
               </form>
-              <p className="hidden md:block text-xs text-[#FFF8F0]/60 mt-3 leading-snug">
+              <p className="hidden md:block text-xs text-[#FFF8F0]/70 mt-2.5 leading-snug">
                 Type the Number from your shirt to meet your kid.
               </p>
             </div>

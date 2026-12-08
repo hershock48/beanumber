@@ -307,7 +307,7 @@ export function BANNavigationClient({
           <div className="md:hidden flex items-center gap-2">
           <Link
             href="/shirts"
-            className="px-4 py-2 bg-[#D4A843] text-[#0d0d0d] text-xs font-bold uppercase tracking-[0.15em]"
+            className="px-4 py-3 bg-[#D4A843] text-[#0d0d0d] text-xs font-bold uppercase tracking-[0.15em]"
           >
             Shop
           </Link>

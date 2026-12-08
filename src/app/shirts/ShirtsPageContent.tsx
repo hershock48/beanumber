@@ -444,6 +444,25 @@ function TeeCard() {
     return () => window.removeEventListener('hashchange', sync);
   }, []);
 
+  // Land on the shelf the link named. A link from another page of the
+  // site (the home page's shop tiles, /shirts#shelf-gifts) changed the
+  // address but left the shop at its top: measured 2026-12-08, the
+  // Gifts tile opened the shop 3,000px above the gifts. A typed address
+  // or a reload already lands right; this covers the in-site link.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!id) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (!target) return;
+      const top = target.getBoundingClientRect().top;
+      // Already there (a full page load): leave the page alone.
+      if (top >= 0 && top < window.innerHeight / 2) return;
+      target.scrollIntoView({ behavior: 'instant', block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   const previewTheme = THEMES[shirt.color];
   const Front = shirt.Front;
   const Back = shirt.Back;
