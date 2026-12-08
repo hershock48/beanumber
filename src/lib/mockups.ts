@@ -22,7 +22,8 @@
  * a sample ornament is in hand.
  *
  * The mug's "front" is the globe side and its "back" the number side.
- * Both are Printful's "Lifestyle 2" mockups (hands holding the mug), not
+ * Both are Printful's "Lifestyle 3" mockups (hands holding the mug; the
+ * pair where no finger covers the number), not
  * the cutouts on a blank ground.
  *
  * The sticker has no back. Its "front" is composed like the ornament:
