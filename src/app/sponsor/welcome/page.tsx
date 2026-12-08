@@ -5,6 +5,9 @@ import { BANFooter } from '@/components/BANFooter';
 import { ConfettiBurst } from '@/components/ConfettiBurst';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { welcomeFromCheckout, type SponsorWelcome } from '@/lib/sponsor-checkout-guard';
+import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
+import { legacyIdForShirtNumber } from '@/lib/claim-resolve';
+import { isNumberClaimedByOtherEmail } from '@/lib/db/queries';
 import { ShareButton } from './ShareButton';
 
 export const metadata: Metadata = {
@@ -32,7 +35,23 @@ async function loadWelcome(sessionId: string | undefined): Promise<SponsorWelcom
     const StripeModule = (await import('stripe')).default;
     const stripe = new StripeModule(secretKey, { apiVersion: '2025-12-15.clover' });
     const session = await stripe.checkout.sessions.retrieve(sessionId);
-    return welcomeFromCheckout(session);
+    const welcome = welcomeFromCheckout(session);
+    // A number above the roster is one shirt's own page, and it knows
+    // only the email that holds that number. If someone else already
+    // holds it, this payer became a co-sponsor and that page would
+    // greet them as a stranger: name the kid, link nowhere.
+    if (welcome?.number && welcome.number > CANONICAL_ROSTER_MAX) {
+      const payer = session.customer_details?.email || session.customer_email || '';
+      const heldByOther = payer
+        ? await isNumberClaimedByOtherEmail(
+            welcome.number,
+            legacyIdForShirtNumber(welcome.number),
+            payer
+          ).catch(() => false)
+        : false;
+      if (heldByOther) return { ...welcome, number: null };
+    }
+    return welcome;
   } catch (err) {
     console.warn('[sponsor welcome] could not read the checkout:', err instanceof Error ? err.message : err);
     return null;

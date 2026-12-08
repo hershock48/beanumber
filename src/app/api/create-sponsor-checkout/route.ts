@@ -3,7 +3,8 @@ import type Stripe from 'stripe';
 import { z } from 'zod';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
-import { findSponsorshipForEmailAndChild } from '@/lib/db/queries';
+import { findSponsorshipForEmailAndChild, findSponsorshipForEmailAndClaimedNumber } from '@/lib/db/queries';
+import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { alreadySponsoringMessage, isPayingRow, subscriptionIsForChild } from '@/lib/sponsor-checkout-guard';
 
 /*
@@ -177,36 +178,42 @@ export async function POST(request: NextRequest) {
     // payer types their email at Stripe. A failed look never blocks
     // a real sponsorship.
     //
-    // The email must be one the caller has proven: the signed-in
-    // session, or the one-tap buyer context (which needs that buyer's
-    // Stripe customer id). A bare email typed into the request is not
-    // looked up, or anyone could ask "does this address sponsor this
-    // kid?" and read the answer off the reply.
-    const knownEmail = sessionEmail || (oneTapContext ? buyerEmail || '' : '');
-    if (knownEmail || oneTapContext) {
+    // The email must be one the caller has proven, which means the
+    // signed-in session. A bare email in the request is never looked
+    // up, or anyone could ask "does this address sponsor this kid?"
+    // and read the answer off the reply. A one-tap buyer is covered by
+    // the Stripe look on their own customer id.
+    const provenEmail = sessionEmail || '';
+    if (provenEmail || oneTapContext) {
       let already = false;
-      try {
-        if (knownEmail) {
-          const row = await findSponsorshipForEmailAndChild(knownEmail, {
+      // Two separate tries: a failed look at our records must not
+      // skip the look at Stripe.
+      if (provenEmail) {
+        try {
+          const row = await findSponsorshipForEmailAndChild(provenEmail, {
             id: effChildRecordId,
             childId: effChildId,
           });
           already = isPayingRow(row);
+        } catch (err) {
+          console.warn('[Sponsor Checkout] already-sponsoring record look failed:', err);
         }
-        if (!already) {
+      }
+      if (!already) {
+        try {
           const customerIds = oneTapContext
             ? [existingCustomerId as string]
-            : (await stripe.customers.list({ email: knownEmail, limit: 5 })).data.map(c => c.id);
+            : (await stripe.customers.list({ email: provenEmail, limit: 5 })).data.map(c => c.id);
           for (const customer of customerIds) {
             const subs = await stripe.subscriptions.list({ customer, status: 'active', limit: 20 });
-            if (subs.data.some(s => subscriptionIsForChild(s.metadata, effChildRecordId))) {
+            if (subs.data.some(sub => subscriptionIsForChild(sub.metadata, effChildRecordId))) {
               already = true;
               break;
             }
           }
+        } catch (err) {
+          console.warn('[Sponsor Checkout] already-sponsoring Stripe look failed (letting it through):', err);
         }
-      } catch (err) {
-        console.warn('[Sponsor Checkout] already-sponsoring check failed (letting it through):', err);
       }
       if (already) {
         return NextResponse.json(
@@ -216,6 +223,29 @@ export async function POST(request: NextRequest) {
           },
           { status: 409 }
         );
+      }
+    }
+
+    // The page the thank-you page and the welcome email link back to,
+    // for a checkout that claims no number. Backing out of payment can
+    // return to any kid page (returnNumber), but a link that says
+    // "your kid's page" has to be a page that will know them. A number
+    // above the roster is one shirt's own page and knows only the
+    // email that holds that number, so it is linked only for its
+    // holder. A roster number is the kid's own page and knows every
+    // sponsor of that kid.
+    let pageLinkNumber: number | null = null;
+    if (!shirtNumber && returnNumber) {
+      if (returnNumber <= CANONICAL_ROSTER_MAX) {
+        pageLinkNumber = returnNumber;
+      } else if (sessionEmail) {
+        try {
+          if (await findSponsorshipForEmailAndClaimedNumber(sessionEmail, returnNumber)) {
+            pageLinkNumber = returnNumber;
+          }
+        } catch (err) {
+          console.warn('[Sponsor Checkout] page link check failed:', err);
+        }
       }
     }
 
@@ -304,9 +334,10 @@ export async function POST(request: NextRequest) {
         // Webhook claims this number with the payer's email (guarded
         // against numbers already claimed by another email).
         claim_shirt_number: shirtNumber ? String(shirtNumber) : '',
-        // The kid page they came from. Claims nothing; the thank-you
-        // page and the welcome email link back to it.
-        page_shirt_number: returnNumber ? String(returnNumber) : '',
+        // The kid page they came from, when it will know them
+        // (pageLinkNumber above). Claims nothing; the thank-you page
+        // and the welcome email link back to it.
+        page_shirt_number: pageLinkNumber ? String(pageLinkNumber) : '',
       },
       subscription_data: {
         metadata: {
