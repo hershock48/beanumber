@@ -65,8 +65,12 @@ export interface Product {
   sleevePrint?: SleevePrint;
   /** Shown on /shirts. Seasonal pieces stay hidden until Kevin rules on price and colors. */
   available: boolean;
-  /** Which /shirts section the card sits in: the drop (default), kids, or gifts. */
-  shelf?: 'drop' | 'kids' | 'gifts';
+  /**
+   * Which /shirts section the card sits in: the drop (default), kids,
+   * gifts, or with the tees. 'tees' is a tee that is its own piece (the
+   * Gold Edition): it shows as a card under the tee, not on a shelf.
+   */
+  shelf?: 'drop' | 'kids' | 'gifts' | 'tees';
   /** The small line under the description. Default: adult sizes, unisex. */
   detail?: string;
 }
@@ -227,6 +231,8 @@ export const PRODUCTS: Product[] = [
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.tee.productId,
     sleevePrint: 'tagline',
+    // With the tees, not the warm pieces (Kevin, 2026-12-08).
+    shelf: 'tees',
     available: true,
   },
   {

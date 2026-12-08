@@ -23,6 +23,17 @@ assert.equal(tiles[0].from, tee?.price);
 const cheapest = Math.min(...PRODUCTS.filter(p => p.available).map(p => p.price));
 assert.ok(tiles.every(t => t.from >= cheapest));
 
+// The Gold Edition is a tee, so it sits with the tees. Nothing on the warm
+// shelf is a tee, and a tee never stands as that shelf's photo (Kevin, 2026-12-08).
+assert.equal(PRODUCTS.find(p => p.id === 'gold')?.shelf, 'tees');
+const colorwayTee = (p: (typeof PRODUCTS)[number]) => p.garment === 'tee' && !p.sleevePrint;
+const warm = PRODUCTS.filter(
+  p => p.available && p.fulfillment === 'printful' && !colorwayTee(p) && (p.shelf ?? 'drop') === 'drop',
+);
+assert.ok(warm.length > 0);
+assert.deepEqual(warm.filter(p => p.garment === 'tee').map(p => p.id), []);
+assert.match(tiles[1].photo as string, /hoodie/);
+
 // A sponsor quote is real or absent, never a stand-in.
 if (SPONSOR_QUOTE) {
   assert.ok(SPONSOR_QUOTE.text.trim().length > 10);

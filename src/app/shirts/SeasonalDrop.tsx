@@ -216,6 +216,57 @@ function PieceDetail({ product, onAdded }: { product: Product; onAdded: () => vo
   );
 }
 
+/** What sets a tee-section piece apart from the tee above it, in one line. */
+const TEE_EXTRA_LINES: Record<string, string> = {
+  gold: 'The tee in black with every line printed in gold, and “Every Number has a name.” down the left sleeve.',
+};
+
+/**
+ * A tee that is its own piece (the Gold Edition), as one wide card under
+ * the tee. It opens the same dialog a shelf tile does.
+ */
+function TeeExtra({ product, onOpen }: { product: Product; onOpen: (id: string) => void }) {
+  const color = product.colors[0];
+  const front = mockupPhoto(product.id, color.name, 'front');
+  const line = TEE_EXTRA_LINES[product.id];
+  return (
+    <li id={product.id} className="scroll-mt-24">
+      <button
+        type="button"
+        onClick={() => onOpen(product.id)}
+        aria-haspopup="dialog"
+        className="group w-full text-left cursor-pointer flex items-stretch gap-4 sm:gap-6 border border-[#e8e0d4] bg-[#fffdf8] hover:border-[#0d0d0d] transition-colors"
+      >
+        <span
+          className="relative block shrink-0 w-28 sm:w-40 aspect-square"
+          style={{ backgroundColor: front ? mockupPanel(color.hex) : color.hex }}
+        >
+          {front && (
+            <Image
+              src={front}
+              alt={`${product.name} in ${color.name}`}
+              fill
+              sizes="160px"
+              className="object-contain p-1.5 sm:p-2 select-none"
+            />
+          )}
+        </span>
+        <span className="flex flex-col justify-center py-3 pr-4 min-w-0">
+          <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#8a6a1a]">Also a tee</span>
+          <span className="mt-1 text-lg sm:text-xl text-[#0d0d0d] leading-snug" style={{ ...LORA, fontWeight: 600 }}>
+            <span className="group-hover:underline">{product.name}</span>{' '}
+            <span className="text-[#8a6a1a]" style={{ fontWeight: 700 }}>${product.price}</span>
+          </span>
+          {line && <span className="mt-1 text-sm text-[#666] leading-snug">{line}</span>}
+          <span className="mt-2 text-xs font-bold uppercase tracking-wider text-[#0d0d0d]">
+            Pick a size <span aria-hidden>&rarr;</span>
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
 /** One piece on a shelf: photo, name, price, colors, and one button. */
 function PieceTile({ product, onOpen }: { product: Product; onOpen: (id: string) => void }) {
   const { addItem } = useCart();
@@ -409,10 +460,12 @@ function PieceDialog({ product, onClose }: { product: Product | null; onClose: (
 
 // Gifts sit ahead of kids: they are the low-price add-ons, and they
 // used to be the last thing on a very long page.
-const SHELVES: { key: NonNullable<Product['shelf']>; eyebrow: string; heading: string; jump: string }[] = [
-  { key: 'drop', eyebrow: 'The fall drop', heading: 'Same number. Warmer.', jump: 'Warmer' },
-  { key: 'gifts', eyebrow: 'Gifts', heading: 'Small gifts, each with its own number.', jump: 'Gifts' },
-  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids' },
+// `face` is the piece whose photo stands for the shelf on its jump
+// button, the same one the home page tile uses (src/lib/home-tiles.ts).
+const SHELVES: { key: 'drop' | 'gifts' | 'kids'; eyebrow: string; heading: string; jump: string; face: string }[] = [
+  { key: 'drop', eyebrow: 'The fall drop', heading: 'Same number. Warmer.', jump: 'Warmer', face: 'hoodie' },
+  { key: 'gifts', eyebrow: 'Gifts', heading: 'Small gifts, each with its own number.', jump: 'Gifts', face: 'ornament' },
+  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids', face: 'youth-hoodie' },
 ];
 
 /** Columns past two-across, picked so a shelf of four or five leaves no piece alone on a row where it fits. */
@@ -425,25 +478,35 @@ function cols(count: number): string {
 /** The shelves with something to sell, in page order. The shop's jump row reads this too. */
 export function openShelves() {
   // The colorway tees have their own card above, even once they print
-  // at Printful. The Gold Edition is a tee but shows here with the drop.
+  // at Printful, and the Gold Edition tee sits under that card (teeExtras).
   const printful = PRODUCTS.filter(p => p.fulfillment === 'printful' && p.available && (p.garment !== 'tee' || !!p.sleevePrint));
   return SHELVES.map(s => ({ ...s, products: printful.filter(p => (p.shelf ?? 'drop') === s.key) })).filter(s => s.products.length > 0);
 }
 
-/** A small photo for a shelf's jump button: its first piece. */
-export function shelfPhoto(products: Product[]): string | null {
-  const p = products[0];
+/**
+ * Tees that are their own piece, shown with the tees and not on a
+ * shelf. Until 2026-12-08 the Gold Edition tee was the first piece on
+ * the warm shelf, so a tee was the photo on the "Warmer" button.
+ */
+export function teeExtras(): Product[] {
+  return PRODUCTS.filter(p => p.fulfillment === 'printful' && p.available && p.shelf === 'tees');
+}
+
+/** A small photo for a shelf's jump button: its face piece when that is for sale, else its first. */
+export function shelfPhoto(products: Product[], face?: string): string | null {
+  const p = products.find(x => x.id === face) ?? products[0];
   return p ? mockupPhoto(p.id, p.colors[0].name, 'front') : null;
 }
 
 export function SeasonalDrop() {
   const shelves = openShelves();
+  const extras = teeExtras();
   const [openId, setOpenId] = useState<string | null>(null);
   // True when this visit put the piece in the address bar, so Back is ours to use.
   const pushed = useRef(false);
 
   useEffect(() => {
-    const ids = new Set(openShelves().flatMap(s => s.products.map(p => p.id)));
+    const ids = new Set([...teeExtras(), ...openShelves().flatMap(s => s.products)].map(p => p.id));
     const sync = () => {
       // Read as written: piece ids are plain letters, and decoding a
       // stray "%" in someone's link would throw and take the page down.
@@ -481,11 +544,22 @@ export function SeasonalDrop() {
     setOpenId(null);
   }, []);
 
-  if (shelves.length === 0) return null;
-  const openProduct = openId ? shelves.flatMap(s => s.products).find(p => p.id === openId) ?? null : null;
+  if (shelves.length === 0 && extras.length === 0) return null;
+  const openProduct = openId ? [...extras, ...shelves.flatMap(s => s.products)].find(p => p.id === openId) ?? null : null;
 
   return (
     <>
+      {/* Part of the tee section: pulled up under the tee card, with no
+          rule above it. */}
+      {extras.length > 0 && (
+        <section className="px-5 pb-14 md:pb-20 -mt-6 md:-mt-10">
+          <ul role="list" className="max-w-2xl mx-auto grid gap-3">
+            {extras.map(p => (
+              <TeeExtra key={p.id} product={p} onOpen={open} />
+            ))}
+          </ul>
+        </section>
+      )}
       {shelves.map(shelf => (
         <section key={shelf.key} id={`shelf-${shelf.key}`} className="scroll-mt-20 px-5 pt-12 pb-14 md:pt-16 md:pb-20 border-t border-[#e8e0d4]">
           <div className="max-w-6xl mx-auto">
