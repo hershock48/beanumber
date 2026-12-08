@@ -14,7 +14,7 @@
  *     strings.
  */
 
-import { and, desc, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import { db } from './client';
 import { BAN_INBOX_EMAILS } from '../number-status-rules';
 import {
@@ -783,7 +783,12 @@ export async function findNewslettersDueToSend(limit = 20) {
       and(
         eq(newsletters.status, 'Scheduled'),
         isNotNull(newsletters.sendDate),
-        sql`${newsletters.sendDate} <= ${now}`
+        // lte(), never a raw sql`... <= ${now}`: the database driver
+        // cannot send a bare Date inside raw SQL, and this job failed
+        // every morning with "argument must be of type string ...
+        // Received an instance of Date" (seen in the live logs,
+        // 2026-12-08). No newsletter was waiting, so none was missed.
+        lte(newsletters.sendDate, now)
       )
     )
     .orderBy(newsletters.sendDate)
