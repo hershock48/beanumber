@@ -43,7 +43,7 @@ export default function MarketPage() {
           className="text-base text-[#666] mt-3 mb-1 italic leading-snug"
           style={{ fontFamily: 'var(--font-lora), serif' }}
         >
-          The shirt is how you meet them.
+          The number is how you meet them.
         </p>
         <p
           className="text-sm text-[#888] italic"

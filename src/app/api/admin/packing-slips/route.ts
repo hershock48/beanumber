@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
 import { fulfillments } from '@/lib/db/schema';
 import { and, eq } from 'drizzle-orm';
+import { giftNoteFromNotes } from '@/lib/printful/orders-copy';
 
 // Size sort order — Youth first (smallest bodies), then Adult small→big.
 // Keys MUST match what's actually stored in fulfillments.size: full
@@ -88,6 +89,8 @@ export async function GET(request: NextRequest) {
     const state = rec.shipState || '';
     const zip = rec.shipZip || '';
     const childName = rec.childName || '';
+    // Written into the box by hand: the buyer typed it at checkout.
+    const giftNote = giftNoteFromNotes(rec.notes);
 
     if (size !== currentSize) {
       currentSize = size;
@@ -119,6 +122,7 @@ export async function GET(request: NextRequest) {
           ${addressBlock}
         </div>
         <div class="slip-footer">
+          ${giftNote ? `<div class="gift-note">Gift note to write in: &ldquo;${esc(giftNote)}&rdquo;</div>` : ''}
           <div class="buyer-info">${esc(buyer)} · ${esc(email)}</div>
         </div>
       </div>
@@ -216,6 +220,7 @@ export async function GET(request: NextRequest) {
       border-top: 1px dotted #ddd;
     }
     .buyer-info { font-size: 11px; color: #999; }
+    .gift-note { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
 
     @media print {
       body { background: white; padding: 0; margin: 0; }

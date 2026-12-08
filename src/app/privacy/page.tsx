@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   },
 };
 
-const EFFECTIVE_DATE = 'April 15, 2026';
+const EFFECTIVE_DATE = 'December 7, 2026';
 
 export default function PrivacyPage() {
   return (
@@ -122,8 +122,8 @@ export default function PrivacyPage() {
               <p className="text-[#555] leading-relaxed text-lg mb-3">
                 <strong>When you log into the sponsor portal:</strong> we set a
                 session cookie on your browser so you stay logged in. We do
-                not use third-party tracking cookies, advertising pixels, or
-                analytics beacons on this site.
+                not use third-party tracking cookies or advertising pixels
+                on this site.
               </p>
               <p className="text-[#555] leading-relaxed text-lg">
                 <strong>When you contact us:</strong> whatever you choose to
@@ -223,6 +223,15 @@ export default function PrivacyPage() {
                 ) sets its own cookies for fraud prevention and to remember
                 your session; those cookies are governed by Stripe&rsquo;s privacy
                 policy.
+              </p>
+              <p className="text-[#555] leading-relaxed text-lg mt-3">
+                We count visits to the shop ourselves, so we can see which
+                steps people reach: opening the shop, adding a piece,
+                starting checkout, buying. Each count carries a random id
+                kept in your browser&rsquo;s storage, so two steps by the same
+                visitor can be told from two visitors. No name, email, or
+                address is attached to it, and the counts never leave our
+                own database.
               </p>
             </section>
 

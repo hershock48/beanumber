@@ -5,6 +5,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { BANNavigation } from '@/components/BANNavigation';
 import { BANFooter } from '@/components/BANFooter';
+import { getNumberLock } from '@/lib/number-lock';
+import { LockedNumber } from './LockedNumber';
 import { RevealBeacon } from './RevealBeacon';
 import { MobileAppBanner } from './MobileAppBanner';
 import { detectPlatform } from '@/lib/deferred-link';
@@ -1210,6 +1212,14 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
   const justSignedIn = sp?.just_signed_in === '1';
   const metInEmail = sp?.met === '1';
   const num = parseInt(number, 10);
+
+  // A number the shirts have not reached (or one still being printed)
+  // shows the locked page, before any kid data is read.
+  if (!isNaN(num)) {
+    const lock = await getNumberLock(num);
+    if (lock.state !== 'open') return <LockedNumber lock={lock} />;
+  }
+
   // Treat non-numeric input the same as "not found" — show the friendly page,
   // not a hard 404 that makes people think the site is broken.
   const child = !isNaN(num) ? await getChildByShirtNumber(num) : null;

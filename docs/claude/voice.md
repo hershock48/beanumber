@@ -39,7 +39,7 @@ Source of truth is `BAN_Brand_Guide.docx` in the repo root. If this file and the
 - Quoting a child or a teacher in their own voice, attributed.
 - Saying "we don't know yet" when we don't know yet.
 - Short sentences.
-- Saying something hard without softening it ("The shirt is how you meet them. $25 a month is how you stay.")
+- Saying something hard without softening it ("The number is how you meet them. $25 a month is how you stay.")
 
 ### Penpal — how to talk about correspondence
 

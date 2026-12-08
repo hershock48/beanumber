@@ -42,6 +42,7 @@ import { kidMessages } from '@/lib/db/schema';
 import { notChristmasCard } from '@/lib/penpal-cycle';
 import { getViewerEmails } from '@/lib/mobile-viewer';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { getNumberLock } from '@/lib/number-lock';
 import { sponsorGradeLabel, ageYearsFromDob } from '@/lib/mobile/format';
 
 export const dynamic = 'force-dynamic';
@@ -127,6 +128,11 @@ async function handler(
   }
 
   const viewer = await requireMobileAuth(request);
+
+  // Same lock as the web kid page: a number not yet out shows no kid.
+  if ((await getNumberLock(shirtNumber)).state !== 'open') {
+    throw new NotFoundError('Kid not found');
+  }
 
   const identity = await resolveShirtNumberForClaim(shirtNumber);
   if (!identity) {

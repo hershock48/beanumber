@@ -15,6 +15,12 @@ import {
 } from '@/lib/promo-codes';
 import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
 import { shippingDollarsFor } from '@/lib/shipping';
+import { cartLeaders, settleCart } from '@/lib/shared-numbers';
+import { CUSTOM_NUMBER_PREMIUM } from '@/lib/custom-numbers';
+import { track } from '@/lib/track';
+
+/** The monthly sponsorship is $25 whatever the piece cost. */
+const MONTHLY_PRICE = 25;
 
 export type CartItem = {
   id: string;           // unique key (generated on add)
@@ -23,7 +29,9 @@ export type CartItem = {
   color: string;
   size: string;
   continueMonthly: boolean;
-  price: number;        // always 25
+  price: number;        // the piece's catalog price
+  /** A number the buyer picked (src/lib/custom-numbers.ts). Needs continueMonthly. */
+  customNumber?: number;
 };
 
 /**
@@ -44,6 +52,8 @@ type CartContextType = {
   addItem: (item: Omit<CartItem, 'id'>) => void;
   removeItem: (id: string) => void;
   toggleMonthly: (id: string) => void;
+  /** Set or clear a line's picked number. */
+  setCustomNumber: (id: string, n: number | null) => void;
   clearCart: () => void;
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
@@ -88,20 +98,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isSignedIn, setIsSignedIn] = useState(false);
 
   // Sponsors ship free. The session cookie is httpOnly, so ask the
-  // server once per page load. A failed check leaves the flat price
-  // showing, which is also what checkout would charge.
+  // server on page load, and again each time the tab comes back into
+  // view: a sponsor who signs in from the emailed link in another tab
+  // comes back to free shipping with the cart still here. A failed
+  // check leaves the flat price showing, which is also what checkout
+  // would charge.
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/session/status', { credentials: 'same-origin' })
-      .then(r => (r.ok ? r.json() : null))
-      .then((d: { signedIn?: boolean; monthlySponsor?: boolean } | null) => {
-        if (cancelled || !d) return;
-        setIsSignedIn(Boolean(d.signedIn));
-        setIsMonthlySponsor(Boolean(d.monthlySponsor));
-      })
-      .catch(() => {});
+    const check = () => {
+      fetch('/api/session/status', { credentials: 'same-origin' })
+        .then(r => (r.ok ? r.json() : null))
+        .then((d: { signedIn?: boolean; monthlySponsor?: boolean } | null) => {
+          if (cancelled || !d) return;
+          setIsSignedIn(Boolean(d.signedIn));
+          setIsMonthlySponsor(Boolean(d.monthlySponsor));
+        })
+        .catch(() => {});
+    };
+    check();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 
@@ -139,18 +160,44 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addItem = useCallback((item: Omit<CartItem, 'id'>) => {
-    setItems(prev => [...prev, { ...item, id: `cart-${nextId++}` }]);
+    // settleCart, here and below: a sticker bought with another piece
+    // carries that piece's number, so the $25 a month and a picked
+    // number live on that piece (src/lib/shared-numbers.ts).
+    setItems(prev => settleCart([...prev, { ...item, id: `cart-${nextId++}` }]));
     setIsOpen(true);
+    track('add_to_cart', { productId: item.shirtId, monthly: item.continueMonthly });
   }, []);
 
   const removeItem = useCallback((id: string) => {
-    setItems(prev => prev.filter(i => i.id !== id));
+    setItems(prev => {
+      const gone = prev.find(i => i.id === id);
+      const rest = settleCart(prev.filter(i => i.id !== id));
+      // The buyer chose to stay. Taking out the piece that carried the
+      // $25 a month does not undo that choice: the next piece that can
+      // carry it does. A picked number leaves with its piece.
+      if (!gone?.continueMonthly || rest.some(i => i.continueMonthly)) return rest;
+      const leaders = cartLeaders(rest);
+      const at = rest.findIndex((_, n) => leaders[n] == null);
+      if (at < 0) return rest;
+      return settleCart(rest.map((i, n) => (n === at ? { ...i, continueMonthly: true } : i)));
+    });
   }, []);
 
   const toggleMonthly = useCallback((id: string) => {
     setItems(prev =>
-      prev.map(i => (i.id === id ? { ...i, continueMonthly: !i.continueMonthly } : i))
+      // A picked number comes with the $25 a month: turning it off lets the number go.
+      settleCart(
+        prev.map(i =>
+          i.id === id
+            ? { ...i, continueMonthly: !i.continueMonthly, ...(i.continueMonthly ? { customNumber: undefined } : {}) }
+            : i
+        )
+      )
     );
+  }, []);
+
+  const setCustomNumber = useCallback((id: string, n: number | null) => {
+    setItems(prev => settleCart(prev.map(i => (i.id === id ? { ...i, customNumber: n ?? undefined } : i))));
   }, []);
 
   const clearCart = useCallback(() => {
@@ -158,8 +205,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setIsOpen(false);
   }, []);
 
-  const totalOneTime = items.reduce((sum, i) => sum + i.price, 0);
-  const totalMonthly = items.filter(i => i.continueMonthly).reduce((sum, i) => sum + i.price, 0);
+  // Pieces, then picked numbers: the promo only ever comes off the pieces.
+  const piecesOneTime = items.reduce((sum, i) => sum + i.price, 0);
+  const numbersOneTime = items.filter(i => i.customNumber != null).length * CUSTOM_NUMBER_PREMIUM;
+  const totalOneTime = piecesOneTime + numbersOneTime;
+  const totalMonthly = items.filter(i => i.continueMonthly).length * MONTHLY_PRICE;
   const itemCount = items.length;
   const hasMonthly = items.some(i => i.continueMonthly);
   // Same rule the checkout charges (src/lib/shipping.ts). The
@@ -182,7 +232,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // Discount only the one-time portion of the cart. Per-cent off
       // calculated in cents on the line-item subtotal to stay in
       // sync with the server-side checkout pricing.
-      const subtotalCents = totalOneTime * 100;
+      const subtotalCents = piecesOneTime * 100;
       const discountedCents = discountedAmountCents(
         subtotalCents,
         result.code.percentOff
@@ -213,6 +263,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         addItem,
         removeItem,
         toggleMonthly,
+        setCustomNumber,
         clearCart,
         isOpen,
         setIsOpen,

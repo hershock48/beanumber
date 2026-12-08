@@ -5,18 +5,29 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Logo } from '@/components/Logo';
 import { ConfettiBurst } from '@/components/ConfettiBurst';
+import { clearHeldCheckout } from '@/lib/checkout-hold-client';
+import { track } from '@/lib/track';
+import {
+  MEET_AND_STAY,
+  STAY_OFFER,
+  UNKNOWN_ORDER,
+  confirmationCopy,
+  monthlyActiveCopy,
+  supportLine,
+  type OrderSummary,
+} from '@/lib/stay-upgrade-copy';
 
 // The success page intentionally does NOT reveal the child here. The magic
-// of Be A Number is the physical shirt arriving with a number on the tag,
-// then the buyer entering that number at beanumber.org and meeting the
-// child on the fly. Revealing their match on a Stripe confirmation page
-// would spoil the entire point of the product.
+// of Be A Number is the piece arriving with a number on it, then the
+// buyer entering that number at beanumber.org and meeting the child on
+// the fly. Revealing their match on a Stripe confirmation page would
+// spoil the entire point of the product.
 //
-// Instead we show a shipping-coming screen for both flows (shirt-only and
-// shirt + monthly sponsorship opt-in). The /api/shirts/order-status call
-// is retained only to (a) confirm the order really exists and (b) grab
-// the shirt spec and the alreadySponsoring flag from the Stripe session.
-// We never show the child's name, photo, or number on this page.
+// /api/shirts/order-status confirms the order exists and says what is
+// in it (which piece, hand-pressed or printed to order), whether the
+// $25 a month rides with it, and whether to show the ask. The words
+// come from src/lib/stay-upgrade-copy.ts. We never show the child's
+// name, photo, or number on this page.
 
 interface OrderStatus {
   shirt: {
@@ -24,9 +35,29 @@ interface OrderStatus {
     color: string;
     size: string;
   } | null;
-  alreadySponsoring?: boolean;
-  itemCount?: number;
+  alreadySponsoring: boolean;
+  itemCount: number;
+  order: OrderSummary;
+  /** Pieces that carried the $25 a month at checkout. */
+  monthlyCount: number;
+  /** The $25 a month was added from this page after paying (Stripe says so). */
+  stayAdded: boolean;
+  /** Show the "Stay in their life." ask. */
+  offerStay: boolean;
+  paid: boolean;
 }
+
+/** What we show when the order could not be read: nothing is claimed about it. */
+const UNREAD: OrderStatus = {
+  shirt: null,
+  alreadySponsoring: false,
+  itemCount: 1,
+  order: UNKNOWN_ORDER,
+  monthlyCount: 0,
+  stayAdded: false,
+  offerStay: false,
+  paid: false,
+};
 
 export function ShirtSuccessClient() {
   const searchParams = useSearchParams();
@@ -35,9 +66,14 @@ export function ShirtSuccessClient() {
   const [status, setStatus] = useState<OrderStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Paid: the held-number countdown on /shirts is done.
+  useEffect(() => {
+    clearHeldCheckout();
+  }, []);
+
   useEffect(() => {
     if (!sessionId) {
-      setError('Missing order reference. If you just completed a purchase, check your email.');
+      setError('Missing order reference. If you completed a purchase, check your email for a confirmation.');
       return;
     }
 
@@ -87,13 +123,18 @@ export function ShirtSuccessClient() {
           shirt: data.shirt || null,
           alreadySponsoring: !!data.alreadySponsoring,
           itemCount: data.itemCount || 1,
+          order: data.order || UNKNOWN_ORDER,
+          monthlyCount: data.monthlyCount || 0,
+          stayAdded: !!data.stayAdded,
+          offerStay: !!data.offerStay,
+          paid: !!data.paid,
         });
       } catch {
         if (cancelled) return;
         // Network hiccup — fall through to generic confirmation. The user's
         // order is fine; we just couldn't fetch the spec. They'll still get
         // the email.
-        setStatus({ shirt: null, alreadySponsoring: false });
+        setStatus(UNREAD);
       }
     }
 
@@ -104,8 +145,23 @@ export function ShirtSuccessClient() {
     };
   }, [sessionId]);
 
+  // Count the purchase (src/lib/track.ts) once the order is confirmed.
+  // Once per order in this tab: the page loads again when the buyer comes
+  // back from the monthly checkout, and that is not a second purchase.
+  useEffect(() => {
+    if (!status?.paid || !sessionId) return;
+    const key = 'ban_purchase_counted_' + sessionId;
+    try {
+      if (window.sessionStorage.getItem(key)) return;
+      window.sessionStorage.setItem(key, '1');
+    } catch {
+      // No storage: count it anyway.
+    }
+    track('purchase', { count: status.itemCount, monthly: status.monthlyCount > 0 });
+  }, [status, sessionId]);
+
   if (error) {
-    return <ShippingConfirmation shirt={null} alreadySponsoring={false} itemCount={1} note={error} />;
+    return <ShippingConfirmation status={UNREAD} sessionId={null} note={error} />;
   }
 
   // Brief loading state — the API call is fast, so this rarely sticks.
@@ -120,32 +176,26 @@ export function ShirtSuccessClient() {
     );
   }
 
-  return (
-    <ShippingConfirmation
-      shirt={status.shirt}
-      alreadySponsoring={!!status.alreadySponsoring}
-      itemCount={status.itemCount || 1}
-    />
-  );
+  return <ShippingConfirmation status={status} sessionId={sessionId} />;
 }
 
 // ---------------------------------------------------------------------------
 // The single confirmation view. No child reveal. The reveal happens when
-// the shirt arrives and the buyer enters their number at /children/{n}.
+// the piece arrives and the buyer enters their number at /children/{n}.
 // ---------------------------------------------------------------------------
 
 function ShippingConfirmation({
-  shirt,
-  alreadySponsoring,
-  itemCount = 1,
+  status,
+  sessionId,
   note,
 }: {
-  shirt: OrderStatus['shirt'];
-  alreadySponsoring: boolean;
-  itemCount?: number;
+  status: OrderStatus;
+  sessionId: string | null;
   note?: string;
 }) {
-  const multi = itemCount > 1;
+  const { shirt, alreadySponsoring } = status;
+  const copy = confirmationCopy(status.order);
+  const monthly = monthlyActiveCopy({ stayAdded: status.stayAdded, monthlyCount: status.monthlyCount });
 
   return (
     <div>
@@ -163,26 +213,22 @@ function ShippingConfirmation({
           className="text-3xl md:text-4xl text-[#0d0d0d] mb-3"
           style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
         >
-          {multi ? 'Your shirts are being made.' : 'Your shirt is being made.'}
+          {copy.headline}
         </h1>
 
         <p
           className="text-lg text-[#0d0d0d] mb-5 italic max-w-md mx-auto leading-snug"
           style={{ fontFamily: 'var(--font-lora), serif' }}
         >
-          The shirt is how you meet them. $25 a month is how you stay.
+          {MEET_AND_STAY}
         </p>
 
         <p className="text-base text-[#555] leading-relaxed max-w-md mx-auto mb-4">
-          {multi
-            ? <>I press each one by hand and I&rsquo;ll get them in the mail as soon as I can. When they arrive, open the bag, look at the back of each shirt. There&rsquo;s a number pressed below the main design, and every number belongs to a real kid at the campus in Northern Uganda. Neither of us knows which numbers you got. Enter each one at beanumber.org to meet them.</>
-            : <>I press each one by hand and I&rsquo;ll get it in the mail as soon as I can. When it arrives, open the bag, find the number pressed on the back of the shirt, and look it up at beanumber.org. Neither of us knows what number you got until you do.</>}
+          {copy.lead}
         </p>
 
         <p className="text-[#777] leading-relaxed max-w-md mx-auto">
-          {alreadySponsoring
-            ? 'Your purchase and your sponsorship both support school, meals, and medical care at the campus. You just started something real.'
-            : 'Every shirt supports school, meals, and medical care at the campus in Northern Uganda. You just started something real.'}
+          {supportLine(alreadySponsoring)}
         </p>
 
         {shirt && (
@@ -194,29 +240,28 @@ function ShippingConfirmation({
         )}
       </div>
 
+      {/* The ask: a paid order with no $25 a month on it */}
+      {status.offerStay && !alreadySponsoring && sessionId && !note && (
+        <StayOffer sessionId={sessionId} />
+      )}
+
       {/* Monthly sponsorship confirmation — only if they opted in */}
       {alreadySponsoring && (
         <div className="bg-white border border-[#e8e0d4] p-7 md:p-8 mb-10">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mb-3">
-            You opted to keep sponsoring
+            {monthly.label}
           </p>
           <h3
             className="text-xl text-[#0d0d0d] mb-3"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
-            Your monthly sponsorship is active.
+            {monthly.heading}
           </h3>
           <p className="text-[#666] text-sm leading-relaxed mb-3">
-            Another $25 will be charged each month going forward, and it
-            supports school, meals, and medical care at the campus
-            in Northern Uganda.
+            {monthly.charge}
           </p>
           <p className="text-[#666] text-sm leading-relaxed mb-3">
-            Once your shirt ships and you&rsquo;ve met the kid on the
-            back, every update, photo, and letter from the campus comes
-            back to <strong>your kid&rsquo;s page</strong> on the site.
-            Your browser remembers you on this device, so there&rsquo;s no
-            password to keep track of.
+            {monthly.page}
           </p>
           <p className="text-[#888] text-xs leading-relaxed">
             Cancel anytime. Email Kevin@beanumber.org, no questions
@@ -234,19 +279,9 @@ function ShippingConfirmation({
           What happens next
         </h3>
         <div className="space-y-4 text-left">
-          <Step num="I">
-            {multi
-              ? 'Your shirts are made to order. I press each one by hand and I’ll get them in the mail as soon as I can. A confirmation email is on its way to you now.'
-              : 'Your shirt is made to order. I press each one by hand and I’ll get it in the mail as soon as I can. A confirmation email is on its way to you now.'}
-          </Step>
-          <Step num="II">
-            You&rsquo;ll get another email the day {multi ? 'they ship' : 'it ships'}, with tracking.
-          </Step>
-          <Step num="III">
-            When {multi ? 'your shirts arrive, look at the back of each one' : 'your shirt arrives, look at the back'}. There&rsquo;s a number pressed below the main design. Go to
-            {' '}<code className="text-[#666]">beanumber.org</code>, enter
-            {multi ? ' each number' : ' your number'}, and meet the {multi ? 'children wearing them' : 'child wearing it'} with you.
-          </Step>
+          <Step num="I">{copy.steps[0]}</Step>
+          <Step num="II">{copy.steps[1]}</Step>
+          <Step num="III">{copy.steps[2]}</Step>
         </div>
       </div>
 
@@ -289,16 +324,92 @@ function ShippingConfirmation({
 }
 
 // ---------------------------------------------------------------------------
+// The ask. Someone who paid without the $25 a month gets it once more,
+// right under the hero. One button: it opens a Stripe checkout for the
+// monthly alone (/api/shirts/add-stay), first charge 30 days out, and
+// Stripe sends them back here. It names no number and no kid.
+// ---------------------------------------------------------------------------
+
+function StayOffer({ sessionId }: { sessionId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    track('stay_offer_view');
+  }, []);
+
+  async function sayYes() {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    track('stay_offer_click');
+    try {
+      const res = await fetch('/api/shirts/add-stay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      // Already added (a second tab, a double tap): show them that.
+      if (data.alreadyAdded) {
+        window.location.reload();
+        return;
+      }
+      setFailed(true);
+    } catch {
+      setFailed(true);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="bg-[#0d0d0d] p-7 md:p-9 mb-10 text-center">
+      <h2
+        className="text-2xl md:text-3xl text-white mb-3"
+        style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
+      >
+        {STAY_OFFER.heading}
+      </h2>
+      <p className="text-[#ddd] leading-relaxed max-w-md mx-auto mb-3">
+        {STAY_OFFER.body}
+      </p>
+      <p className="text-[#aaa] text-sm leading-relaxed max-w-md mx-auto mb-6">
+        {STAY_OFFER.terms}
+      </p>
+      <button
+        type="button"
+        onClick={sayYes}
+        disabled={busy}
+        className="px-8 py-4 bg-[#D4A843] text-[#0d0d0d] font-bold uppercase tracking-wider text-sm hover:bg-[#c49a3a] transition-colors disabled:opacity-60"
+      >
+        {busy ? 'Opening…' : STAY_OFFER.button}
+      </button>
+      {failed && (
+        <p className="text-[#ddd] text-sm mt-4" role="alert">
+          {STAY_OFFER.failed}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Tell someone + Follow the story
 // ---------------------------------------------------------------------------
 
+// What the buyer shares, in their own voice. It fits any piece (a mug
+// has no tag), and a buyer who also took the monthly says so.
 const SHARE_MESSAGES: Record<string, string> = {
   shirt:
-    'I just bought a shirt from beanumber.org. Every shirt is tied to a real kid in Northern Uganda. When it arrives, the number on the tag is my kid. Check it out.',
+    'I ordered from beanumber.org. Everything they make carries a number, and every number belongs to a real kid in Northern Uganda. When mine arrives, I look up my number and meet my kid. Check it out.',
   shirt_sponsor:
-    'I just bought a shirt and started sponsoring a child through beanumber.org. $25/month supports school, meals, and medical care at a campus in Northern Uganda. Worth a look.',
+    'I ordered from beanumber.org and started sponsoring a kid there. $25/month supports school, meals, and medical care at a campus in Northern Uganda. Worth a look.',
   sponsor:
-    'I just started sponsoring a child through beanumber.org. $25/month supports school, meals, and medical care at a campus in Northern Uganda. Worth a look.',
+    'I started sponsoring a child through beanumber.org. $25/month supports school, meals, and medical care at a campus in Northern Uganda. Worth a look.',
 };
 
 function TellSomeone({ flow }: { flow: 'shirt' | 'shirt_sponsor' | 'sponsor' }) {

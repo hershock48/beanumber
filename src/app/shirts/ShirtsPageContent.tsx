@@ -7,7 +7,13 @@ import { BANFooter } from '@/components/BANFooter';
 import { Logo } from '@/components/Logo';
 import { CartProvider, useCart } from '@/components/CartContext';
 import { CartDrawer, CartButton } from '@/components/CartDrawer';
-import { SeasonalDrop } from './SeasonalDrop';
+import { SeasonalDrop, openShelves } from './SeasonalDrop';
+import { BuyButtons, ShippingNote } from './BuyButtons';
+import { track } from '@/lib/track';
+import { HeldBanner, NextUpPill, RestoreCapture } from './NumberStatus';
+import { getProduct, TEES_VIA_PRINTFUL } from '@/lib/products';
+import { mockupPhoto } from '@/lib/mockups';
+import Image from 'next/image';
 
 /* ── Color palette + per-color theme ────────────────────────── */
 
@@ -266,17 +272,23 @@ type Shirt = {
 // Shared description across all four — the shirt is the same; the color
 // is the only thing that varies. Names do the differentiation; copy stays
 // honest about the product being one shirt.
-const SHARED_DESCRIPTION =
-  "A heavyweight cotton tee, screen-printed by hand. Every shirt gets a unique number, pressed on after you order. Each is one of a kind. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you'll meet them.";
+// Once the tees print at Printful (TEES_VIA_PRINTFUL), the copy comes
+// from products.ts so the page and checkout say the same thing.
+const SHARED_DESCRIPTION = TEES_VIA_PRINTFUL
+  ? getProduct('onyx')?.description ?? ''
+  : "A heavyweight cotton tee, screen-printed by hand. Every shirt gets a unique number, pressed on after you order. Each is one of a kind. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you'll meet them.";
 
 const SHARED_SPECS = 'Youth S – Adult 2XL · Unisex · Heavyweight cotton';
+
+// One price for the tee, read from the list checkout charges from.
+const TEE_PRICE = getProduct('onyx')?.price ?? 25;
 
 const SHIRTS_SOURCE: Shirt[] = [
   {
     id: 'onyx',
     name: 'Onyx',
     color: 'Onyx',
-    price: 25,
+    price: TEE_PRICE,
     description: SHARED_DESCRIPTION,
     Front: GlobeFront,
     Back: NumberBack,
@@ -287,7 +299,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     id: 'meadow',
     name: 'Meadow',
     color: 'Meadow',
-    price: 25,
+    price: TEE_PRICE,
     description: SHARED_DESCRIPTION,
     Front: GlobeFront,
     Back: NumberBack,
@@ -298,7 +310,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     id: 'blossom',
     name: 'Blossom',
     color: 'Blossom',
-    price: 25,
+    price: TEE_PRICE,
     description: SHARED_DESCRIPTION,
     Front: GlobeFront,
     Back: NumberBack,
@@ -309,7 +321,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     id: 'sky',
     name: 'Sky',
     color: 'Sky',
-    price: 25,
+    price: TEE_PRICE,
     description: SHARED_DESCRIPTION,
     Front: GlobeFront,
     Back: NumberBack,
@@ -318,19 +330,9 @@ const SHIRTS_SOURCE: Shirt[] = [
   },
 ];
 
-/** Fisher-Yates shuffle — used for both shirts and colors. */
-function shuffle<T>(src: T[]): T[] {
-  const arr = [...src];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
+/* ── The tee card ─────────────────────────────────────────── */
 
-/* ── Per-shirt card ─────────────────────────────────────────── */
-
-// Adult run (Bella+Canvas 3001 base). Standard S–2XL.
+// Adult run. Standard S–2XL.
 const ADULT_SIZES = ['S', 'M', 'L', 'XL', '2XL'] as const;
 
 // Youth run, added July 2026 for kid-sized shirts. Stored as literal
@@ -360,10 +362,15 @@ function PreviewMockup({
   Design,
   theme,
   label,
+  photo,
+  alt,
 }: {
   Design: React.ComponentType<DesignProps>;
   theme: ShirtTheme;
   label: 'Front' | 'Back';
+  /** Printful mockup photo; replaces the drawn tee once the tees print at Printful. */
+  photo?: string | null;
+  alt?: string;
 }) {
   return (
     <div
@@ -371,23 +378,70 @@ function PreviewMockup({
       style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
     >
       <div className="relative w-full select-none">
-        <Design theme={theme} mode="tee" className="w-full rounded-sm transition-colors duration-300" />
+        {photo ? (
+          <Image
+            src={photo}
+            alt={alt ?? label}
+            width={900}
+            height={900}
+            sizes="(min-width: 768px) 25vw, 50vw"
+            className="w-full h-auto"
+          />
+        ) : (
+          <Design theme={theme} mode="tee" className="w-full rounded-sm transition-colors duration-300" />
+        )}
       </div>
       <p className="text-xs text-[#999] mt-3 font-bold uppercase tracking-wider">{label}</p>
     </div>
   );
 }
 
-function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
+/**
+ * One card for the tee, with the four colorways as swatches (2026-12-07).
+ * It was four cards that differed only by color, which put three
+ * screens of the same shirt between a phone visitor and everything
+ * else in the shop.
+ *
+ * Opens on Onyx, or on the colorway a link names (/shirts#meadow): the
+ * old per-color ids stay on the page as anchors for links already out.
+ */
+function TeeCard() {
+  const [shirt, setShirt] = useState(SHIRTS_SOURCE[0]);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState(false);
   const { addItem } = useCart();
 
-  // Each card IS one colorway — no picker. Theme is fixed per shirt.
+  useEffect(() => {
+    // Runs on arrival and again when the address changes while the page is
+    // open, so a color link followed from this page still switches the card.
+    const sync = () => {
+      const named = SHIRTS_SOURCE.find(s => s.id === window.location.hash.slice(1));
+      if (!named) return;
+      setShirt(named);
+      const sizes = getProduct(named.id)?.sizes ?? [];
+      setSelectedSize(prev => (prev && sizes.length > 0 && !sizes.includes(prev) ? null : prev));
+    };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address bar only exists in the browser
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
   const previewTheme = THEMES[shirt.color];
   const Front = shirt.Front;
   const Back = shirt.Back;
+  // Sizes this colorway sells (Meadow has no youth sizes on Printful).
+  const productSizes = getProduct(shirt.id)?.sizes ?? [];
+  const youthSizes = YOUTH_SIZES.filter(({ value }) => productSizes.includes(value));
+
+  function pickColor(next: Shirt) {
+    setShirt(next);
+    setError(null);
+    // A size the new color does not come in is let go, not carried over.
+    const nextSizes = getProduct(next.id)?.sizes ?? [];
+    if (selectedSize && nextSizes.length > 0 && !nextSizes.includes(selectedSize)) setSelectedSize(null);
+  }
 
   // Memo §1: active-choice two-button pattern. Caller passes intent
   // explicitly so we don't rely on stale React state between click
@@ -413,9 +467,18 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
     setTimeout(() => setJustAdded(false), 1500);
   }
 
+  const sizeButton = (active: boolean) =>
+    `w-12 h-10 text-sm font-semibold border transition-all cursor-pointer ${
+      active ? 'bg-[#0d0d0d] text-white border-[#0d0d0d]' : 'bg-white text-[#555] border-[#e8e0d4] hover:border-[#999]'
+    }`;
+
   return (
-    <div className="scroll-mt-24" id={shirt.id}>
-      <div className={`flex flex-col ${reversed ? 'md:flex-row-reverse' : 'md:flex-row'} gap-6 md:gap-14 items-center`}>
+    <div className="scroll-mt-24" id="tees">
+      {/* Where /shirts#onyx and the other colorway links land. */}
+      {SHIRTS_SOURCE.map(s => (
+        <span key={s.id} id={s.id} className="block scroll-mt-24" aria-hidden />
+      ))}
+      <div className="flex flex-col md:flex-row gap-6 md:gap-14 items-center">
         {/* Title block — visible on mobile ABOVE the mockups so the buyer
             knows what they're looking at before scrolling past the image.
             Hidden on desktop where the side-by-side layout makes it redundant. */}
@@ -424,18 +487,36 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
             className="text-3xl text-[#0d0d0d] mb-0"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
-            {shirt.name}
+            The Tee
           </h2>
         </div>
 
         {/* Mockup previews */}
         <div className="flex-1 w-full">
           <div className="grid grid-cols-2 gap-2 sm:gap-4">
-            <PreviewMockup Design={Front} theme={previewTheme} label="Front" />
-            <PreviewMockup Design={Back} theme={previewTheme} label="Back" />
+            <PreviewMockup
+              Design={Front}
+              theme={previewTheme}
+              label="Front"
+              photo={TEES_VIA_PRINTFUL ? mockupPhoto(shirt.id, null, 'front') : null}
+              alt={`${shirt.name} tee, front`}
+            />
+            <PreviewMockup
+              Design={Back}
+              theme={previewTheme}
+              label="Back"
+              photo={TEES_VIA_PRINTFUL ? mockupPhoto(shirt.id, null, 'back') : null}
+              alt={`${shirt.name} tee, back, with the number below the design`}
+            />
           </div>
-          {/* Back-print detail: mini mockup of the order-number stamp that
-              gets heat-pressed on the back below the main design. */}
+          {TEES_VIA_PRINTFUL ? (
+            // The photo already shows the number on the back.
+            <p className="text-xs text-[#999] mt-3 text-center">
+              Sample shown. Every shirt ships with its own number on the back. You meet the kid when it arrives.
+            </p>
+          ) : (
+          /* Back-print detail: mini mockup of the order-number stamp that
+              gets heat-pressed on the back below the main design. */
           <div className="mt-3 sm:mt-5 bg-white border border-dashed border-[#e8e0d4] px-3 sm:px-5 py-3 sm:py-4 flex items-center gap-3 sm:gap-5">
             <div
               className="flex-none bg-[#faf6ee] border border-[#e8e0d4] px-3 py-2 text-center"
@@ -463,6 +544,7 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
               </p>
             </div>
           </div>
+          )}
         </div>
 
         {/* Details */}
@@ -473,15 +555,16 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
               className="text-3xl md:text-4xl text-[#0d0d0d] mb-1"
               style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
             >
-              {shirt.name}
+              The Tee
             </h2>
           </div>
           <p
-            className="text-2xl text-[#D4A843] mb-4"
+            className="text-2xl text-[#D4A843] mb-1"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 700 }}
           >
             ${shirt.price}
           </p>
+          <ShippingNote />
           <p className="text-sm sm:text-base text-[#666] leading-relaxed mb-2">
             {shirt.description}
           </p>
@@ -494,11 +577,23 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
               <span className="text-[11px] text-[#888] uppercase tracking-[0.15em] font-semibold">Unisex fit</span>
             </div>
 
-            {/* Color is fixed per shirt — no picker. Show the colorway label
-                so the user is clear what they're buying. */}
-            <div className="flex items-baseline justify-between mb-5">
-              <p className="text-xs text-[#999] uppercase tracking-wider font-bold">Color</p>
-              <p className="text-xs text-[#666]">{shirt.color}</p>
+            <p className="text-xs text-[#999] uppercase tracking-wider font-bold mb-2">Color</p>
+            <div className="flex gap-2 flex-wrap mb-5">
+              {SHIRTS_SOURCE.map(s => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => pickColor(s)}
+                  aria-label={s.name}
+                  aria-pressed={shirt.id === s.id}
+                  title={s.name}
+                  className={`w-9 h-9 border-2 transition-all cursor-pointer ${
+                    shirt.id === s.id ? 'border-[#0d0d0d] scale-110' : 'border-[#e8e0d4] hover:border-[#999]'
+                  }`}
+                  style={{ backgroundColor: THEMES[s.color].swatch }}
+                />
+              ))}
+              <span className="self-center text-xs text-[#666] ml-1">{shirt.name}</span>
             </div>
 
             {/* Size selector — Adult row + Youth row.
@@ -514,12 +609,10 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
                 {ADULT_SIZES.map((size) => (
                   <button
                     key={size}
+                    type="button"
                     onClick={() => { setSelectedSize(size); setError(null); }}
-                    className={`w-12 h-10 text-sm font-semibold border transition-all cursor-pointer ${
-                      selectedSize === size
-                        ? 'bg-[#0d0d0d] text-white border-[#0d0d0d]'
-                        : 'bg-white text-[#555] border-[#e8e0d4] hover:border-[#999]'
-                    }`}
+                    className={sizeButton(selectedSize === size)}
+                    aria-pressed={selectedSize === size}
                   >
                     {size}
                   </button>
@@ -528,18 +621,17 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
             </div>
 
             {/* Youth sizes */}
+            {youthSizes.length > 0 && (
             <div className="flex items-center gap-2 mb-4">
               <span className="text-[10px] text-[#aaa] uppercase tracking-[0.12em] font-semibold w-10 shrink-0">Youth</span>
               <div className="flex gap-2 flex-wrap">
-                {YOUTH_SIZES.map(({ value, label }) => (
+                {youthSizes.map(({ value, label }) => (
                   <button
                     key={value}
+                    type="button"
                     onClick={() => { setSelectedSize(value); setError(null); }}
-                    className={`w-12 h-10 text-sm font-semibold border transition-all cursor-pointer ${
-                      selectedSize === value
-                        ? 'bg-[#0d0d0d] text-white border-[#0d0d0d]'
-                        : 'bg-white text-[#555] border-[#e8e0d4] hover:border-[#999]'
-                    }`}
+                    className={sizeButton(selectedSize === value)}
+                    aria-pressed={selectedSize === value}
                     aria-label={value}
                     title={value}
                   >
@@ -548,22 +640,20 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
                 ))}
               </div>
             </div>
+            )}
 
             {error && (
-              <p className="text-sm text-red-600 mb-3">{error}</p>
+              <p role="alert" className="text-sm text-red-600 mb-3">{error}</p>
             )}
 
             {/* Memo §1: active-choice pattern. Two side-by-side buttons of
                 deliberately unequal visual weight. Primary path is "Shirt +
                 Stay" (filled, larger) — this is the highest-converting
                 sponsor acquisition path BAN has. Secondary is shirt-only
-                (outlined, smaller). The "Stay in their life" explainer
-                names what staying actually means so the choice isn't
-                opaque. Under the May 2026 stockpile model the subscription
-                activates immediately at checkout but the Sponsorship
-                record + sponsor code are issued after the shirt ships and
-                Kevin records which number went out. */}
-            <div className="mb-4 p-4 sm:p-5 border border-[#e8e0d4] bg-[#FFF8F0]">
+                (outlined, smaller). This box is the one place the shop
+                says in full what staying means; the other cards carry one
+                line under their buttons (BuyButtons). */}
+            <div id="stay" className="scroll-mt-24 mb-4 p-4 sm:p-5 border border-[#e8e0d4] bg-[#FFF8F0]">
               <div className="flex items-baseline justify-between gap-3 mb-1">
                 <p
                   className="text-base text-[#0d0d0d]"
@@ -576,67 +666,13 @@ function ShirtCard({ shirt, reversed }: { shirt: Shirt; reversed: boolean }) {
                 </p>
               </div>
               <p className="text-sm text-[#555] leading-snug">
-                The shirt is how you meet them. Monthly sponsorship is how you
+                The number is how you meet them. Monthly sponsorship is how you
                 stay: write to your Kid and see their handwritten replies,
                 plus photos, report cards, and campus updates. $25 a month.
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 mb-3">
-              {/* Primary: Shirt + monthly sponsorship from day one. */}
-              <button
-                onClick={() => handleAddToCart(true)}
-                aria-label="Add shirt and start monthly sponsorship"
-                className={`flex-1 sm:flex-[2] px-5 py-4 font-bold uppercase tracking-wider transition-colors inline-flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-                  justAdded
-                    ? 'bg-[#2a7a2a] text-white'
-                    : 'bg-[#D4A843] text-[#0d0d0d] hover:bg-[#c49a3a]'
-                }`}
-              >
-                {justAdded ? (
-                  <span className="text-sm flex items-center gap-2">
-                    Added!
-                    <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4 text-white">
-                      <path d="M5 10l3.5 3.5L15 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </span>
-                ) : (
-                  <>
-                    <span className="text-sm">Shirt + Stay</span>
-                    <span className="text-[11px] font-semibold normal-case tracking-normal opacity-80">$25 today, then $25/mo</span>
-                  </>
-                )}
-              </button>
-
-              {/* Secondary: shirt only, one-time. */}
-              <button
-                onClick={() => handleAddToCart(false)}
-                aria-label="Add shirt only, one-time purchase"
-                className={`flex-1 px-5 py-4 font-bold uppercase tracking-wider transition-colors inline-flex flex-col items-center justify-center gap-0.5 cursor-pointer border ${
-                  justAdded
-                    ? 'bg-[#2a7a2a] text-white border-[#2a7a2a]'
-                    : 'bg-white text-[#0d0d0d] border-[#0d0d0d] hover:bg-[#FFF8F0]'
-                }`}
-              >
-                {justAdded ? (
-                  <span className="text-sm flex items-center gap-2">
-                    Added!
-                    <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4 text-white">
-                      <path d="M5 10l3.5 3.5L15 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </span>
-                ) : (
-                  <>
-                    <span className="text-sm">Shirt only</span>
-                    <span className="text-[11px] font-semibold normal-case tracking-normal opacity-70">$25 once</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            <p className="text-xs text-[#bbb]">
-              Cancel anytime. Continuing is your choice.
-            </p>
+            <BuyButtons label="Shirt" price={shirt.price} onAdd={handleAddToCart} justAdded={justAdded} explain={false} />
           </div>
         </div>
       </div>
@@ -734,38 +770,50 @@ function PromoPill() {
   );
 }
 
-export default function ShirtsPageContent() {
-  // Shuffle order so every visitor sees a different arrangement — keeps any
-  // one colorway from being permanently buried at the bottom of the page.
-  //
-  // The shuffle runs after the page loads, not in the useState initializer:
-  // the initializer ran once on the server and again in the browser, the
-  // two random orders differed, and React threw hydration error #418 and
-  // re-rendered the whole page on every visit (found 2026-12-03). The
-  // server and the first browser render now agree on SHIRTS_SOURCE order.
-  const [shirts, setShirts] = useState(SHIRTS_SOURCE);
+/** Counts one shop visit (src/lib/track.ts). */
+function ShopViewCount() {
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the random order must only exist in the browser
-    setShirts(shuffle(SHIRTS_SOURCE));
+    track('shop_view');
   }, []);
+  return null;
+}
+
+/** What the campus has done, as the impact page states it. */
+const CAMPUS_FACTS = [
+  { number: '380', label: 'Kids the school is built for' },
+  { number: '700+', label: 'Patients treated in 2025' },
+  { number: '68', label: 'Adults trained in a trade' },
+  { number: '30', label: 'Local jobs on campus' },
+];
+
+export default function ShirtsPageContent() {
+  // The shelves under the tee that have something to sell. Until one
+  // does, the shop is the tee alone and the page says "Pick a Color".
+  const shelves = openShelves();
+  const hasPieces = shelves.length > 0;
+  const jumps = [{ href: '#tees', label: 'Tees' }, ...shelves.map(s => ({ href: `#shelf-${s.key}`, label: s.jump }))];
 
   return (
     <CartProvider>
     <RefCapture />
     <PromoCapture />
+    <RestoreCapture />
+    <ShopViewCount />
     <div className="min-h-screen bg-[#FFF8F0]">
       <BANNavigation currentPath="/shirts" />
+      <HeldBanner />
       <PromoPill />
 
       {/* Hero */}
-      <section className="py-12 md:py-28 px-5">
+      <section className="py-12 md:py-24 px-5">
         <div className="max-w-4xl mx-auto text-center">
+          <NextUpPill />
           <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-6">The Collection</p>
           <h1
             className="text-4xl md:text-5xl lg:text-6xl text-[#0d0d0d] mb-6 leading-tight"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
-            Pick a Color.<br />
+            {hasPieces ? 'Pick a Piece.' : 'Pick a Color.'}<br />
             Get a Number.<br />
             Meet a Kid.
           </h1>
@@ -773,23 +821,94 @@ export default function ShirtsPageContent() {
             className="text-xl text-[#0d0d0d] mt-2 mb-6 italic max-w-xl mx-auto leading-snug"
             style={{ fontFamily: 'var(--font-lora), serif' }}
           >
-            The shirt is how you meet them. $25 a month is how you stay.
+            The number is how you meet them. $25 a month is how you stay.
           </p>
           <p className="text-lg text-[#777] max-w-xl mx-auto leading-relaxed">
-            Heavyweight cotton, screen-printed, handmade to order. Every
-            Shirt ships with a unique Number pressed on the back,
-            and that Number belongs to a real Kid at the campus
-            in Northern Uganda.
+            {hasPieces
+              ? 'Printed to order. Every piece carries a Number, and that Number belongs to a real Kid at the campus in Northern Uganda.'
+              : TEES_VIA_PRINTFUL
+              ? 'Heavyweight cotton, printed to order. Every Shirt ships with a unique Number printed on the back, and that Number belongs to a real Kid at the campus in Northern Uganda.'
+              : 'Heavyweight cotton, screen-printed, handmade to order. Every Shirt ships with a unique Number pressed on the back, and that Number belongs to a real Kid at the campus in Northern Uganda.'}
           </p>
+
+          {/* Straight to a shelf: the shop is long on a phone. */}
+          {hasPieces && (
+            <nav aria-label="Shop sections" className="mt-8 flex flex-wrap justify-center gap-2">
+              {jumps.map(j => (
+                <a
+                  key={j.href}
+                  href={j.href}
+                  className="px-4 py-2 border border-[#0d0d0d] text-[#0d0d0d] text-xs font-bold uppercase tracking-wider hover:bg-[#0d0d0d] hover:text-white transition-colors"
+                >
+                  {j.label}
+                </a>
+              ))}
+            </nav>
+          )}
         </div>
       </section>
 
-      {/* Shirt Grid */}
+      {/* The tee: one card, four colors */}
       <section className="px-5 pb-24">
-        <div className="max-w-6xl mx-auto space-y-16 md:space-y-28">
-          {shirts.map((shirt, i) => (
-            <ShirtCard key={shirt.id} shirt={shirt} reversed={i % 2 !== 0} />
-          ))}
+        <div className="max-w-6xl mx-auto">
+          <TeeCard />
+        </div>
+      </section>
+
+      {/* Who the Number belongs to. The shop showed product only; this
+          is the campus and the proof, without giving the reveal away. */}
+      <section className="py-16 md:py-20 px-5 bg-white border-t border-[#e8e0d4]">
+        <div className="max-w-5xl mx-auto">
+          <div className="grid md:grid-cols-2 gap-8 md:gap-14 items-center">
+            <Image
+              src="/images/story/kids-hugging.jpg"
+              alt="Four kids at the campus in Northern Uganda with their arms around each other"
+              width={2400}
+              height={1800}
+              sizes="(min-width: 768px) 50vw, 100vw"
+              className="w-full h-auto"
+            />
+            <div>
+              <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-3">Who you meet</p>
+              <h2
+                className="text-3xl md:text-4xl text-[#0d0d0d] mb-4 leading-tight"
+                style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
+              >
+                Every Number is a Kid at this campus.
+              </h2>
+              <p className="text-[#666] leading-relaxed mb-3">
+                Six acres in Omoro District, Northern Uganda, run by Simon Peter Wilobo and
+                Youth Development Organisation Uganda. Kids go to school here, eat two meals
+                a day, and see the clinic when they are sick.
+              </p>
+              <p className="text-[#666] leading-relaxed">
+                Which Kid is yours stays a surprise until your Number arrives.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-10">
+            {CAMPUS_FACTS.map(fact => (
+              <div key={fact.label} className="border border-[#e8e0d4] bg-[#FFF8F0] px-4 py-5 text-center">
+                <p className="text-3xl text-[#D4A843] mb-1" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 700 }}>
+                  {fact.number}
+                </p>
+                <p className="text-xs text-[#555] leading-snug">{fact.label}</p>
+              </div>
+            ))}
+          </div>
+
+          <p className="text-xs text-[#777] text-center mt-6 leading-relaxed">
+            Be A Number, International is a 501(c)(3), EIN 93-1948872.{' '}
+            <a href="/reports/2025-impact-financial-summary" target="_blank" rel="noopener" className="underline text-[#0d0d0d] hover:text-[#D4A843]">
+              Read the 2025 financial summary
+            </a>{' '}
+            or{' '}
+            <a href="/impact" target="_blank" rel="noopener" className="underline text-[#0d0d0d] hover:text-[#D4A843]">
+              see the campus
+            </a>
+            .
+          </p>
         </div>
       </section>
 
@@ -831,7 +950,7 @@ export default function ShirtsPageContent() {
             {[
               {
                 q: 'What actually happens when I buy a Shirt?',
-                a: "You pick your color and size, and we ship you a hand-printed Shirt with a unique Number pressed on the back. That Number belongs to a real Child enrolled in our program in Northern Uganda. When the Shirt arrives, you flip it over, read your Number off the back, come back to the site, enter it, and meet them: their name, their face, their story. $25 supports school, meals, and medical care at the campus. $25 a month is how you stay: write to your Kid and see their handwritten replies, plus photos, report cards, and campus updates.",
+                a: `You pick your color and size, and we ship you a ${TEES_VIA_PRINTFUL ? 'Shirt with a unique Number printed' : 'hand-printed Shirt with a unique Number pressed'} on the back. That Number belongs to a real Child enrolled in our program in Northern Uganda. When the Shirt arrives, you flip it over, read your Number off the back, come back to the site, enter it, and meet them: their name, their face, their story. $25 supports school, meals, and medical care at the campus. $25 a month is how you stay: write to your Kid and see their handwritten replies, plus photos, report cards, and campus updates.`,
               },
               {
                 q: 'Where does the $25 actually go?',
@@ -843,11 +962,11 @@ export default function ShirtsPageContent() {
               },
               {
                 q: 'Who\'s on the ground doing this work?',
-                a: 'Our partner is Youth Development Organisation Uganda (YDO), led by Simon Peter Wilobo in Gulu District. YDO was born out of Northern Uganda\'s post-conflict recovery and has deep roots in the community. Every program (education, health, vocational training, child protection) is designed and run by Ugandan leadership. Be A Number provides the systems architecture, funding, and international bridge. The community owns the work.',
+                a: 'Our partner is Youth Development Organisation Uganda (YDO), led by Simon Peter Wilobo in Omoro District. YDO was born out of Northern Uganda\'s post-conflict recovery and has deep roots in the community. Every program (education, health, vocational training, child protection) is designed and run by Ugandan leadership. Be A Number provides the systems architecture, funding, and international bridge. The community owns the work.',
               },
               {
-                q: 'What if I just want a shirt and don\'t want to sponsor?',
-                a: 'Every shirt still carries a number, and that number still belongs to a child. But continuing the sponsorship at $25/month after your first month is completely your choice (no pressure, no guilt, cancel anytime). Some people buy the shirt, meet their child, and can\'t stop. Some wear the shirt and let it start conversations. Both matter.',
+                q: 'What if I only want the shirt?',
+                a: 'Then buy the shirt. It is a one-time purchase. It still carries a number, and that number still belongs to a child. The $25 a month is your choice, now or later (no pressure, no guilt, cancel anytime). Some people buy the shirt, meet their child, and can\'t stop. Some wear the shirt and let it start conversations. Both matter.',
               },
               {
                 q: 'Can I actually visit?',

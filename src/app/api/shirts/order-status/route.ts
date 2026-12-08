@@ -6,6 +6,16 @@ import {
   donations as donationsTable,
   donationChildren as donationChildrenTable,
 } from '@/lib/db/schema';
+import { isActiveMonthlySponsor } from '@/lib/db/queries';
+import {
+  hasStayUpgrade,
+  orderLine,
+  orderPiecesFromMetadata,
+  orderSummary,
+  showStayOffer,
+  stayUpgradeRefusal,
+} from '@/lib/stay-upgrade';
+import type { OrderSummary } from '@/lib/stay-upgrade-copy';
 
 // Never cache. This endpoint is polled by the success page and must reflect
 // the webhook's assignment as soon as it lands.
@@ -33,6 +43,19 @@ interface OrderStatusResponse {
   // for a "You're already sponsoring {name}. Welcome." confirmation.
   alreadySponsoring: boolean;
   itemCount: number;
+  // What is in the order, for the page's words: which piece, who makes
+  // it, where its number is (src/lib/stay-upgrade-copy.ts).
+  order: OrderSummary;
+  // How many pieces carried the $25 a month at checkout.
+  monthlyCount: number;
+  // The $25 a month was added after paying, from the confirmation page.
+  // Read from Stripe, never from the page's query string.
+  stayAdded: boolean;
+  // Show the "Stay in their life." ask.
+  offerStay: boolean;
+  // Stripe has the money (or nothing was due). The page counts the
+  // purchase once this is true.
+  paid: boolean;
   status: 'pending' | 'ready' | 'unavailable';
 }
 
@@ -95,47 +118,71 @@ export async function GET(request: NextRequest) {
 
     const isCart = orderType === 'cart';
 
-    // For cart orders, build shirt info from the first item or summarize.
-    // For single-shirt orders, use the direct metadata fields.
-    let shirt: { name: string; color: string; size: string } | null;
-    let alreadySponsoring: boolean;
-    let itemCount = 1;
+    // What is in the order, read from the session the way the webhook
+    // reads it: which pieces, and whether each is hand-pressed or
+    // printed to order.
+    const pieces = orderPiecesFromMetadata(session.metadata);
+    const order = orderSummary(pieces);
+    const itemCount = isCart
+      ? parseInt(session.metadata?.item_count || '', 10) || pieces.length || 1
+      : 1;
+    // True only when the buyer opted in at checkout (or, below, since).
+    const monthlyCount = isCart
+      ? parseInt(session.metadata?.monthly_count || '0', 10) || 0
+      : orderType === 'shirt_plus_monthly' ? 1 : 0;
 
-    if (isCart) {
-      const monthlyCount = parseInt(session.metadata?.monthly_count || '0', 10);
-      itemCount = parseInt(session.metadata?.item_count || '1', 10);
-      alreadySponsoring = monthlyCount > 0;
+    // The small "what you ordered" line under the hero.
+    const shirt: OrderStatusResponse['shirt'] = isCart
+      ? orderLine(pieces) ?? { name: `${itemCount} piece${itemCount !== 1 ? 's' : ''}`, color: '', size: '' }
+      : {
+          name: session.metadata?.shirt_name || 'Be A Number shirt',
+          color: session.metadata?.shirt_color || '',
+          size: session.metadata?.shirt_size || '',
+        };
 
-      // Parse items_json for display
+    // The $25 a month after the fact (src/lib/stay-upgrade.ts). Only a
+    // paid one-time cart order can take it. Whether it was already added
+    // is Stripe's to say: the page comes back with ?stayed=1, but anyone
+    // can type that.
+    const customerId =
+      typeof session.customer === 'string' ? session.customer : session.customer?.id || null;
+    const refusal = stayUpgradeRefusal(
+      {
+        paymentStatus: session.payment_status,
+        mode: session.mode,
+        orderType,
+        customerId,
+        createdUnix: session.created,
+        monthlyCount,
+      },
+      Date.now()
+    );
+    let stayAdded = false;
+    let offerStay = false;
+    if (refusal === null && customerId) {
       try {
-        const itemsMeta = JSON.parse(session.metadata?.items_json || '[]');
-        if (itemsMeta.length === 1) {
-          shirt = {
-            name: itemsMeta[0].n || 'Be A Number shirt',
-            color: itemsMeta[0].c || '',
-            size: itemsMeta[0].z || '',
-          };
-        } else {
-          shirt = {
-            name: `${itemsMeta.length} shirts`,
-            color: '',
-            size: '',
-          };
+        const subs = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 });
+        stayAdded = hasStayUpgrade(subs.data.map(sub => ({ status: sub.status, metadata: sub.metadata })), session.id);
+
+        // Someone whose email already pays a monthly sponsorship is not
+        // asked again here. A failed lookup shows the ask: the add-stay
+        // route checks Stripe again before it opens a checkout.
+        let activeSponsor: boolean | null = null;
+        const buyerEmail = session.customer_details?.email || session.customer_email || '';
+        if (!stayAdded && buyerEmail) {
+          try {
+            activeSponsor = await isActiveMonthlySponsor(buyerEmail);
+          } catch (err) {
+            console.warn('[Order Status] sponsor lookup failed:', err instanceof Error ? err.message : err);
+          }
         }
-      } catch {
-        shirt = { name: `${itemCount} shirt${itemCount !== 1 ? 's' : ''}`, color: '', size: '' };
+        offerStay = showStayOffer({ refusal, stayAdded, activeSponsor });
+      } catch (err) {
+        // Stripe could not say whether the monthly was added. Ask nothing.
+        console.warn('[Order Status] subscription lookup failed:', err instanceof Error ? err.message : err);
       }
-    } else {
-      shirt = {
-        name: session.metadata?.shirt_name || 'Be A Number shirt',
-        color: session.metadata?.shirt_color || '',
-        size: session.metadata?.shirt_size || '',
-      };
-      // alreadySponsoring drives the success-page copy swap. True only when
-      // the buyer actively opted in at checkout (not just any subscription
-      // that happens to have shirt metadata).
-      alreadySponsoring = orderType === 'shirt_plus_monthly';
     }
+    const alreadySponsoring = monthlyCount > 0 || stayAdded;
 
     // Look up the Donation row the webhook created. If it doesn't exist yet,
     // the webhook hasn't fired — tell the client to keep polling.
@@ -146,6 +193,11 @@ export async function GET(request: NextRequest) {
       child,
       alreadySponsoring,
       itemCount,
+      order,
+      monthlyCount,
+      stayAdded,
+      offerStay,
+      paid: session.payment_status === 'paid' || session.payment_status === 'no_payment_required',
       status: child ? 'ready' : 'pending',
     };
 
