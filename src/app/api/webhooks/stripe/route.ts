@@ -31,7 +31,7 @@ import { legacyIdForShirtNumber } from '@/lib/claim-resolve';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { getProduct } from '@/lib/products';
 import { submitPrintfulOrder } from '@/lib/printful/orders';
-import { GIFT_NOTE_FIELD, MONTHLY_NOTE, giftNoteNotesLine, sameNumberNote } from '@/lib/printful/orders-copy';
+import { GIFT_NOTE_FIELD, MONTHLY_NOTE, REORDER_NOTE, giftNoteNotesLine, sameNumberNote } from '@/lib/printful/orders-copy';
 import { customNumberNotesLine } from '@/lib/custom-numbers';
 import { numberLeaders } from '@/lib/shared-numbers';
 import {
@@ -672,8 +672,9 @@ async function assignNextShirtChild(
 // then visit beanumber.org/[that number] to meet the child it belongs to.
 //
 // Portal repeat orders (active sponsors reordering with their existing
-// number) still know the number and child upfront — Kevin hand-prints
-// those. The isPortalRepeat branch handles that case.
+// number) still know the number and child upfront. They print at
+// Printful with that number, like every other tee. The isPortalRepeat
+// branch handles that case.
 //
 // Shirt+monthly opt-in buyers get an "your monthly is active" block but
 // no sponsor code (none generated yet under the stockpile model). The
@@ -2719,17 +2720,22 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       //
       // We do: update donor lifetime giving, create a Donation record
       // tagged 'Portal Repeat', create a Fulfillment row stamped with
-      // the existing shirt number, send a brief reorder confirmation,
-      // ping admin.
+      // the existing shirt number, hand it to Printful (the tees print
+      // there since TEES_VIA_PRINTFUL), send a brief reorder
+      // confirmation, ping admin.
       const shirtName = session.metadata?.shirt_name || 'Unknown';
       const shirtColor = session.metadata?.shirt_color || 'Unknown';
       const shirtSize = session.metadata?.shirt_size || 'Unknown';
       const existingShirtNumber = parseInt(session.metadata?.existing_shirt_number || '0', 10);
       const childDisplayName = session.metadata?.child_display_name || '';
       const sponsorCode = session.metadata?.sponsor_code || '';
+      // Who makes it follows the catalog, the same as a cart tee. A
+      // colorway that is no longer in the catalog stays in Kevin's queue.
+      const reorderProductId = session.metadata?.shirt_id || '';
+      const reorderViaPrintful = getProduct(reorderProductId)?.fulfillment === 'printful';
 
       console.log(
-        `[WH] S2: portal-repeat flow, shirt=${shirtName}, #${existingShirtNumber}, sponsor=${sponsorCode}`
+        `[WH] S2: portal-repeat flow, shirt=${shirtName}, #${existingShirtNumber}, sponsor=${sponsorCode}, ${reorderViaPrintful ? 'printful' : 'inhouse'}`
       );
 
       const donorId = await donorPromise;
@@ -2740,7 +2746,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       // a retry otherwise).
       if (existingShirtNumber > 0) {
         try {
-          await createFulfillmentRecord({
+          const rowId = await createFulfillmentRecord({
             shirtNumber: existingShirtNumber,
             design: 'Number Tee',  // 2026 lineup: every shirt is the same design (4 colorways)
             shirtColor,
@@ -2748,12 +2754,26 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             buyerName: name,
             buyerEmail: email,
             address: address || null,
+            // The extra shirt is often for someone else in the house.
+            shipName: shipping.name,
             childName: childDisplayName,
             orderDate: donationDate,
             stripeSessionId: session.id,
             itemIndex: 0,
-            notes: `Portal reorder — sponsor ${sponsorCode} reordering with their existing #${existingShirtNumber}. Press that number on the back of the shirt below the main design (do NOT assign a new number).`,
+            // REORDER_NOTE is what keeps this row on its number and out
+            // of the reveal: see orders-copy.ts.
+            notes: reorderViaPrintful
+              ? `Printful dropship ${REORDER_NOTE}: sponsor ${sponsorCode} ordered another shirt with their own #${existingShirtNumber}. Same number, same kid.`
+              : `Portal reorder — sponsor ${sponsorCode} reordering with their existing #${existingShirtNumber}. Press that number on the back of the shirt below the main design (do NOT assign a new number).`,
+            productId: reorderProductId || undefined,
+            fulfillmentSource: reorderViaPrintful ? 'printful' : 'inhouse',
           });
+          if (reorderViaPrintful && rowId) {
+            // Non-fatal, like a cart piece: a failure leaves the row in
+            // the admin Printful tab with a Retry and emails Kevin.
+            const sub = await submitPrintfulOrder(rowId);
+            console.log('[WH] Printful submit for reorder:', sub.ok ? `order ${sub.printfulOrderId} #${sub.shirtNumber}` : `FAILED ${sub.error}`);
+          }
         } catch (err: any) {
           console.error('[WH] Fulfillment record failed (portal-repeat):', String(err?.message || err).slice(0, 200));
         }
@@ -2790,6 +2810,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           isPortalRepeat: true,
           shirtNumber: existingShirtNumber,
           childDisplayName,
+          printful: reorderViaPrintful,
         });
       } catch (error: any) {
         console.error('[Webhook] Failed to send portal-repeat confirmation email:', error);

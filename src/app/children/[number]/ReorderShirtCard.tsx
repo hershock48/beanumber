@@ -7,17 +7,19 @@
  * Product model (Kevin, 2026-07-10)
  * ─────────────────────────────────
  * A buyer who already holds #N (whether they've converted to monthly
- * or not) can buy another shirt with #N pressed on the back. Different
+ * or not) can buy another shirt with #N printed on the back. Different
  * color, an extra for the family, a replacement — same kid, same
  * Number, no new sponsorship, no new child pairing.
  *
- * The copy has to be unambiguous on two fronts:
- *   1. Kevin, at the press, must see "REORDER · #N" so he knows to
- *      press #N on the back and NOT assign a new number. The print
- *      description on the Stripe line item leads with 'REORDER'.
- *   2. The buyer must understand this is not a second kid, not an
- *      add-on sponsorship, not an assignment of another child. Same
- *      kid, same Number, just another shirt.
+ * Printed at Printful since 2026-12-08, like every other tee: the
+ * webhook writes the order row with #N already on it and hands it
+ * over, so nothing ever assigns this shirt a new number. Colors and
+ * sizes come from the catalog (src/lib/products.ts), which is why
+ * Meadow shows no youth sizes.
+ *
+ * The buyer must understand this is not a second kid, not an add-on
+ * sponsorship, not an assignment of another child. Same kid, same
+ * Number, just another shirt.
  *
  * Flow
  * ────
@@ -25,8 +27,9 @@
  *     → POST /api/sponsor/portal-purchase with returnTo=/children/[N]
  *     → redirect to Stripe checkout
  *     → checkout.session.completed → webhook stamps Fulfillment with
- *       existing #N + reorder print note
- *     → success redirect back to /children/[N]?repeat_order=1
+ *       existing #N and sends it to Printful
+ *     → success redirect back to /children/[N]?repeat_order=1, where
+ *       this card says the order is in (justOrdered)
  *
  * Sponsor code
  * ────────────
@@ -38,29 +41,40 @@
  */
 
 import { useState } from 'react';
+import { getProduct } from '@/lib/products';
 
-const COLORS = [
-  { id: 'onyx', name: 'Onyx', swatch: '#0d0d0d' },
-  { id: 'meadow', name: 'Meadow', swatch: '#4a6b3a' },
-  { id: 'blossom', name: 'Blossom', swatch: '#d99a9a' },
-  { id: 'sky', name: 'Sky', swatch: '#7ab1d1' },
-] as const;
+const COLOR_IDS = ['onyx', 'meadow', 'blossom', 'sky'] as const;
+type ColorId = (typeof COLOR_IDS)[number];
 
-const SIZES = ['S', 'M', 'L', 'XL', '2XL'] as const;
-const YOUTH_SIZES = ['Youth S', 'Youth M', 'Youth L', 'Youth XL'] as const;
+const isYouth = (size: string) => size.startsWith('Youth ');
 
-type ColorId = (typeof COLORS)[number]['id'];
-type Size = (typeof SIZES)[number] | (typeof YOUTH_SIZES)[number];
+/** The four tees as the catalog has them: name, swatch, and the sizes each one is made in. */
+const COLORS = COLOR_IDS.flatMap(id => {
+  const p = getProduct(id);
+  if (!p) return [];
+  return [
+    {
+      id,
+      name: p.colors[0].name,
+      swatch: p.colors[0].hex,
+      adult: p.sizes.filter(s => !isYouth(s)),
+      youth: p.sizes.filter(isYouth),
+    },
+  ];
+});
 
 export function ReorderShirtCard({
   firstName,
   shirtNumber,
   sponsorCode,
   returnTo,
+  justOrdered = false,
 }: {
   firstName: string;
   shirtNumber: number;
   sponsorCode: string;
+  /** True on the way back from a paid checkout (?repeat_order=1). */
+  justOrdered?: boolean;
   /**
    * The URL path to route the buyer back to on Stripe success /
    * cancel. Always the current kid page, e.g. `/children/17`.
@@ -68,8 +82,20 @@ export function ReorderShirtCard({
   returnTo: string;
 }) {
   const [color, setColor] = useState<ColorId>('onyx');
-  const [size, setSize] = useState<Size>('M');
+  const [size, setSize] = useState<string>('M');
   const [showYouth, setShowYouth] = useState(false);
+  const colorDef = COLORS.find(c => c.id === color) ?? COLORS[0];
+
+  // A color that is not made in the size on screen (Meadow has no
+  // youth sizes) drops back to adult M.
+  function pickColor(id: ColorId) {
+    setColor(id);
+    const next = COLORS.find(c => c.id === id);
+    if (next && !next.adult.includes(size) && !next.youth.includes(size)) {
+      setShowYouth(false);
+      setSize(next.adult.includes('M') ? 'M' : next.adult[0]);
+    }
+  }
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,7 +103,6 @@ export function ReorderShirtCard({
     setError(null);
     setSubmitting(true);
     try {
-      const colorDef = COLORS.find(c => c.id === color)!;
       const res = await fetch('/api/sponsor/portal-purchase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -108,7 +133,8 @@ export function ReorderShirtCard({
     }
   }
 
-  const activeSizes = showYouth ? YOUTH_SIZES : SIZES;
+  const activeSizes = showYouth ? colorDef.youth : colorDef.adult;
+  const hasYouth = colorDef.youth.length > 0;
 
   return (
     <div className="mt-12 md:mt-16 border border-[#e8e0d4] bg-[#FFF8F0]">
@@ -130,6 +156,16 @@ export function ReorderShirtCard({
           </p>
         </div>
 
+        {justOrdered ? (
+          <p
+            role="status"
+            className="max-w-md mx-auto mb-6 border border-[#D4A843] bg-white px-4 py-3 text-sm text-[#0d0d0d] text-center leading-relaxed"
+          >
+            Your order is in. Another shirt with #{shirtNumber} is being
+            printed, and the tracking comes by email when it ships.
+          </p>
+        ) : null}
+
         <div className="max-w-md mx-auto">
           {/* Color swatches */}
           <div className="mb-5">
@@ -143,7 +179,7 @@ export function ReorderShirtCard({
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setColor(c.id)}
+                    onClick={() => pickColor(c.id)}
                     disabled={submitting}
                     className={`flex-1 flex flex-col items-center gap-1.5 p-2 border transition-all ${
                       selected
@@ -191,10 +227,10 @@ export function ReorderShirtCard({
                 type="button"
                 onClick={() => {
                   setShowYouth(true);
-                  setSize('Youth M');
+                  setSize(colorDef.youth.includes('Youth M') ? 'Youth M' : colorDef.youth[0]);
                 }}
-                disabled={submitting}
-                className={`px-4 py-1 text-[10px] font-bold uppercase tracking-[0.15em] rounded-full transition-colors ${
+                disabled={submitting || !hasYouth}
+                className={`px-4 py-1 text-[10px] font-bold uppercase tracking-[0.15em] rounded-full transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                   showYouth
                     ? 'bg-[#0d0d0d] text-white'
                     : 'text-[#666] hover:text-[#0d0d0d]'
@@ -204,6 +240,11 @@ export function ReorderShirtCard({
               </button>
             </div>
           </div>
+          {!hasYouth ? (
+            <p className="text-xs text-[#888] text-center mb-3">
+              {colorDef.name} comes in adult sizes only.
+            </p>
+          ) : null}
 
           {/* Size buttons */}
           <div className="mb-6">
@@ -249,7 +290,7 @@ export function ReorderShirtCard({
           </button>
 
           <p className="text-xs text-[#888] text-center leading-relaxed mt-4">
-            Free shipping. Same Number gets pressed on the back,
+            Free shipping. Same Number gets printed on the back,
             not a new sponsorship, not a different kid. Another
             shirt with #{shirtNumber} on it.
           </p>

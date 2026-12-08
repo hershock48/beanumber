@@ -12,6 +12,7 @@
  *   - someone has claimed it
  *   - an in-house fulfillment row carries it
  *   - a Printful order with it has shipped
+ *   - a reorder carries it (its buyer already holds the number)
  *
  * A Printful order that has not shipped keeps its number locked, so
  * the buyer meets the kid when the shirt comes, not at checkout.
@@ -27,6 +28,7 @@ import { eq } from 'drizzle-orm';
 import { db } from './db/client';
 import { fulfillments, sponsorships, stockedNumbers } from './db/schema';
 import { TEES_VIA_PRINTFUL } from './products';
+import { notesSayReorder } from './printful/orders-copy';
 import { numberFrontier } from './shirt-numbers';
 
 export const NUMBER_LOCK_ON = TEES_VIA_PRINTFUL;
@@ -67,12 +69,15 @@ export async function getNumberLock(n: number): Promise<NumberLock> {
       db.select({ n: stockedNumbers.shirtNumber }).from(stockedNumbers).where(eq(stockedNumbers.shirtNumber, n)).limit(1),
       db.select({ id: sponsorships.id }).from(sponsorships).where(eq(sponsorships.claimedShirtNumber, n)).limit(1),
       db
-        .select({ source: fulfillments.fulfillmentSource, shippedAt: fulfillments.shippedAt })
+        .select({ source: fulfillments.fulfillmentSource, shippedAt: fulfillments.shippedAt, notes: fulfillments.notes })
         .from(fulfillments)
         .where(eq(fulfillments.orderNumber, n)),
     ]);
-    const outRow = rows.some(r => r.source !== 'printful' || r.shippedAt != null);
-    const printingRow = rows.some(r => r.source === 'printful' && r.shippedAt == null);
+    // A reorder only exists for a number someone already holds, so it
+    // counts as out and never as printing: nobody gets locked out of
+    // their own kid while their second shirt prints.
+    const outRow = rows.some(r => r.source !== 'printful' || r.shippedAt != null || notesSayReorder(r.notes));
+    const printingRow = rows.some(r => r.source === 'printful' && r.shippedAt == null && !notesSayReorder(r.notes));
 
     return classifyNumber(n, {
       ...frontier,

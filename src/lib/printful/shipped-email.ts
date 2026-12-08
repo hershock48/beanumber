@@ -17,6 +17,10 @@
  *
  * It never names the number. The number is found on the shirt; the
  * reveal stays in the box.
+ *
+ * A reorder (another shirt with a number the buyer already holds) gets
+ * a short version: tracking, and that it is the same number. No steps,
+ * no letter, no ask.
  */
 
 import { getProduct, numberPlaceOf } from '../products';
@@ -92,6 +96,8 @@ export function shippedEmail(opts: {
   sponsoring?: boolean;
   /** A sticker carrying another piece's number: that piece ("hoodie"). Same kid, one letter. */
   sameNumberAs?: string | null;
+  /** Another shirt with a number the buyer already holds: no reveal steps. */
+  reorder?: boolean;
 }): { subject: string; html: string } {
   const first = (opts.name || 'there').trim().split(/\s+/)[0] || 'there';
   const piece = pieceName(opts.productId);
@@ -106,6 +112,23 @@ export function shippedEmail(opts: {
     `<tr><td style="vertical-align: top; padding: 0 14px 18px 0; color: ${GOLD}; font-size: 22px; font-weight: bold; line-height: 1.2;">${n}</td><td style="vertical-align: top; padding: 0 0 18px 0;"><strong style="color: #0d0d0d;">${title}</strong><br>${body}</td></tr>`;
   const link = (href: string, text: string) =>
     `<a href="${href}" style="color: ${GOLD}; font-weight: bold;">${text}</a>`;
+
+  if (opts.reorder) {
+    return {
+      subject: `Your ${piece} shipped.`,
+      html: `
+        <div style="font-family: Georgia, 'Times New Roman', serif; line-height: 1.7; color: #333; max-width: 560px; margin: 0 auto; padding: 30px 20px;">
+          <p style="margin-top: 0;">Hey ${esc(first)},</p>
+          <p>Your ${piece} is on its way${opts.carrier ? ` with ${esc(opts.carrier)}` : ''}. It has your number ${where}, the same one you already hold, so it is the same kid.</p>
+          ${track}
+          <p>Is it for someone else? When they open it, they can go to ${link(SITE, 'beanumber.org')}, enter the number, and see who it belongs to.</p>
+          ${youth ? youthNote(piece) : ''}
+          <p style="margin-top: 28px;">Thanks for being part of this,<br><strong>Kevin</strong></p>
+          <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 30px 0;">
+          <p style="font-size: 12px; color: #999; line-height: 1.6;">Be A Number, International is a US 501(c)(3) that funds school, meals, and medical care for kids in Northern Uganda. Every child has a Number. Every Number has a name.<br><a href="${SITE}" style="color: ${GOLD};">beanumber.org</a></p>
+        </div>`,
+    };
+  }
 
   return {
     subject: `Your ${piece} shipped.`,

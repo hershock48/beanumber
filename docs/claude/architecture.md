@@ -78,7 +78,7 @@ The code-keyed portal (`/sponsor/login`, `/sponsor/[code]`, `/api/sponsor/verify
 - `POST /api/create-checkout`: `/donate`, one-time or monthly.
 - `POST /api/create-christmas-checkout`: the pooled Christmas fund, `order_type: 'christmas_gift'`.
 - `POST /api/create-gift-checkout`: gift sponsorship, `order_type: 'gift_sponsorship'`. The surface is unlinked and assigns a kid at purchase; see docs/audit-2026-10.md H2.
-- `POST /api/sponsor/portal-purchase`: a sponsor reordering a shirt with their own number, `order_type: 'portal_repeat'`.
+- `POST /api/sponsor/portal-purchase`: a sponsor reordering a shirt with their own number, `order_type: 'portal_repeat'`. Printed at Printful with that number (see "Reorders" in `docs/printful.md`).
 
 **Webhook:**
 

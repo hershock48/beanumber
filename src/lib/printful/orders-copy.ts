@@ -23,11 +23,24 @@
  */
 export function packingSlipMessage(
   piece: string,
-  opts: { sponsoring?: boolean; giftNote?: string | null; giftFrom?: string | null; where?: string; sameNumberAs?: string | null } = {}
+  opts: { sponsoring?: boolean; giftNote?: string | null; giftFrom?: string | null; where?: string; sameNumberAs?: string | null; reorder?: boolean } = {}
 ): string {
   // Where the number is: "on the back" unless the piece says otherwise (numberPlace).
   const where = opts.where || 'on the back';
   const gift = giftNoteLines(opts.giftNote, opts.giftFrom);
+  // A reorder: the buyer already holds this number and knows the kid,
+  // so nothing here says "meet them" or promises a second letter. The
+  // last line is for whoever they hand the extra one to.
+  if (opts.reorder) {
+    return [
+      ...gift,
+      'Same Number. Same kid.',
+      '',
+      `The number ${where} is the one you already hold. It belongs to the same kid at our school in Northern Uganda.`,
+      '',
+      `Is this ${piece} for someone else? They can go to beanumber.org, enter the number, and see who it belongs to.`,
+    ].join('\n');
+  }
   const opening = [
     ...gift,
     'This Number has a name. (Thanks to you!)',
@@ -66,6 +79,21 @@ export function notesSayMonthly(notes: string | null | undefined): boolean {
   // First line only: the gift note and the picked number ride below it,
   // and a buyer could type "+monthly" into the gift note.
   return !!notes && notes.split('\n')[0].includes(MONTHLY_NOTE);
+}
+
+/**
+ * Marker on fulfillments.notes for a reorder: another shirt with the
+ * number the buyer already holds (the card on their kid's page,
+ * order_type portal_repeat). The row is created with that number, and
+ * the marker tells everything downstream it is not a first shirt: the
+ * slip and the shipped email skip the reveal, the drip does not start
+ * over, the number never goes back to the pool, and its page stays open.
+ */
+export const REORDER_NOTE = '+reorder';
+
+export function notesSayReorder(notes: string | null | undefined): boolean {
+  // First line only, like the monthly marker.
+  return !!notes && notes.split('\n')[0].includes(REORDER_NOTE);
 }
 
 /**

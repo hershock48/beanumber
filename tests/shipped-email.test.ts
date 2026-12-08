@@ -4,10 +4,12 @@ import {
   GIFT_NOTE_MAX,
   MONTHLY_NOTE,
   PACKING_SLIP_MESSAGE,
+  REORDER_NOTE,
   cleanGiftNote,
   giftNoteFromNotes,
   giftNoteNotesLine,
   notesSayMonthly,
+  notesSayReorder,
   packingSlipMessage,
   sameNumberAsFromNotes,
   sameNumberNote,
@@ -197,5 +199,53 @@ assert.match(sharedSponsorMail, /already sponsoring them/);
 assert.doesNotMatch(sharedSponsorMail, /one letter to them|how you stay/);
 assert.equal(shippedEmail({ name: 'Ronna', productId: 'sticker' }).html, shippedEmail({ name: 'Ronna', productId: 'sticker', sameNumberAs: null }).html);
 assert.doesNotMatch(noStyles(sharedMail), EM_DASH);
+
+
+// ── Reorder: another shirt with a number the buyer already holds.
+// Printed at Printful with that number. No reveal, no letter, no ask.
+{
+  const notes = `Printful dropship ${REORDER_NOTE}: sponsor BAN-1 ordered another shirt with their own #412. Same number, same kid.`;
+  assert.equal(notesSayReorder(notes), true);
+  assert.equal(notesSayReorder('Printful dropship +monthly'), false);
+  // The old hand-pressed reorder rows are not marked, and a gift note cannot fake it.
+  assert.equal(notesSayReorder('Portal reorder — sponsor BAN-1 reordering with their existing #41.'), false);
+  assert.equal(notesSayReorder(`Printful dropship\nGift note: ${REORDER_NOTE}`), false);
+  assert.equal(notesSayReorder(null), false);
+
+  const slip = packingSlipMessage('shirt', { reorder: true });
+  assert.match(slip, /^Same Number\. Same kid\./);
+  assert.match(slip, /the one you already hold/);
+  assert.match(slip, /beanumber\.org/);
+  assert.doesNotMatch(slip, /letter/i);
+  assert.doesNotMatch(slip, /\$25/);
+  assert.doesNotMatch(slip, /waiting to meet you/);
+  assert.doesNotMatch(slip, EM_DASH);
+  assert.ok(slip.length < 500, 'the reorder slip fits the box');
+
+  const r = shippedEmail({ name: 'Ronna Smith', productId: 'onyx', size: 'M', trackingUrl: 'https://t.example/2', carrier: 'USPS', reorder: true });
+  assert.equal(r.subject, 'Your shirt shipped.');
+  assert.match(r.html, /Hey Ronna,/);
+  assert.match(r.html, /on its way with USPS/);
+  assert.match(r.html, /the same one you already hold/);
+  assert.match(r.html, /href="https:\/\/t\.example\/2"/);
+  assert.doesNotMatch(r.html, /When it arrives/);
+  assert.doesNotMatch(noStyles(r.html), /letter/i);
+  assert.doesNotMatch(r.html, /\$25/);
+  assert.doesNotMatch(noStyles(r.html), /#\d/, 'the shipped email never names the number');
+  assert.doesNotMatch(noStyles(r.html), EM_DASH);
+  // A youth size still gets Kevin's note to the kid wearing it.
+  assert.match(shippedEmail({ name: 'Ronna', productId: 'sky', size: 'Youth M', reorder: true }).html, /For the kid wearing it/);
+
+  const c = shirtConfirmationEmail(
+    { email: 'r@example.com', name: 'Ronna Smith', shirtName: 'Onyx', shirtColor: 'Onyx', shirtSize: 'M', amount: 25, isPortalRepeat: true, shirtNumber: 412, childDisplayName: 'Rose', printful: true },
+    'https://www.beanumber.org'
+  );
+  assert.equal(c.subject, 'Your reorder is being made (#412).');
+  assert.match(c.html, /being printed right now/);
+  assert.match(c.html, /<strong>#412<\/strong> printed on the back/);
+  assert.doesNotMatch(c.html, /screen-printing it by hand/);
+  assert.doesNotMatch(c.html, /letter that comes with it/);
+  assert.doesNotMatch(c.html, /A note from me while you wait/);
+}
 
 console.log('shipped-email: ok');
