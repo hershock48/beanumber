@@ -11,6 +11,22 @@
  * toddler tee, 111528990 + 111529018 baby one-piece, 111529062 + 111529099
  * tote, 111529167 mug, 111529229 sticker, 111529290 ornament.
  *
+ * The clothing photos are Printful's mockups of a person wearing the
+ * piece (2026-12-07; they were flat cutouts): "Men's" for the tees, both
+ * Gold pieces and the long sleeve, "Men's 2" for the hoodie, "Women's 2"
+ * for the crewneck, "Boy's" for the youth hoodie and toddler tee,
+ * "Girl's" for the youth crewneck (front cropped to her upper body) and
+ * "Boy's 2" for the baby one-piece. Same model and pose for every color
+ * of a piece.
+ *
+ * The saved templates do not hold every color. Onyx is in 111483903
+ * ("tee copy") and long sleeve Forest Green in 111484027 ("long sleeve
+ * copy"). Meadow, long sleeve Black and Navy, and hoodie Black, Navy and
+ * Forest Green are in no template: those were rendered by Printful's
+ * generator from the dashboard with the color changed, using the 0305
+ * back file so the sample number matches across colors. They were
+ * matched by eye to the old photos, not to a printed piece.
+ *
  * The tote photos are Printful's "Women's" mockups (a person carrying the
  * bag), not the flat ones, which read as a drawing.
  *
