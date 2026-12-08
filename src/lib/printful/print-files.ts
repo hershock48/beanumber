@@ -344,10 +344,46 @@ export function frontPlacementSvg(ink: Ink, area: FrontArea, design: FrontDesign
 
 /**
  * The left-sleeve print: "Every Number has a name." in two lines
- * (sleeve-art.generated.ts), on Printful's 4 x 3.5in short-sleeve area
- * for the Gildan 5000. Sent as placement sleeve_left. Tees only: the
- * long sleeve and hoodie sleeves are other shapes.
+ * (sleeve-art.generated.ts), sent as placement sleeve_left. The Gold
+ * Edition tee and long sleeve carry it; hoodie sleeves are another
+ * shape and have none.
+ *
+ * tee (Gildan 5000): Printful's 4 x 3.5in short-sleeve area, the art as
+ *   generated, 2.75in wide.
+ * ls (Gildan 2400): 3 x 12in running down the arm, every size (file
+ *   guidelines, checked 2026-12-07). The same two lines, 2.5in wide so
+ *   they clear the 3in width, 0.4in down from the top of the area. That
+ *   is as high as the area lets them sit: in Printful's mockup the area
+ *   starts well below the shoulder seam, so the lines land on the upper
+ *   arm above the elbow. PLACEHOLDER placement: no long sleeve sample yet.
  */
+export interface SleeveArea {
+  /** Key used in the print URL. */
+  key: string;
+  w: number;
+  h: number;
+  /** Width of the tagline's ink, inches. */
+  inkW: number;
+  /** Inches from the top of the area to the top of the ink. */
+  inkTop: number;
+}
+export const SLEEVE_AREAS: Record<string, SleeveArea> = {
+  tee: { key: 'tee', w: SLEEVE_ART.areaIn.w, h: SLEEVE_ART.areaIn.h, inkW: SLEEVE_ART.inkIn.w, inkTop: SLEEVE_ART.inkIn.top },
+  ls: { key: 'ls', w: 3, h: 12, inkW: 2.5, inkTop: 0.4 },
+};
+
+/** The sleeve area a garment prints on, or null when it takes no sleeve print. */
+export function sleeveAreaFor(garment: Garment): SleeveArea | null {
+  if (garment === 'tee') return SLEEVE_AREAS.tee;
+  if (garment === 'long-sleeve') return SLEEVE_AREAS.ls;
+  return null;
+}
+
+export function parseSleeveArea(value: string | null): SleeveArea | null {
+  if (!value) return SLEEVE_AREAS.tee;
+  return Object.prototype.hasOwnProperty.call(SLEEVE_AREAS, value) ? SLEEVE_AREAS[value] : null;
+}
+
 export type SleevePrint = 'tagline';
 export const SLEEVE_PRINTS: readonly SleevePrint[] = ['tagline'];
 export const SLEEVE_PLACEMENT = 'sleeve_left';
@@ -356,12 +392,18 @@ export function parseSleevePrint(value: string): SleevePrint | null {
   return (SLEEVE_PRINTS as readonly string[]).includes(value) ? (value as SleevePrint) : null;
 }
 
-export function sleevePlacementSvg(ink: Ink): string {
+export function sleevePlacementSvg(ink: Ink, area: SleeveArea = SLEEVE_AREAS.tee): string {
   const color = INK_HEX[ink];
-  const w = px(SLEEVE_ART.areaIn.w);
-  const h = px(SLEEVE_ART.areaIn.h);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  const w = px(area.w);
+  const h = px(area.h);
+  // The tee's file is the art exactly as generated.
+  if (area.key === 'tee') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
   <g fill="${color}" stroke="none" transform="scale(${DPI / SLEEVE_ART.unitsPerIn})">${SLEEVE_ART.svg}</g>
+</svg>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  <g fill="${color}" stroke="none" transform="scale(${DPI})">${taglineGroup(area.w / 2, area.inkTop, area.inkW).svg}</g>
 </svg>`;
 }
 
@@ -504,8 +546,9 @@ export function frontPlacementUrl(ink: Ink, area: FrontArea, design: FrontDesign
   return `${siteUrl()}/print/front/${design}.png?ink=${ink}&area=${area.key}&v=${PRINT_VERSION}`;
 }
 
-export function sleevePlacementUrl(ink: Ink, print: SleevePrint = 'tagline'): string {
-  return `${siteUrl()}/print/sleeve/${print}.png?ink=${ink}&v=${PRINT_VERSION}`;
+export function sleevePlacementUrl(ink: Ink, print: SleevePrint = 'tagline', area: SleeveArea = SLEEVE_AREAS.tee): string {
+  const areaParam = area.key === 'tee' ? '' : `&area=${area.key}`;
+  return `${siteUrl()}/print/sleeve/${print}.png?ink=${ink}${areaParam}&v=${PRINT_VERSION}`;
 }
 
 export function piecePlacementUrl(file: PieceFile, shirtNumber: number | null, ink: Ink): string {
@@ -543,12 +586,13 @@ export function placementFiles(p: Printable, ink: Ink, size: string, shirtNumber
       ];
     default: {
       const front = frontAreaFor(p.garment, size);
+      const sleeve = p.sleevePrint ? sleeveAreaFor(p.garment) : null;
       return [
         // Printful's catalog names the front 'default' on every product; 'front' is only an alias.
         { type: front.placement === 'front' ? 'default' : front.placement, url: frontPlacementUrl(ink, front, p.frontDesign ?? 'globe') },
         { type: 'back', url: backPlacementUrl(shirtNumber, ink, backAreaFor(p.garment, size)) },
-        // The Gold Edition's tagline down the left sleeve.
-        ...(p.sleevePrint && p.garment === 'tee' ? [{ type: SLEEVE_PLACEMENT, url: sleevePlacementUrl(ink, p.sleevePrint) }] : []),
+        // The Gold Edition's tagline on the left sleeve, tee and long sleeve.
+        ...(p.sleevePrint && sleeve ? [{ type: SLEEVE_PLACEMENT, url: sleevePlacementUrl(ink, p.sleevePrint, sleeve) }] : []),
       ];
     }
   }

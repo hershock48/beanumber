@@ -5,8 +5,8 @@
  * and saved as 900px WebP in public/shirts/mockups. The backs show the
  * number on Kevin's sample, so every card that shows one says "Sample shown".
  *
- * Templates: 111450521 tee, 111529420 Gold Edition, 111451011 long sleeve,
- * 111451233 hoodie, 111528748 + 111528791 crewneck, 111528480 + 111528561
+ * Templates: 111450521 tee, 111529420 Gold Edition, 111678552 Gold
+ * Edition long sleeve, 111451011 long sleeve, 111451233 hoodie, 111528748 + 111528791 crewneck, 111528480 + 111528561
  * youth hoodie, 111528638 + 111528683 youth crewneck, 111528838 + 111528945
  * toddler tee, 111528990 + 111529018 baby one-piece, 111529062 + 111529099
  * tote, 111529167 mug, 111529229 sticker, 111529290 ornament.
@@ -16,9 +16,13 @@
  *
  * The Gold Edition has a third photo, gold-sleeve.webp: its left-side
  * mockup cropped to the sleeve, because the sleeve line is what sets it
- * apart and the front and back barely show it (mockupDetail).
+ * apart and the front and back barely show it (mockupDetail). The Gold
+ * Edition long sleeve has one too, gold-long-sleeve-sleeve.webp. Printful
+ * has no left-side download for the long sleeve, so that one is cropped
+ * from the designer's 800px side view of the saved template.
  *
- * Tees: /shirts/mockups/{productId}-{side}.webp (one color per product).
+ * Tees and the Gold pieces: /shirts/mockups/{productId}-{side}.webp (one
+ * color per product).
  * Everything else: /shirts/mockups/{productId}-{color-slug}-{side}.webp.
  */
 
@@ -33,6 +37,7 @@ const HAVE: Record<string, string[] | true> = {
   blossom: true,
   sky: true,
   gold: true,
+  'gold-long-sleeve': true,
   'long-sleeve': ['Black', 'Navy', 'Forest Green', 'White'],
   hoodie: ['Black', 'Navy', 'Forest Green', 'Sport Grey'],
   crewneck: ['Black', 'Navy', 'Forest Green', 'Sport Grey'],
@@ -64,6 +69,7 @@ export function mockupLabels(productId: string): readonly [string, string] {
 /** A third photo under the pair, for a detail the front and back miss. */
 const DETAIL: Record<string, { file: string; label: string }> = {
   gold: { file: 'gold-sleeve', label: 'Left sleeve' },
+  'gold-long-sleeve': { file: 'gold-long-sleeve-sleeve', label: 'Left sleeve' },
 };
 
 export function mockupDetail(productId: string): { src: string; label: string } | null {

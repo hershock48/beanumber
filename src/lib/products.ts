@@ -60,7 +60,7 @@ export interface Product {
    * back to 'globe' (or drop the line) after Christmas.
    */
   frontDesign?: FrontDesign;
-  /** A left-sleeve print (tees only): the Gold Edition carries the tagline. */
+  /** A left-sleeve print: the Gold Edition tee and long sleeve carry the tagline. */
   sleevePrint?: SleevePrint;
   /** Shown on /shirts. Seasonal pieces stay hidden until Kevin rules on price and colors. */
   available: boolean;
@@ -215,6 +215,28 @@ export const PRODUCTS: Product[] = [
     colors: [{ name: 'Black', hex: '#141313', ink: 'gold', printfulVariants: PRINTFUL_VARIANTS.tee.colors.Black.sizes }],
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.tee.productId,
+    sleevePrint: 'tagline',
+    available: false,
+  },
+  {
+    // The Gold Edition long sleeve (Kevin, 2026-12-07): the Gold Edition
+    // on the Gildan 2400. Black, every print in gold, the plain globe on
+    // the front like the tee (not the drop's ornament globe), and the
+    // tagline on the left sleeve.
+    // PLACEHOLDER price: lands at about $32 from Printful (base $15.09,
+    // back print $5.95, left sleeve $5.95, US shipping from $4.95; 2XL
+    // $2 more). Kevin to confirm. Hidden until he does.
+    id: 'gold-long-sleeve',
+    name: 'Gold Edition long sleeve',
+    design: 'Gold Edition Long Sleeve',
+    garment: 'long-sleeve',
+    price: 50,
+    description:
+      'Our long sleeve in black with every line printed in gold, and "Every Number has a name." on the left sleeve. Printed to order with a unique number on the back. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you meet them.',
+    sizes: ADULT_SIZES,
+    colors: [{ name: 'Black', hex: PRINTFUL_VARIANTS.longSleeve.colors.Black.hex, ink: 'gold', printfulVariants: PRINTFUL_VARIANTS.longSleeve.colors.Black.sizes }],
+    fulfillment: 'printful',
+    printfulProductId: PRINTFUL_VARIANTS.longSleeve.productId,
     sleevePrint: 'tagline',
     available: false,
   },

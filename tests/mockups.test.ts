@@ -20,16 +20,20 @@ assert.deepEqual(mockupLabels('hoodie'), ['Front', 'Back']);
 assert.deepEqual(mockupLabels('mug'), ['Globe side', 'Number side']);
 assert.deepEqual(mockupLabels('sticker'), ['Sticker', 'On a laptop']);
 
-// The Gold Edition shows its sleeve line in a third photo; nothing else has one.
+// The Gold Edition pieces show their sleeve line in a third photo; nothing else has one.
+const DETAILS: Record<string, string> = {
+  gold: '/shirts/mockups/gold-sleeve.webp',
+  'gold-long-sleeve': '/shirts/mockups/gold-long-sleeve-sleeve.webp',
+};
 for (const p of PRODUCTS) {
   const detail = mockupDetail(p.id);
-  if (p.id !== 'gold') {
-    assert.equal(detail, null, `${p.id} has a detail photo`);
-    continue;
-  }
-  assert.deepEqual(detail, { src: '/shirts/mockups/gold-sleeve.webp', label: 'Left sleeve' });
+  // Every piece with a sleeve print has the photo, and only those.
+  assert.equal(!!detail, !!p.sleevePrint, `${p.id} detail photo`);
+  if (!detail) continue;
+  assert.deepEqual(detail, { src: DETAILS[p.id], label: 'Left sleeve' });
   assert.ok(fs.existsSync(path.join(__dirname, '../public', detail.src)), `${detail.src} missing`);
 }
+assert.equal(mockupPhoto('gold-long-sleeve', 'Black', 'front'), '/shirts/mockups/gold-long-sleeve-front.webp');
 
 // A white garment gets a grey panel; everything else sits on cream.
 assert.equal(mockupPanel('#ffffff'), MOCKUP_PANEL_LIGHT_GARMENT);

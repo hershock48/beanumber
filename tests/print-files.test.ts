@@ -18,8 +18,12 @@ import {
   parseFrontArea,
   parseInk,
   parseSleevePrint,
+  placementFiles,
   PRINT_VERSION,
+  SLEEVE_AREAS,
   SLEEVE_PLACEMENT,
+  parseSleeveArea,
+  sleeveAreaFor,
   sleevePlacementSvg,
   sleevePlacementUrl,
 } from '../src/lib/printful/print-files';
@@ -105,10 +109,11 @@ assert.match(frontPlacementSvg('white', FRONT_AREAS.ls, 'ornament'), /ornament-r
 assert.match(frontPlacementUrl('black', FRONT_AREAS['hoodie-xl'], 'ornament'), /\/print\/front\/ornament\.png\?ink=black&area=hoodie-xl&v=/);
 // The seasonal pieces (sweatshirts and the long sleeve, adult and
 // youth) carry the ornament; tees, the little ones and the gifts stay
-// on the globe.
+// on the globe. So does the Gold Edition long sleeve: it is the Gold
+// Edition tee's design, not a seasonal piece.
 const SEASONAL = new Set(['long-sleeve', 'hoodie', 'crewneck', 'youth-hoodie', 'youth-crewneck']);
 for (const p of PRODUCTS) {
-  if (SEASONAL.has(p.garment)) assert.equal(p.frontDesign, 'ornament', p.id);
+  if (SEASONAL.has(p.garment) && p.id !== 'gold-long-sleeve') assert.equal(p.frontDesign, 'ornament', p.id);
   else assert.notEqual(p.frontDesign, 'ornament', p.id);
 }
 
@@ -156,8 +161,49 @@ assert.equal(crew.available, false);
 assert.equal(crew.fulfillment, 'printful');
 for (const c of crew.colors) for (const z of crew.sizes) assert.equal(typeof c.printfulVariants?.[z], 'number', `${c.name} ${z}`);
 
-// Only the Gold Edition carries a sleeve print.
-for (const p of PRODUCTS) if (p.id !== 'gold') assert.equal(p.sleevePrint, undefined, p.id);
+// Only the Gold Edition pieces carry a sleeve print.
+for (const p of PRODUCTS) if (p.id !== 'gold' && p.id !== 'gold-long-sleeve') assert.equal(p.sleevePrint, undefined, p.id);
+
+// ── Gold Edition long sleeve: the tee's design on the Gildan 2400.
+const goldLs = PRODUCTS.find(p => p.id === 'gold-long-sleeve');
+assert.ok(goldLs, 'Gold Edition long sleeve exists');
+assert.equal(goldLs.garment, 'long-sleeve');
+assert.equal(goldLs.fulfillment, 'printful');
+assert.equal(goldLs.printfulProductId, 57);
+assert.equal(goldLs.sleevePrint, 'tagline');
+assert.equal(goldLs.frontDesign, undefined); // the plain globe, like the tee
+assert.equal(goldLs.available, false); // hidden until Kevin sets the price
+assert.deepEqual(goldLs.colors.map(c => c.name), ['Black']);
+for (const c of goldLs.colors) {
+  assert.equal(c.ink, 'gold');
+  for (const z of goldLs.sizes) assert.equal(typeof c.printfulVariants?.[z], 'number', z);
+}
+// Its three files: front, back, and the sleeve on the long sleeve's own area.
+const goldLsFiles = placementFiles(goldLs, 'gold', 'L', 412);
+assert.deepEqual(goldLsFiles.map(f => f.type), ['default', 'back', 'sleeve_left']);
+assert.match(goldLsFiles[0].url, /\/print\/front\/globe\.png\?ink=gold&area=ls&v=/);
+assert.match(goldLsFiles[1].url, /\/print\/back\/412\.png\?ink=gold&v=/);
+assert.match(goldLsFiles[2].url, /\/print\/sleeve\/tagline\.png\?ink=gold&area=ls&v=/);
+// The tee's sleeve URL and file are what they were.
+const goldTeeFiles = placementFiles(gold, 'gold', 'L', 412);
+assert.deepEqual(goldTeeFiles.map(f => f.type), ['default', 'back', 'sleeve_left']);
+assert.match(goldTeeFiles[2].url, /\/print\/sleeve\/tagline\.png\?ink=gold&v=/);
+assert.equal(sleevePlacementSvg('gold', SLEEVE_AREAS.tee), sleeve);
+// The plain long sleeve still has no sleeve file.
+assert.deepEqual(placementFiles(PRODUCTS.find(p => p.id === 'long-sleeve')!, 'white', 'L', 412).map(f => f.type), ['default', 'back']);
+
+// The long sleeve's sleeve area: 3 x 12in at 300 DPI, the ink inside it with room each side.
+assert.equal(sleeveAreaFor('tee'), SLEEVE_AREAS.tee);
+assert.equal(sleeveAreaFor('long-sleeve'), SLEEVE_AREAS.ls);
+assert.equal(sleeveAreaFor('hoodie'), null);
+assert.equal(parseSleeveArea(null), SLEEVE_AREAS.tee);
+assert.equal(parseSleeveArea('ls'), SLEEVE_AREAS.ls);
+assert.equal(parseSleeveArea('constructor'), null);
+const lsSleeve = sleevePlacementSvg('gold', SLEEVE_AREAS.ls);
+assert.match(lsSleeve, /width="900" height="3600"/);
+assert.match(lsSleeve, /fill="#D4A843"/);
+assert.ok(SLEEVE_AREAS.ls.inkW <= SLEEVE_AREAS.ls.w - 0.4, 'tagline clears the 3in width');
+for (const m of lsSleeve.matchAll(/scale\(([\d.]+)\)/g)) assert.ok(Number(m[1]) > 0.0003, `scale ${m[1]}`);
 
 console.log('print-files: ok');
 

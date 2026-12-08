@@ -180,14 +180,14 @@ function SeasonalCard({ product }: { product: Product }) {
             <button
               type="button"
               onClick={() => add(true)}
-              className="flex-1 bg-[#D4A843] text-[#0d0d0d] px-6 py-4 font-bold text-sm uppercase tracking-wider hover:bg-[#c49a3a] transition-colors cursor-pointer"
+              className="flex-1 bg-[#D4A843] text-[#0d0d0d] px-6 py-4 font-bold text-sm uppercase tracking-wider text-balance hover:bg-[#c49a3a] transition-colors cursor-pointer"
             >
               {justAdded ? 'Added' : `${product.name} + Stay · $${product.price} + $25/mo`}
             </button>
             <button
               type="button"
               onClick={() => add(false)}
-              className="sm:w-40 border border-[#0d0d0d] text-[#0d0d0d] px-4 py-3 font-semibold text-sm hover:bg-[#0d0d0d] hover:text-white transition-colors cursor-pointer"
+              className="sm:w-40 border border-[#0d0d0d] text-[#0d0d0d] px-4 py-3 font-semibold text-sm text-balance hover:bg-[#0d0d0d] hover:text-white transition-colors cursor-pointer"
             >
               {justAdded ? 'Added' : `Just the ${product.name.toLowerCase()}`}
             </button>
