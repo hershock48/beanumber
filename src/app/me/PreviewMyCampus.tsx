@@ -247,7 +247,7 @@ export function PreviewMyCampus({
           Every shirt is a number. Every number is a name.
         </h2>
         <p className="text-[#d8cfc1] leading-relaxed max-w-2xl mb-6">
-          $25 gets you a shirt with a number pressed on the back.
+          $25 gets you a shirt with a number on the back.
           That number is a real kid at our campus in Northern Uganda.
           The moment your shirt arrives, this page becomes theirs and
           yours.

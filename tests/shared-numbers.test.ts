@@ -72,9 +72,11 @@ assert.deepEqual(
   settleCart([{ shirtId: 'hoodie', continueMonthly: false }, { shirtId: 'sticker', continueMonthly: true }, { shirtId: 'sticker', continueMonthly: true }]).map(i => i.continueMonthly),
   [true, false, false]
 );
-// A sticker next to an in-house tee follows nothing, so it keeps its own Stay.
-const withTee = [{ shirtId: 'onyx', continueMonthly: false }, { shirtId: 'sticker', continueMonthly: true }];
-assert.equal(settleCart(withTee), withTee);
+// The tees print at Printful now (2026-12-07), so a sticker follows a tee like any other piece.
+assert.deepEqual(settleCart([{ shirtId: 'onyx', continueMonthly: false }, { shirtId: 'sticker', continueMonthly: true }]), [
+  { shirtId: 'onyx', continueMonthly: true },
+  { shirtId: 'sticker', continueMonthly: false, customNumber: undefined },
+]);
 // Settling twice changes nothing more.
 const once = settleCart([{ shirtId: 'hoodie', continueMonthly: false }, { shirtId: 'sticker', continueMonthly: true }]);
 assert.equal(settleCart(once), once);

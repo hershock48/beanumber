@@ -4,12 +4,13 @@
  *
  * Two fulfillment sources:
  *
- *   inhouse   The 2026 tees. Kevin screen-prints and ships from the
- *             stockpile; the number is pressed on before shipping and
- *             is not known at purchase. Rows land in the admin
+ *   inhouse   Kevin's press. Since 2026-12-07 that is only a market
+ *             booth sale (the buyer walks off with a tee from the
+ *             pile) and a sponsor reordering a shirt with the number
+ *             they already hold. Rows land in the admin
  *             shirts-to-ship queue.
  *
- *   printful  The seasonal line (long sleeve, hoodie). The webhook
+ *   printful  Every piece sold on /shirts, tees included. The webhook
  *             assigns the number at order time, posts the order to
  *             Printful with the per-number print file, and Printful
  *             prints and ships. Kevin never touches the garment.
@@ -19,8 +20,8 @@
  * this file, and prices come from here, never from the client.
  *
  * Kevin turned all 13 Printful pieces on, at the prices below, on
- * 2026-12-07. The colorway tees still come from his press
- * (TEES_VIA_PRINTFUL is off).
+ * 2026-12-07, and moved the four colorway tees to Printful the same
+ * day (TEES_VIA_PRINTFUL is on).
  */
 
 import { PRINTFUL_VARIANTS } from './printful/catalog-variants';
@@ -85,7 +86,8 @@ const PRINTFUL_TEE_DESCRIPTION =
 
 /**
  * The switch that moves tees to Printful (Kevin, 2026-12-03: every
- * order ships from Printful once the sample checks out). While false,
+ * order ships from Printful once the sample checks out). ON since
+ * 2026-12-07, on Kevin's word ("everything to printful"). While false,
  * tees are Kevin's in-house queue exactly as before. When true, online
  * tee orders get their number at order time and go to Printful on the
  * Gildan 5000 (adult) and 5000B (youth). Market booth sales stay
@@ -103,9 +105,13 @@ const PRINTFUL_TEE_DESCRIPTION =
  * checkout.session.expired event on the Stripe webhook should be in
  * place by then too.
  */
-export const TEES_VIA_PRINTFUL = false;
+export const TEES_VIA_PRINTFUL = true;
 
-/** Printful color per tee colorway. Meadow has no youth match (5000B has no green). */
+/**
+ * Printful color per tee colorway. Meadow has no youth match (5000B has
+ * no green), and it is a deeper green than the pastel Kevin pressed:
+ * Military Green with white ink, so the swatch below is Printful's.
+ */
 const TEE_PRINTFUL_COLOR: Record<string, string> = {
   Onyx: 'Black',
   Meadow: 'Military Green',
@@ -193,7 +199,7 @@ const meetLine = 'That number belongs to a specific child at our campus in North
 
 export const PRODUCTS: Product[] = [
   tee('onyx', 'Onyx', '#1a1a1a', 'white'),
-  tee('meadow', 'Meadow', '#5f7a4a', 'white'),
+  tee('meadow', 'Meadow', '#737a5f', 'white'),
   tee('blossom', 'Blossom', '#e8b4c0', 'black'),
   tee('sky', 'Sky', '#9ec5e8', 'black'),
   {
