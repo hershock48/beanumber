@@ -11,6 +11,15 @@ import { pieceName } from '@/lib/printful/shipped-email';
 import { giftIdeas } from '@/lib/gift-ideas';
 import { MOCKUP_PANEL, mockupPhoto } from '@/lib/mockups';
 import { NumberPicker } from './NumberPicker';
+import { canApplyPromoToCart, discountedAmountCents } from '@/lib/promo-codes';
+import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
+import { SHIPPING_DOLLARS, shippingDollarsFor } from '@/lib/shipping';
+import { track } from '@/lib/track';
+
+/** "$33" for whole dollars, "$29.75" when a code leaves cents. */
+function money(n: number): string {
+  return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
+}
 
 /** "Onyx shirt", "hoodie", "mug": the piece a sticker follows, as the cart names it. */
 function leaderLabel(item: { shirtId: string; shirtName: string }): string {
@@ -37,6 +46,7 @@ export function CartDrawer() {
     totalWithShippingDiscounted,
     itemCount,
     refCode,
+    promoCodeRaw,
     setPromoCode,
     promo,
   } = useCart();
@@ -65,6 +75,7 @@ export function CartDrawer() {
     if (items.length === 0) return;
     setLoading(true);
     setError(null);
+    track('checkout_start', { monthly: items.some(i => i.continueMonthly), count: items.length });
     const previous = readHeldCheckout();
 
     try {
@@ -127,6 +138,58 @@ export function CartDrawer() {
 
   const monthlyCount = items.filter(i => i.continueMonthly).length;
   const pickedCount = items.filter(i => i.customNumber != null).length;
+
+  // The two ways to check out, side by side with what each charges
+  // today (2026-12-07). Shipping is free with the $25 a month, so the
+  // monthly choice is the cheaper one today, and the buyer used to find
+  // that out one small checkbox at a time.
+  // Pieces that carry their own number: a sticker riding on another
+  // piece's number leaves the monthly to that piece.
+  const eligible = items.filter((_, at) => leaders[at] == null);
+  const hasMonthly = monthlyCount > 0;
+  const numbersDollars = pickedCount * CUSTOM_NUMBER_PREMIUM;
+  /** Today's charge for this cart with or without the monthly: same sums as CartContext. */
+  function todayFor(withStay: boolean): number {
+    const pieces = totalOneTime - numbersDollars;
+    // A picked number comes with the monthly and goes with it.
+    const numbers = withStay ? numbersDollars : 0;
+    const code = promoCodeRaw ? canApplyPromoToCart(promoCodeRaw, { hasMonthly: withStay }) : null;
+    const afterCode = code?.ok ? discountedAmountCents(pieces * 100, code.code.percentOff) / 100 : pieces;
+    const shipping = shippingDollarsFor({
+      itemCount,
+      startsSponsorship: withStay,
+      isMonthlySponsor,
+      freeWindow: isFreeShippingWindowActive(),
+    });
+    return afterCode + numbers + shipping;
+  }
+  const stayToday = todayFor(true);
+  const onlyToday = todayFor(false);
+  // Shipping without the monthly: free for a signed-in sponsor or in a free window.
+  const onlyShipping = shippingDollarsFor({
+    itemCount,
+    startsSponsorship: false,
+    isMonthlySponsor,
+    freeWindow: isFreeShippingWindowActive(),
+  });
+  const stayMonthly = hasMonthly ? totalMonthly : 25;
+  const monthlyStarts = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const onlyLabel =
+    itemCount === 1
+      ? `${pieceName(items[0].shirtId).replace(/^./, c => c.toUpperCase())} only`
+      : allShirts
+        ? 'Shirts only'
+        : 'Pieces only';
+
+  function choose(stay: boolean) {
+    track('cart_choice', { monthly: stay, count: itemCount });
+    if (stay) {
+      // One sponsorship, on the first piece. More can be added per piece below.
+      if (!hasMonthly && eligible[0]) toggleMonthly(eligible[0].id);
+    } else {
+      items.filter(i => i.continueMonthly).forEach(i => toggleMonthly(i.id));
+    }
+  }
 
   return (
     <>
@@ -205,8 +268,9 @@ export function CartDrawer() {
                 </p>
               )}
 
-              {/* Per-item monthly toggle */}
-              {!leader && (
+              {/* Per-piece monthly toggle. With one piece the two
+                  choices below the list are the toggle. */}
+              {!leader && eligible.length > 1 && (
               <button
                 type="button"
                 onClick={() => toggleMonthly(item.id)}
@@ -249,6 +313,76 @@ export function CartDrawer() {
             </div>
             );
           })}
+
+          {/* The two ways to check out, with today's price on each. */}
+          {eligible.length > 0 && (
+            <div className="pt-2">
+              <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.2em] mb-2">Stay in their life?</p>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Stay in their life?">
+                {([
+                  {
+                    stay: true,
+                    title: 'Stay',
+                    today: stayToday,
+                    lines: ['Free shipping', `Then $${stayMonthly}/mo from ${monthlyStarts}`],
+                  },
+                  {
+                    stay: false,
+                    title: onlyLabel,
+                    today: onlyToday,
+                    lines: [onlyShipping > 0 ? `Includes $${SHIPPING_DOLLARS} shipping` : 'Free shipping', 'No monthly'],
+                  },
+                ] as const).map(option => {
+                  const picked = option.stay === hasMonthly;
+                  return (
+                    <button
+                      key={option.title}
+                      type="button"
+                      role="radio"
+                      aria-checked={picked}
+                      onClick={() => {
+                        if (!picked) choose(option.stay);
+                      }}
+                      className={`text-left p-3 border-2 transition-colors cursor-pointer ${
+                        picked
+                          ? option.stay
+                            ? 'border-[#D4A843] bg-[#D4A843]/10'
+                            : 'border-[#0d0d0d] bg-white'
+                          : 'border-[#e8e0d4] bg-white hover:border-[#D4A843]/60'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 mb-1.5">
+                        <span
+                          aria-hidden
+                          className={`flex-shrink-0 w-4 h-4 rounded-full border flex items-center justify-center ${
+                            picked ? 'border-[#0d0d0d]' : 'border-[#c9bfae]'
+                          }`}
+                        >
+                          {picked && <span className="w-2 h-2 rounded-full bg-[#0d0d0d]" />}
+                        </span>
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#0d0d0d]">{option.title}</span>
+                      </span>
+                      <span
+                        className="block text-xl text-[#0d0d0d] leading-tight"
+                        style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 700 }}
+                      >
+                        {money(option.today)} today
+                      </span>
+                      {option.lines.map(line => (
+                        <span key={line} className="block text-xs text-[#666] leading-snug mt-0.5">
+                          {line}
+                        </span>
+                      ))}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-[#777] leading-snug mt-2">
+                Stay is $25 a month. Write to your Kid and see their handwritten replies, plus photos,
+                report cards, and campus updates. Cancel anytime.
+              </p>
+            </div>
+          )}
 
           {/* Add a gift: one tap, no size to pick. */}
           {gifts.length > 0 && (
@@ -297,11 +431,11 @@ export function CartDrawer() {
               </div>
             </div>
           )}
-        </div>
-
-        {/* Footer */}
+        {/* The sums scroll with the list, so on a phone the pieces and
+            the two choices are not squeezed out by a tall footer. Only
+            the checkout button stays pinned. */}
         {items.length > 0 && (
-          <div className="border-t border-[#e8e0d4] px-6 py-5 space-y-4">
+          <div className="border-t border-[#e8e0d4] pt-4 space-y-4">
             {/* Summary */}
             <div className="space-y-1">
               <div className="flex justify-between text-sm">
@@ -320,11 +454,6 @@ export function CartDrawer() {
                   {shippingCost === 0 ? (isMonthlySponsor ? 'FREE for sponsors' : 'FREE') : `$${shippingCost}`}
                 </span>
               </div>
-              {shippingCost > 0 && (
-                <p className="text-xs text-[#D4A843]">
-                  Sponsor a child and shipping is free
-                </p>
-              )}
               {/* A sponsor who is not signed in pays the flat price: the
                   site cannot know them until they do. New tab, so the
                   cart stays; CartContext rechecks when they come back. */}
@@ -452,6 +581,13 @@ export function CartDrawer() {
               />
             </div>
 
+          </div>
+        )}
+        </div>
+
+        {/* Footer */}
+        {items.length > 0 && (
+          <div className="border-t border-[#e8e0d4] px-6 py-4 space-y-3">
             {error && (
               <p className="text-sm text-red-600">{error}</p>
             )}
@@ -489,8 +625,6 @@ export function CartDrawer() {
               </svg>
               Keep shopping
             </button>
-
-            <p className="text-center text-xs text-[#999] tracking-wide">Sponsors ship free</p>
 
             <button
               onClick={clearCart}

@@ -252,6 +252,18 @@ export default async function AdminHomePage() {
               <PrimaryLink href="/admin/batches">Open batches</PrimaryLink>
             </Actions>
           </Card>
+
+          {/* ── Card: Shop counts ───────────────────────────────── */}
+          <Card label="Shop counts">
+            <Headline>Who opens the shop, and who stays.</Headline>
+            <p className="mt-2 text-sm text-[#666]">
+              How many people open the shop, add a piece, reach checkout
+              and buy, and what share take the $25 a month.
+            </p>
+            <Actions>
+              <PrimaryLink href="/admin/shop">Open shop counts</PrimaryLink>
+            </Actions>
+          </Card>
         </div>
 
         <footer className="mt-10 pb-10 text-center text-xs text-[#aaa]">

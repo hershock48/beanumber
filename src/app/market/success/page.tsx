@@ -44,7 +44,7 @@ export default function MarketSuccessPage() {
           className="text-lg text-[#0d0d0d] mb-6 italic"
           style={{ fontFamily: 'var(--font-lora), serif' }}
         >
-          The shirt is how you meet them. $25 a month is how you stay.
+          The number is how you meet them. $25 a month is how you stay.
         </p>
 
         <div className="bg-white border border-[#e8e0d4] p-6 mb-8">

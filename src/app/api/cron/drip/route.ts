@@ -164,7 +164,7 @@ function shirtNurtureEmail(
   switch (stage) {
     // ── Email 1: Your kid is waiting (ship + 3 days) ──────────────────────
     // Jobs-filter rewrite per docs/claude/mystery_copy.md §0. The brand
-    // tagline ("The shirt is how you meet them. $25 a month is how you stay.")
+    // tagline ("The number is how you meet them. $25 a month is how you stay.")
     // rides above the body as the architectural truth; the body itself names
     // the IVE (a real kid in a real classroom right now) and the three-action
     // close (open / find / meet). P.S. seeds the unboxing photo behavior and
@@ -206,7 +206,7 @@ function shirtNurtureEmail(
       return {
         subject: "Your kid is waiting.",
         html: wrapEmail(`
-          <p style="margin-top: 0; font-style: italic; color: #0d0d0d; font-size: 17px; text-align: center; line-height: 1.5;">The shirt is how you meet them.<br>$25 a month is how you stay.</p>
+          <p style="margin-top: 0; font-style: italic; color: #0d0d0d; font-size: 17px; text-align: center; line-height: 1.5;">The number is how you meet them.<br>$25 a month is how you stay.</p>
           <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 24px 0;">
           <p>Hey ${firstName},</p>
           ${bodyParagraph}

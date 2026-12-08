@@ -17,6 +17,7 @@ import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
 import { shippingDollarsFor } from '@/lib/shipping';
 import { settleCart } from '@/lib/shared-numbers';
 import { CUSTOM_NUMBER_PREMIUM } from '@/lib/custom-numbers';
+import { track } from '@/lib/track';
 
 /** The monthly sponsorship is $25 whatever the piece cost. */
 const MONTHLY_PRICE = 25;
@@ -164,6 +165,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     // number live on that piece (src/lib/shared-numbers.ts).
     setItems(prev => settleCart([...prev, { ...item, id: `cart-${nextId++}` }]));
     setIsOpen(true);
+    track('add_to_cart', { productId: item.shirtId, monthly: item.continueMonthly });
   }, []);
 
   const removeItem = useCallback((id: string) => {

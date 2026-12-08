@@ -4,9 +4,10 @@
  * The Printful line on /shirts: the pieces Printful prints and ships.
  * Reads the catalog (src/lib/products.ts) and renders one card per
  * available Printful product with a color picker, a size row (none for
- * one-size pieces), and the same two-button add pattern the tees use
- * (Shirt + Stay first). Cards sit on three shelves: the drop, kids, and
- * gifts (Product.shelf).
+ * one-size pieces), and the same buy buttons the tee uses (BuyButtons:
+ * the piece + Stay first, each button saying what it charges today).
+ * Cards sit on three shelves: the drop, kids, and gifts (Product.shelf).
+ * Gifts lead with one Add button; the cart offers the monthly for them.
  *
  * A shelf with no available product renders nothing, so each can ship
  * dark and light up when Kevin flips a product on.
@@ -17,6 +18,8 @@ import { useCart } from '@/components/CartContext';
 import { PRODUCTS, numberPlaceOf, type Product } from '@/lib/products';
 import { mockupDetail, mockupLabels, mockupPanel, mockupPhoto } from '@/lib/mockups';
 import Image from 'next/image';
+import { BuyButtons, ShippingNote } from './BuyButtons';
+import { pieceName } from '@/lib/printful/shipped-email';
 
 function SeasonalCard({ product }: { product: Product }) {
   const [color, setColor] = useState(product.colors[0]);
@@ -53,7 +56,7 @@ function SeasonalCard({ product }: { product: Product }) {
   const detail = mockupDetail(product.id);
 
   return (
-    <div className="flex flex-col md:flex-row gap-6 md:gap-14 items-center" id={product.id}>
+    <div className="scroll-mt-24 flex flex-col md:flex-row gap-6 md:gap-14 items-center" id={product.id}>
       {/* Printful mockups of the picked color, front and back. A color
           without photos falls back to a swatch with the number stamp. */}
       <div className="flex-1 w-full">
@@ -126,9 +129,10 @@ function SeasonalCard({ product }: { product: Product }) {
         <h2 className="text-3xl md:text-4xl text-[#0d0d0d] mb-1" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}>
           {product.name}
         </h2>
-        <p className="text-2xl text-[#D4A843] mb-4" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 700 }}>
+        <p className="text-2xl text-[#D4A843] mb-1" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 700 }}>
           ${product.price}
         </p>
+        <ShippingNote />
         <p className="text-sm sm:text-base text-[#666] leading-relaxed mb-2">{product.description}</p>
         <p className="text-xs text-[#aaa]">{product.detail ?? 'Adult S to 2XL · Unisex · Printed to order, ships in about two weeks'}</p>
 
@@ -176,44 +180,42 @@ function SeasonalCard({ product }: { product: Product }) {
 
           {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              type="button"
-              onClick={() => add(true)}
-              className="flex-1 bg-[#D4A843] text-[#0d0d0d] px-6 py-4 font-bold text-sm uppercase tracking-wider text-balance hover:bg-[#c49a3a] transition-colors cursor-pointer"
-            >
-              {justAdded ? 'Added' : `${product.name} + Stay · $${product.price} + $25/mo`}
-            </button>
-            <button
-              type="button"
-              onClick={() => add(false)}
-              className="sm:w-40 border border-[#0d0d0d] text-[#0d0d0d] px-4 py-3 font-semibold text-sm text-balance hover:bg-[#0d0d0d] hover:text-white transition-colors cursor-pointer"
-            >
-              {justAdded ? 'Added' : `Just the ${product.name.toLowerCase()}`}
-            </button>
-          </div>
+          <BuyButtons
+            // The short name ("Long sleeve", not "Gold Edition long sleeve"): the
+            // card title already says which one, and the long one wraps to three lines.
+            label={pieceName(product.id).replace(/^./, c => c.toUpperCase())}
+            price={product.price}
+            onAdd={add}
+            justAdded={justAdded}
+            addOnly={product.shelf === 'gifts'}
+          />
         </div>
       </div>
     </div>
   );
 }
 
-const SHELVES: { key: NonNullable<Product['shelf']>; eyebrow: string; heading: string }[] = [
-  { key: 'drop', eyebrow: 'The fall drop', heading: 'Same number. Warmer.' },
-  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.' },
-  { key: 'gifts', eyebrow: 'Gifts', heading: 'Small gifts, each with its own number.' },
+const SHELVES: { key: NonNullable<Product['shelf']>; eyebrow: string; heading: string; jump: string }[] = [
+  { key: 'drop', eyebrow: 'The fall drop', heading: 'Same number. Warmer.', jump: 'Warmer' },
+  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids' },
+  { key: 'gifts', eyebrow: 'Gifts', heading: 'Small gifts, each with its own number.', jump: 'Gifts' },
 ];
 
-export function SeasonalDrop() {
-  // The colorway tees have their own cards above, even once they print
+/** The shelves with something to sell, in page order. The shop's jump row reads this too. */
+export function openShelves() {
+  // The colorway tees have their own card above, even once they print
   // at Printful. The Gold Edition is a tee but shows here with the drop.
   const printful = PRODUCTS.filter(p => p.fulfillment === 'printful' && p.available && (p.garment !== 'tee' || !!p.sleevePrint));
-  const shelves = SHELVES.map(s => ({ ...s, products: printful.filter(p => (p.shelf ?? 'drop') === s.key) })).filter(s => s.products.length > 0);
+  return SHELVES.map(s => ({ ...s, products: printful.filter(p => (p.shelf ?? 'drop') === s.key) })).filter(s => s.products.length > 0);
+}
+
+export function SeasonalDrop() {
+  const shelves = openShelves();
   if (shelves.length === 0) return null;
   return (
     <>
       {shelves.map(shelf => (
-        <section key={shelf.key} id={`shelf-${shelf.key}`} className="px-5 pb-24 border-t border-[#e8e0d4] pt-16">
+        <section key={shelf.key} id={`shelf-${shelf.key}`} className="scroll-mt-20 px-5 pb-24 border-t border-[#e8e0d4] pt-16">
           <div className="max-w-6xl mx-auto">
             <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-3 text-center">{shelf.eyebrow}</p>
             <h2 className="text-3xl md:text-4xl text-[#0d0d0d] mb-12 text-center" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}>

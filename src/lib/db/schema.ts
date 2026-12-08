@@ -1780,3 +1780,33 @@ export const numberWatches = pgTable(
 );
 
 export type NumberWatch = typeof numberWatches.$inferSelect;
+
+// ── SHOP EVENTS ───────────────────────────────────────────────────
+//
+// One row per step a visitor takes in the shop: opened it, added a
+// piece, picked the monthly or not, started checkout, bought, saw or
+// tapped the monthly offer after buying. src/lib/track.ts sends them,
+// /api/track writes them, /admin/shop counts them. No personal data:
+// visitor is a random id kept in the browser. Migration 0024.
+
+export const shopEvents = pgTable(
+  'shop_events',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    event: text('event').notNull(),
+    productId: text('product_id'),
+    monthly: boolean('monthly'),
+    count: integer('count'),
+    visitor: text('visitor'),
+    path: text('path'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  table => ({
+    createdIdx: index('shop_events_created_idx').on(table.createdAt),
+    eventIdx: index('shop_events_event_idx').on(table.event, table.createdAt),
+  })
+);
+
+export type ShopEventRow = typeof shopEvents.$inferSelect;

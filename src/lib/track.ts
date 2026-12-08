@@ -1,0 +1,62 @@
+/**
+ * Shop funnel counts (2026-12-07). The site had no visitor tracking, so
+ * nobody could say what share of buyers pick the $25 a month or where
+ * they leave. This sends one small row per step to /api/track, which
+ * writes it to shop_events (drizzle/0024_shop_events.sql).
+ *
+ * No personal data: an event name, the piece, whether the monthly was
+ * chosen, and a random id kept in this browser so two steps by the same
+ * visitor can be joined. No email, no name, no IP, no cookie.
+ *
+ * Never throws and never waits: a failed count must not slow or break a
+ * sale. sendBeacon also survives the jump to Stripe.
+ */
+
+export const SHOP_EVENTS = [
+  'shop_view',
+  'add_to_cart',
+  'cart_choice',
+  'checkout_start',
+  'purchase',
+  'stay_offer_view',
+  'stay_offer_click',
+] as const;
+export type ShopEvent = (typeof SHOP_EVENTS)[number];
+
+export interface ShopEventData {
+  /** Product id from src/lib/products.ts. */
+  productId?: string;
+  /** Whether the $25 a month rides with this step. */
+  monthly?: boolean;
+  /** How many pieces are in the cart at this step. */
+  count?: number;
+}
+
+const VISITOR_KEY = 'ban_visitor';
+
+function visitorId(): string {
+  try {
+    let id = window.localStorage.getItem(VISITOR_KEY);
+    if (!id) {
+      id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      window.localStorage.setItem(VISITOR_KEY, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+export function track(event: ShopEvent, data: ShopEventData = {}): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const body = JSON.stringify({ event, ...data, visitor: visitorId(), path: window.location.pathname });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/api/track', new Blob([body], { type: 'application/json' }));
+      return;
+    }
+    void fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+  } catch {
+    // Counting is never worth a broken page.
+  }
+}

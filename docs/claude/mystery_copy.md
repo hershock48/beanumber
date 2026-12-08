@@ -10,7 +10,9 @@ Draft. June 22, 2026. Nothing shipped yet.
 
 The brand is already written on the shirt insert:
 
-> **The shirt is how you meet them. $25 a month is how you stay.**
+> **The number is how you meet them. $25 a month is how you stay.**
+>
+> (Kevin, 2026-12-07: was "The shirt is how you meet them." Changed to "The number" when the mug, ornament, tote and sticker joined the shirts. The number is the one thing every piece carries.)
 
 Fifteen words. The entire product.
 
@@ -22,7 +24,7 @@ Fifteen words. The entire product.
    > One shirt. One kid. Open the bag to meet them.
 
 2. **The tagline.** Wherever there's room for one line: under the hero, on /shirts, in the Stripe checkout description, on /shirts/success, in the drip email, above the reveal-page CTA.
-   > The shirt is how you meet them. $25 a month is how you stay.
+   > The number is how you meet them. $25 a month is how you stay.
 
 3. **The reveal page CTA.** Full-bleed photo. Name above it. Three short blocks. A button. Nothing else.
    > You know them now. They've been waiting for you. Stay in their life.
@@ -56,7 +58,7 @@ That is the entire customer copy.
 
 Jobs replaced *"6.5-ounce music player with a 5GB hard drive"* with *"1,000 songs in your pocket."* He said simplicity is the ultimate sophistication, focus is saying no to a hundred good ideas, and marketing is about values, not megahertz.
 
-BAN replaces *"Numbered cotton t-shirt with $25/month recurring sponsorship opt-in"* with *"The shirt is how you meet them. $25 a month is how you stay."*
+BAN replaces *"Numbered cotton t-shirt with $25/month recurring sponsorship opt-in"* with *"The number is how you meet them. $25 a month is how you stay."*
 
 Same move.
 
@@ -164,7 +166,7 @@ The cold buyer's first second on the site. Loewenstein's information-gap researc
 | --- | --- |
 | Anticipation | **One shirt. One kid. You won't know which until you open the box.** |
 | Inversion | Every shirt is a different kid. You don't pick. We don't either. |
-| Promise | The shirt is how you meet them. $25 a month is how you stay. |
+| Promise | The number is how you meet them. $25 a month is how you stay. |
 
 **Pick: Anticipation.** Three concrete nouns and the entire mechanic in 12 words. "Kid" arrives in the second sentence (not the second paragraph), which gives the priming dose; "you won't know which" gives the gap. The Promise angle is the brand's two-trade line from the shirt insert — strong, but it's a tagline, not a headline; it belongs lower on the page or on the reveal CTA itself.
 
@@ -469,7 +471,7 @@ Section 0 is the launch. Everything below is "if and only if data demands it."
 **Launch (one commit, four pieces):**
 
 1. **Hero on the homepage.** *One shirt. One kid. Open the bag to meet them.*
-2. **The brand tagline, deployed everywhere it fits one line.** *The shirt is how you meet them. $25 a month is how you stay.*
+2. **The brand tagline, deployed everywhere it fits one line.** *The number is how you meet them. $25 a month is how you stay.*
 3. **Reveal-page CTA on /[N].** Photo, name, three sentences, button. Per Section 0.
 4. **One drip email.** Subject *Your kid is waiting.* Body per Section 0.
 

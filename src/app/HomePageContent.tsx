@@ -207,7 +207,7 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
               comparing against big ones. One clause, biggest cheap
               lift from the 2026-07-16 conversion audit. */}
           <p className="text-lg md:text-xl text-[#FFF8F0]/80 mb-12 max-w-xl mx-auto leading-snug italic">
-            The shirt is how you meet them.<br />
+            The number is how you meet them.<br />
             $25 a month, about 83&cent; a day, is how you stay.
           </p>
 
@@ -660,7 +660,7 @@ function HomePageInner({ initialChildren }: { initialChildren: Child[] }) {
             Someone is waiting for you.
           </h2>
           <p className="text-[#999] mb-12 max-w-md mx-auto leading-relaxed">
-            A child in Africa with a name, a classroom, and a story that&rsquo;s just getting started. Your shirt is how you meet them.
+            A child in Africa with a name, a classroom, and a story that&rsquo;s just getting started. Your number is how you meet them.
           </p>
 
           <div className="flex justify-center">

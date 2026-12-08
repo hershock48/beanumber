@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
             product_data: {
               name: `${shirt.name} tee · ${item.size}`,
               description:
-                'The shirt is how you meet them. Open the bag, find the number, look it up, meet your kid.',
+                'The number is how you meet them. Open the bag, find it, look it up, meet your kid.',
             },
             unit_amount: SHIRT_PRICE * 100,
           },
@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
             product_data: {
               name: `${shirt.name} tee · ${item.size}`,
               description:
-                'The shirt is how you meet them. Open the bag, find the number, look it up, meet your kid.',
+                'The number is how you meet them. Open the bag, find it, look it up, meet your kid.',
             },
             unit_amount: SHIRT_PRICE * 100,
           },

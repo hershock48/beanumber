@@ -24,6 +24,7 @@ import {
   getChildByRecordId,
   getDonorByEmail,
   getDonorByStripeCustomerId,
+  getSponsorshipByStripeSubscriptionId,
   isNumberClaimedByOtherEmail,
 } from '@/lib/db/queries';
 import { legacyIdForShirtNumber } from '@/lib/claim-resolve';
@@ -33,6 +34,14 @@ import { submitPrintfulOrder } from '@/lib/printful/orders';
 import { GIFT_NOTE_FIELD, MONTHLY_NOTE, giftNoteNotesLine, sameNumberNote } from '@/lib/printful/orders-copy';
 import { customNumberNotesLine } from '@/lib/custom-numbers';
 import { numberLeaders } from '@/lib/shared-numbers';
+import {
+  HAND_NOTE,
+  HAND_NOTE_MONTHLY,
+  STAY_UPGRADE_ORDER_TYPE,
+  STAY_UPGRADE_SESSION_KEY,
+  stayUpgradeDrip,
+  stayUpgradeNoteUpdates,
+} from '@/lib/stay-upgrade';
 import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
@@ -1481,6 +1490,172 @@ async function refundLegacyShippingIfApplicable(
   }
 }
 
+/**
+ * The $25 a month, added from the confirmation page after a paid order
+ * (/api/shirts/add-stay; the rules are in src/lib/stay-upgrade.ts).
+ *
+ * It does what the cart's PATH A does for a monthly chosen at checkout:
+ * one Sponsorship row with no kid on it (core_model.md §0, no matching),
+ * carrying the subscription Stripe made. Then it marks the paid order's
+ * rows the way the cart would have, and moves the buyer onto the cart
+ * monthly follow-up emails.
+ *
+ * No donation row: nothing is charged today (the first $25 is 30 days
+ * out and arrives as an invoice). So the retry guard is the
+ * subscription id, not the donations table: one subscription, one
+ * Sponsorship row. The row marks and the email move are safe to run
+ * twice, and Kevin's note goes out only when the row was made.
+ *
+ * Nothing is sent to Printful. An order already handed to them keeps
+ * the slip it was sent with; our row's notes are what change, and the
+ * shipped email reads those.
+ */
+async function handleStayUpgradeCompleted(
+  session: Stripe.Checkout.Session,
+  stripe: Stripe,
+  payer: { email: string; name: string }
+): Promise<void> {
+  const shirtSessionId = session.metadata?.[STAY_UPGRADE_SESSION_KEY] || '';
+  const subscriptionId =
+    (typeof session.subscription === 'string' ? session.subscription : session.subscription?.id) || null;
+  const customerId =
+    (typeof session.customer === 'string' ? session.customer : session.customer?.id) || null;
+  const today = new Date().toISOString().split('T')[0];
+  const name = payer.name;
+
+  // The checkout ran on the order's existing Stripe customer, so the
+  // email is theirs. If the session came back without it, ask Stripe.
+  let email = payer.email;
+  if (!email && customerId) {
+    try {
+      const customer = await stripe.customers.retrieve(customerId);
+      if (!('deleted' in customer && customer.deleted)) email = (customer as Stripe.Customer).email || '';
+    } catch (e) {
+      console.warn('[WH] stay upgrade: customer lookup failed:', e);
+    }
+  }
+
+  const tellKevin = (subject: string, html: string) =>
+    sendEmail({ to: { email: 'kevin@beanumber.org', name: 'Kevin' }, subject, html })
+      .catch(e => console.error('[WH] stay upgrade: email to Kevin failed:', e));
+  const who = `<p><strong>Buyer:</strong> ${name || 'unknown'} (${email || 'no email'})<br/>
+<strong>Paid order:</strong> ${shirtSessionId || 'unknown'}<br/>
+<strong>Monthly checkout:</strong> ${session.id}<br/>
+<strong>Subscription:</strong> ${subscriptionId || 'none'}</p>`;
+
+  console.log('[WH] S2: stay upgrade, order=' + shirtSessionId + ', sub=' + subscriptionId);
+
+  if (!subscriptionId || !email) {
+    console.error('[WH] Stay upgrade completed without a subscription or an email. Session: ' + session.id);
+    await tellKevin(
+      'Monthly added after checkout needs manual setup',
+      `<p>A buyer said yes to the $25 a month on the confirmation page, but the completed checkout came back without ${!subscriptionId ? 'a Stripe subscription' : 'an email'}, so no sponsorship row was written.</p>${who}
+<p>Check the customer in Stripe and set the sponsorship up by hand.</p>`
+    );
+    return;
+  }
+
+  // 1. The Sponsorship row. Stripe retries: one subscription, one row.
+  let created = false;
+  let sponsorCode = '';
+  const existing = await getSponsorshipByStripeSubscriptionId(subscriptionId);
+  if (existing) {
+    console.log('[WH] Stay upgrade: sponsorship already exists for sub ' + subscriptionId + ', not writing a second.');
+  } else {
+    try {
+      sponsorCode = await generateUniqueSponsorCode();
+      const { recordId } = await createSponsorshipFromCartCheckout({
+        sponsorCode,
+        sponsorEmail: email,
+        sponsorName: name,
+        monthlyAmount: SHIRT_PRICE,
+        stripeSubscriptionId: subscriptionId,
+        sponsorshipStartDate: today,
+      });
+      // The Postgres bridge logs a failed write and returns nothing.
+      if (!recordId) throw new Error('the sponsorship row was not written');
+      created = true;
+      console.log('[WH] Created stay-upgrade Sponsorship row, code=' + sponsorCode + ', sub=' + subscriptionId);
+    } catch (err: any) {
+      console.error('[WH] Stay upgrade Sponsorship row create failed:', String(err?.message || err).slice(0, 200));
+      await tellKevin(
+        'Stay upgrade Sponsorship row failed to create (sub exists in Stripe)',
+        `<p>A buyer added the $25 a month after checkout and the Stripe subscription was created, but the sponsorship row failed to write.</p>${who}
+<p><strong>Error:</strong> ${err?.message || String(err)}</p>
+<p>Create the Sponsorship row manually with SponsorEmail=${email}, StripeSubscriptionID=${subscriptionId}, Status=Active, MonthlyAmount=${SHIRT_PRICE}.</p>`
+      );
+    }
+  }
+
+  // 2. Mark the paid order's rows as a cart monthly would have been
+  //    (which rows: stayUpgradeNoteUpdates). Already-marked rows are
+  //    left out, so a retry writes nothing.
+  let marked = 0;
+  let rowCount = 0;
+  if (shirtSessionId) {
+    try {
+      const rows = await db
+        .select({
+          id: fulfillments.id,
+          itemIndex: fulfillments.itemIndex,
+          productId: fulfillments.productId,
+          source: fulfillments.fulfillmentSource,
+          notes: fulfillments.notes,
+        })
+        .from(fulfillments)
+        .where(eq(fulfillments.stripeSessionId, shirtSessionId));
+      rowCount = rows.length;
+      for (const u of stayUpgradeNoteUpdates(rows)) {
+        await db.update(fulfillments).set({ notes: u.notes, updatedAt: new Date() }).where(eq(fulfillments.id, u.id));
+        marked++;
+      }
+      console.log(`[WH] Stay upgrade: marked ${marked} of ${rowCount} fulfillment row(s) for ${shirtSessionId}`);
+    } catch (err: any) {
+      console.error('[WH] Stay upgrade: marking fulfillment rows failed:', String(err?.message || err).slice(0, 200));
+    }
+  }
+
+  // 3. Follow-up emails: the cart monthly series, never the kid-page
+  //    sponsor one (stayUpgradeDrip). customer.subscription.created
+  //    leaves this buyer's series alone so the two cannot fight.
+  try {
+    const donor = await getDonorByEmail(email);
+    const move = stayUpgradeDrip(
+      { pipeline: donor?.dripPipeline, stage: donor?.dripStage, nextSend: donor?.dripNextSend },
+      today
+    );
+    if (donor && move) {
+      await mirrorToPostgres('stay-upgrade drip', () =>
+        mirrorDripFields({
+          email,
+          dripPipeline: move.pipeline,
+          dripStage: move.stage,
+          dripNextSend: new Date(`${move.nextSend}T00:00:00Z`),
+          // Keep the kid name / number the donor already carries.
+          dripChildName: donor.dripChildName ?? null,
+          dripShirtNumber: donor.dripShirtNumber ?? null,
+        })
+      );
+      console.log(`[WH] Stay upgrade: ${donor.dripPipeline || 'no series'} -> ${move.pipeline}, stage ${move.stage}, next ${move.nextSend}`);
+    }
+  } catch (err: any) {
+    console.error('[WH] Stay upgrade: drip move failed (non-fatal):', String(err?.message || err).slice(0, 200));
+  }
+
+  // 4. Tell Kevin, once.
+  if (created) {
+    await tellKevin(
+      `${name || email} added the $25 a month after checkout`,
+      `<p>A buyer who checked out without the monthly said yes on the confirmation page. The first $25 is charged 30 days from today.</p>${who}
+<p><strong>Sponsor code:</strong> ${sponsorCode}<br/>
+<strong>Order rows marked as monthly:</strong> ${marked} of ${rowCount}</p>
+<p>Nothing was changed at Printful. A piece already sent to them keeps the packing slip it was sent with, and the shipped email for a marked row thanks them as a sponsor.</p>`
+    );
+  }
+
+  console.log('[WH] Stay upgrade complete:', { sessionId: session.id, shirtSessionId, subscriptionId, created, marked });
+}
+
 // Handle successful checkout session
 async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) {
   console.log('[WH] S0: checkout', session.id, 'mode=' + session.mode, 'type=' + (session.metadata?.order_type || 'donation'));
@@ -1554,6 +1729,16 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       console.log(
         `[WH] No name resolved from any source for session ${session.id}; recorded as Anonymous.`
       );
+    }
+
+    // The $25 a month added after a paid order, from the confirmation
+    // page. It has its own handler and returns here, before the donor
+    // lookup and every branch below: there is no shipping, no piece and
+    // no payment today, and it must never fall through to the standard
+    // donation path at the bottom.
+    if (session.metadata?.order_type === STAY_UPGRADE_ORDER_TYPE) {
+      await handleStayUpgradeCompleted(session, stripeClient, { email, name });
+      return;
     }
     const organization = session.custom_fields?.find(f => f.key === 'organization')?.text?.value || '';
     const referralRaw = session.custom_fields?.find(f => f.key === 'referral')?.text?.value || '';
@@ -1738,7 +1923,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             // MONTHLY_NOTE only when Stripe actually made the subscription:
             // it turns the packing slip into the "already sponsoring" one.
             // A missing sub alerts Kevin below and gets the shirt-only slip.
-            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${monthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}${leader ? sameNumberNote(pieceName(leader.productId)) : ''}` : a.continueMonthly ? 'Cart item with monthly opt-in — match pending shipment' : 'Cart item — match pending shipment'}${a.source === 'printful' ? customNumberNotesLine(a.customNumber) : ''}${giftNote}`,
+            notes: `${session.metadata?.sold_in_person === 'true' ? '[Market — handed at booth] ' : ''}${a.source === 'printful' ? `Printful dropship${monthly && session.subscription ? ` ${MONTHLY_NOTE}` : ''}${leader ? sameNumberNote(pieceName(leader.productId)) : ''}` : a.continueMonthly ? HAND_NOTE_MONTHLY : HAND_NOTE}${a.source === 'printful' ? customNumberNotesLine(a.customNumber) : ''}${giftNote}`,
             // Idempotency: session + line-item index. Prevents Stripe
             // webhook retries from double-inserting the same cart row.
             stripeSessionId: session.id,
@@ -1823,7 +2008,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
         try {
           const sponsorCode = await generateUniqueSponsorCode();
           const monthlyAmount = SHIRT_PRICE * monthlyOptIns.length;
-          await createSponsorshipFromCartCheckout({
+          const { recordId } = await createSponsorshipFromCartCheckout({
             sponsorCode,
             sponsorEmail: email,
             sponsorName: name,
@@ -1831,6 +2016,9 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             stripeSubscriptionId: existingSubscriptionId,
             sponsorshipStartDate: donationDate,
           });
+          // The Postgres bridge logs a failed write and returns nothing, so
+          // without this check the alert below never went out.
+          if (!recordId) throw new Error('the sponsorship row was not written');
           console.log('[WH] Created cart Sponsorship row, code=' + sponsorCode + ', sub=' + existingSubscriptionId);
         } catch (err: any) {
           console.error('[WH] Cart Sponsorship row create failed:', String(err?.message || err).slice(0, 200));
@@ -3314,7 +3502,15 @@ export async function POST(request: NextRequest) {
           // The one preserve case: a NON-sponsorship sub landing on a donor
           // still in a shirt drip leaves that drip alone, because their
           // shirt journey is still the relevant one.
-          if (event.type === 'customer.subscription.created' && donorEmailMirror) {
+          //
+          // A monthly added after checkout (order_type 'stay_upgrade') is
+          // not touched here: handleStayUpgradeCompleted puts that buyer on
+          // the cart monthly series, whichever of the two events lands first.
+          if (
+            event.type === 'customer.subscription.created' &&
+            donorEmailMirror &&
+            subscription.metadata?.order_type !== STAY_UPGRADE_ORDER_TYPE
+          ) {
             const subMetaM = subscription.metadata || {};
             const isSponsorshipM = subMetaM.order_type === 'sponsorship';
             const targetPipelineM = isSponsorshipM ? 'sponsor_onboard' : 'monthly_donor';
