@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PRODUCTS } from '../src/lib/products';
-import { MOCKUP_PANEL, MOCKUP_PANEL_LIGHT_GARMENT, mockupLabels, mockupPanel, mockupPhoto } from '../src/lib/mockups';
+import { MOCKUP_PANEL, MOCKUP_PANEL_LIGHT_GARMENT, mockupDetail, mockupLabels, mockupPanel, mockupPhoto } from '../src/lib/mockups';
 
 // Every color of every product has a front and back photo, and the file is there.
 for (const p of PRODUCTS) {
@@ -19,6 +19,17 @@ assert.equal(mockupPhoto('nope', null, 'front'), null);
 assert.deepEqual(mockupLabels('hoodie'), ['Front', 'Back']);
 assert.deepEqual(mockupLabels('mug'), ['Globe side', 'Number side']);
 assert.deepEqual(mockupLabels('sticker'), ['Sticker', 'On a laptop']);
+
+// The Gold Edition shows its sleeve line in a third photo; nothing else has one.
+for (const p of PRODUCTS) {
+  const detail = mockupDetail(p.id);
+  if (p.id !== 'gold') {
+    assert.equal(detail, null, `${p.id} has a detail photo`);
+    continue;
+  }
+  assert.deepEqual(detail, { src: '/shirts/mockups/gold-sleeve.webp', label: 'Left sleeve' });
+  assert.ok(fs.existsSync(path.join(__dirname, '../public', detail.src)), `${detail.src} missing`);
+}
 
 // A white garment gets a grey panel; everything else sits on cream.
 assert.equal(mockupPanel('#ffffff'), MOCKUP_PANEL_LIGHT_GARMENT);

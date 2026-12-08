@@ -15,7 +15,7 @@
 import { useState } from 'react';
 import { useCart } from '@/components/CartContext';
 import { PRODUCTS, numberPlaceOf, type Product } from '@/lib/products';
-import { mockupLabels, mockupPanel, mockupPhoto } from '@/lib/mockups';
+import { mockupDetail, mockupLabels, mockupPanel, mockupPhoto } from '@/lib/mockups';
 import Image from 'next/image';
 
 function SeasonalCard({ product }: { product: Product }) {
@@ -49,6 +49,8 @@ function SeasonalCard({ product }: { product: Product }) {
   const dark = color.ink !== 'black';
   const front = mockupPhoto(product.id, color.name, 'front');
   const back = mockupPhoto(product.id, color.name, 'back');
+  // The Gold Edition's sleeve line, up close.
+  const detail = mockupDetail(product.id);
 
   return (
     <div className="flex flex-col md:flex-row gap-6 md:gap-14 items-center" id={product.id}>
@@ -74,6 +76,22 @@ function SeasonalCard({ product }: { product: Product }) {
                 <p className="text-xs text-[#999] mt-3 font-bold uppercase tracking-wider">{label}</p>
               </div>
             ))}
+            {detail && (
+              <div
+                className="col-span-2 p-2 sm:p-4 flex flex-col items-center border border-[#e8e0d4]"
+                style={{ backgroundColor: mockupPanel(color.hex) }}
+              >
+                <Image
+                  src={detail.src}
+                  alt={`${product.name} in ${color.name}, ${detail.label.toLowerCase()}`}
+                  width={900}
+                  height={900}
+                  sizes="(min-width: 768px) 50vw, 100vw"
+                  className="w-full h-auto select-none"
+                />
+                <p className="text-xs text-[#999] mt-3 font-bold uppercase tracking-wider">{detail.label}</p>
+              </div>
+            )}
           </div>
         ) : (
         <div

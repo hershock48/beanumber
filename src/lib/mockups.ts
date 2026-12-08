@@ -14,6 +14,10 @@
  * The mug's "front" is the globe side and its "back" the number side. The
  * sticker's "back" is the sticker on a laptop, since it has no back.
  *
+ * The Gold Edition has a third photo, gold-sleeve.webp: its left-side
+ * mockup cropped to the sleeve, because the sleeve line is what sets it
+ * apart and the front and back barely show it (mockupDetail).
+ *
  * Tees: /shirts/mockups/{productId}-{side}.webp (one color per product).
  * Everything else: /shirts/mockups/{productId}-{color-slug}-{side}.webp.
  */
@@ -55,6 +59,16 @@ export function mockupLabels(productId: string): readonly [string, string] {
   if (productId === 'mug') return ['Globe side', 'Number side'];
   if (productId === 'sticker') return ['Sticker', 'On a laptop'];
   return ['Front', 'Back'];
+}
+
+/** A third photo under the pair, for a detail the front and back miss. */
+const DETAIL: Record<string, { file: string; label: string }> = {
+  gold: { file: 'gold-sleeve', label: 'Left sleeve' },
+};
+
+export function mockupDetail(productId: string): { src: string; label: string } | null {
+  const d = DETAIL[productId];
+  return d ? { src: `/shirts/mockups/${d.file}.webp`, label: d.label } : null;
 }
 
 /** The cream panel the photos sit on. */
