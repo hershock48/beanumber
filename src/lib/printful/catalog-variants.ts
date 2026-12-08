@@ -1,6 +1,7 @@
 /**
  * Printful catalog variant ids, generated 2026-09-14 (long sleeve
- * regenerated 2026-12-03 for the Gildan 2400) from the public
+ * regenerated 2026-12-03 for the Gildan 2400; Light Pink, Light Blue
+ * and Sand added to the hoodie, crewneck and long sleeve 2026-12-08) from the public
  * catalog API (GET https://api.printful.com/products/{id}). One entry
  * per garment, keyed by color name then size. Regenerate with the
  * snippet in docs/printful.md when a color is added.
@@ -17,6 +18,9 @@ export const PRINTFUL_VARIANTS: Record<string, { productId: number; model: strin
       "Navy": { hex: "#131928", sizes: { "S": 5594, "M": 5595, "L": 5596, "XL": 5597, "2XL": 5598 } },
       "Sport Grey": { hex: "#9b969c", sizes: { "S": 5610, "M": 5611, "L": 5612, "XL": 5613, "2XL": 5614 } },
       "Forest Green": { hex: "#222E1F", sizes: { "S": 20570, "M": 20571, "L": 20572, "XL": 20573, "2XL": 20574 } },
+      "Light Pink": { hex: "#f3d4e3", sizes: { "S": 10849, "M": 10850, "L": 10851, "XL": 10852, "2XL": 10853 } },
+      "Light Blue": { hex: "#a1c5e1", sizes: { "S": 10841, "M": 10842, "L": 10843, "XL": 10844, "2XL": 10845 } },
+      "Sand": { hex: "#e7d3b3", sizes: { "S": 12997, "M": 12998, "L": 12999, "XL": 13000, "2XL": 13001 } },
     },
   },
   longSleeve: {
@@ -27,6 +31,9 @@ export const PRINTFUL_VARIANTS: Record<string, { productId: number; model: strin
       "Navy": { hex: "#152438", sizes: { "S": 3544, "M": 3545, "L": 3546, "XL": 3547, "2XL": 3548 } },
       "Forest Green": { hex: "#213b21", sizes: { "S": 3488, "M": 3489, "L": 3490, "XL": 3491, "2XL": 3492 } },
       "White": { hex: "#ffffff", sizes: { "S": 3448, "M": 3449, "L": 3450, "XL": 3451, "2XL": 3452 } },
+      "Light Pink": { hex: "#f7b4ce", sizes: { "S": 3512, "M": 3513, "L": 3514, "XL": 3515, "2XL": 3516 } },
+      "Light Blue": { hex: "#9dbfe2", sizes: { "S": 3504, "M": 3505, "L": 3506, "XL": 3507, "2XL": 3508 } },
+      "Sand": { hex: "#d1bfa4", sizes: { "S": 3584, "M": 3585, "L": 3586, "XL": 3587, "2XL": 3588 } },
     },
   },
   // Tees (added 2026-12-03). Keyed by Printful's color name; products.ts
@@ -61,6 +68,9 @@ export const PRINTFUL_VARIANTS: Record<string, { productId: number; model: strin
       "Navy": { hex: "#050c1d", sizes: { "S": 5498, "M": 5499, "L": 5500, "XL": 5501, "2XL": 5502 } },
       "Forest Green": { hex: "#1A3626", sizes: { "S": 18763, "M": 18764, "L": 18765, "XL": 18766, "2XL": 18767 } },
       "Sport Grey": { hex: "#ccccce", sizes: { "S": 5514, "M": 5515, "L": 5516, "XL": 5517, "2XL": 5518 } },
+      "Light Pink": { hex: "#f3d4e3", sizes: { "S": 7868, "M": 7869, "L": 7870, "XL": 7871, "2XL": 7872 } },
+      "Light Blue": { hex: "#a1c5e1", sizes: { "S": 7860, "M": 7861, "L": 7862, "XL": 7863, "2XL": 7864 } },
+      "Sand": { hex: "#e7d3b3", sizes: { "S": 16876, "M": 16877, "L": 16878, "XL": 16879, "2XL": 16880 } },
     },
   },
   // Kids pieces and gifts (added 2026-12-04, same public catalog API).
