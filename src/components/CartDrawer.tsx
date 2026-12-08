@@ -1,12 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import { useCart } from './CartContext';
 import { clearHeldCheckout, readHeldCheckout, saveHeldCheckout } from '@/lib/checkout-hold-client';
 import { CUSTOM_NUMBER_PREMIUM, canPickNumber } from '@/lib/custom-numbers';
 import { getProduct } from '@/lib/products';
 import { cartLeaders } from '@/lib/shared-numbers';
 import { pieceName } from '@/lib/printful/shipped-email';
+import { giftIdeas } from '@/lib/gift-ideas';
+import { MOCKUP_PANEL, mockupPhoto } from '@/lib/mockups';
 import { NumberPicker } from './NumberPicker';
 
 /** "Onyx shirt", "hoodie", "mug": the piece a sticker follows, as the cart names it. */
@@ -18,6 +21,7 @@ function leaderLabel(item: { shirtId: string; shirtName: string }): string {
 export function CartDrawer() {
   const {
     items,
+    addItem,
     removeItem,
     toggleMonthly,
     setCustomNumber,
@@ -37,6 +41,13 @@ export function CartDrawer() {
     promo,
   } = useCart();
   const leaders = cartLeaders(items);
+  // Gifts the cart offers above the total (src/lib/gift-ideas.ts).
+  const gifts = giftIdeas(items.map(i => i.shirtId));
+  // A sticker added now would carry another piece's number, or its own.
+  const stickerLeaderAt = cartLeaders([...items, { shirtId: 'sticker' }])[items.length];
+  const stickerLeader = stickerLeaderAt != null ? items[stickerLeaderAt] : null;
+  // "Shirts" until the cart holds something that is not one.
+  const allShirts = items.every(i => pieceName(i.shirtId) === 'shirt');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Codeable-by-the-user input for the &ldquo;Have a code?&rdquo; fallback
@@ -121,19 +132,19 @@ export function CartDrawer() {
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/40 z-40 transition-opacity"
+        className="fixed inset-0 bg-black/40 z-[75] transition-opacity"
         onClick={() => setIsOpen(false)}
       />
 
       {/* Drawer */}
-      <div className="fixed top-0 right-0 h-full w-full max-w-md bg-[#FFF8F0] shadow-2xl z-50 flex flex-col">
+      <div className="fixed top-0 right-0 h-full w-full max-w-md bg-[#FFF8F0] shadow-2xl z-[80] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-5 border-b border-[#e8e0d4]">
           <h2
             className="text-xl text-[#0d0d0d]"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
-            Your shirts ({itemCount})
+            {allShirts ? 'Your shirts' : 'Your order'} ({itemCount})
           </h2>
           <button
             onClick={() => setIsOpen(false)}
@@ -238,6 +249,54 @@ export function CartDrawer() {
             </div>
             );
           })}
+
+          {/* Add a gift: one tap, no size to pick. */}
+          {gifts.length > 0 && (
+            <div className="pt-2">
+              <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.2em] mb-2">Add a gift</p>
+              <div className="space-y-2">
+                {gifts.map(gift => {
+                  const color = gift.colors[0];
+                  const photo = mockupPhoto(gift.id, color.name, 'front');
+                  return (
+                    <div key={gift.id} className="flex items-center gap-3 border border-[#e8e0d4] bg-white p-2.5">
+                      <div className="w-12 h-12 flex-shrink-0 flex items-center justify-center" style={{ backgroundColor: MOCKUP_PANEL }}>
+                        {photo && <Image src={photo} alt="" width={96} height={96} className="w-full h-auto select-none" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-[#0d0d0d]">
+                          {gift.name}
+                          <span className="font-normal text-[#777] ml-1.5">${gift.price}</span>
+                        </p>
+                        <p className="text-xs text-[#777]">
+                          {gift.garment === 'sticker' && stickerLeader
+                            ? `Same number as your ${leaderLabel(stickerLeader)}.`
+                            : 'Its own number, its own kid.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addItem({
+                            shirtId: gift.id,
+                            shirtName: gift.name,
+                            color: color.name,
+                            size: gift.sizes[0],
+                            continueMonthly: false,
+                            price: gift.price,
+                          })
+                        }
+                        className="flex-shrink-0 px-3 py-1.5 text-xs font-bold uppercase tracking-wider border border-[#0d0d0d] text-[#0d0d0d] hover:bg-[#0d0d0d] hover:text-white transition-colors cursor-pointer"
+                        aria-label={`Add the ${pieceName(gift.id)} to your order`}
+                      >
+                        Add
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer */}
@@ -246,7 +305,7 @@ export function CartDrawer() {
             {/* Summary */}
             <div className="space-y-1">
               <div className="flex justify-between text-sm">
-                <span className="text-[#777]">{itemCount} shirt{itemCount !== 1 ? 's' : ''}</span>
+                <span className="text-[#777]">{itemCount} {allShirts ? 'shirt' : 'piece'}{itemCount !== 1 ? 's' : ''}</span>
                 <span className="font-semibold text-[#0d0d0d]">${totalOneTime - pickedCount * CUSTOM_NUMBER_PREMIUM}</span>
               </div>
               {pickedCount > 0 && (
