@@ -308,16 +308,16 @@ export const PRODUCTS: Product[] = [
   },
 
   // ── Kids (2026-12-04) ─────────────────────────────────────────
-  // PLACEHOLDER prices, all four. Printful base plus the $5.95 back
+  // Prices set by Kevin 2026-12-07 (were 42, 38, 28, 28, which left $2 to $7). Printful base plus the $5.95 back
   // print plus US shipping from about $5 to $8 each, before the
-  // donation. Kevin to set. Hidden until he does and the mockups exist.
+  // donation. Hidden until he turns them on.
   {
     // Gildan 18500B: lands at about $34 (base $19.72, back $5.95, shipping $8.29).
     id: 'youth-hoodie',
     name: 'Youth hoodie',
     design: 'Youth Hoodie',
     garment: 'youth-hoodie',
-    price: 42,
+    price: 45,
     description: SEASONAL_DESCRIPTION,
     sizes: printfulSizes('youthHoodie', youth),
     colors: printfulColorsAs(
@@ -344,7 +344,7 @@ export const PRODUCTS: Product[] = [
     name: 'Youth crewneck',
     design: 'Youth Crewneck',
     garment: 'youth-crewneck',
-    price: 38,
+    price: 40,
     description: SEASONAL_DESCRIPTION,
     sizes: printfulSizes('youthCrewneck', youth),
     colors: printfulColorsAs(
@@ -365,7 +365,7 @@ export const PRODUCTS: Product[] = [
     name: 'Toddler tee',
     design: 'Toddler Tee',
     garment: 'toddler-tee',
-    price: 28,
+    price: 30,
     description: `A soft little tee, printed to order with a unique number on the back. ${meetLine}`,
     sizes: printfulSizes('toddlerTee'),
     colors: printfulColorsAs('toddlerTee', {
@@ -386,7 +386,7 @@ export const PRODUCTS: Product[] = [
     name: 'Baby one-piece',
     design: 'Baby One-Piece',
     garment: 'baby-bodysuit',
-    price: 28,
+    price: 30,
     description: `A short-sleeve one-piece, printed to order with a unique number on the back. ${meetLine}`,
     sizes: printfulSizes('babyBodysuit'),
     colors: printfulColorsAs('babyBodysuit', {
