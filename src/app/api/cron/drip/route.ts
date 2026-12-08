@@ -264,7 +264,7 @@ function shirtNurtureEmail(
         html: wrapEmail(`
           <p style="margin-top: 0;">Hey ${firstName},</p>
           <p>I&rsquo;ll stop showing up in your inbox after this one.</p>
-          <p>The shirt is how you found us. The number is how you met ${multi ? `your kids` : `your kid`}. Sponsorship, if you go that route, is how you stay in their life: you get a penpal, monthly photos, report cards, and campus updates. $25/month, cancel anytime, and you&rsquo;d be welcome.</p>
+          <p>The shirt is how you found us. The number is how you met ${multi ? `your kids` : `your kid`}. Sponsorship, if you go that route, is how you stay in their life: you can write to ${multi ? `your kids` : `your kid`} and see their handwritten replies, and you get monthly photos, report cards, and campus updates. $25/month, cancel anytime, and you&rsquo;d be welcome.</p>
           <p style="text-align: center; margin: 24px 0;">
             <a href="${sponsorUrl}" style="display: inline-block; background: #D4A843; color: #0d0d0d; font-weight: bold; text-decoration: none; padding: 14px 32px; font-size: 15px; letter-spacing: 0.05em;">START A SPONSORSHIP</a>
           </p>
