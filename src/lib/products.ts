@@ -18,9 +18,9 @@
  * Checkout (create-cart-checkout) validates every cart line against
  * this file, and prices come from here, never from the client.
  *
- * PLACEHOLDER decisions, flagged for Kevin (2026-09-14): the seasonal
- * prices, the color list, and `available` on both seasonal pieces.
- * They ship hidden (available: false) until he rules.
+ * Kevin turned all 13 Printful pieces on, at the prices below, on
+ * 2026-12-07. The colorway tees still come from his press
+ * (TEES_VIA_PRINTFUL is off).
  */
 
 import { PRINTFUL_VARIANTS } from './printful/catalog-variants';
@@ -201,7 +201,7 @@ export const PRODUCTS: Product[] = [
     // gold, plus "Every Number has a name." on the left sleeve. Printed to
     // order whatever TEES_VIA_PRINTFUL says. Adult sizes only: the youth
     // tee is a different garment with a smaller sleeve.
-    // PLACEHOLDER price: lands at about $23 from Printful (Gildan 5000
+    // Price OK'd by Kevin 2026-12-07. Lands at about $23 from Printful (Gildan 5000
     // black $9.44, back print $5.95, left sleeve $2.49, US shipping from
     // $4.95). Kevin to confirm. Hidden until he does.
     id: 'gold',
@@ -216,14 +216,14 @@ export const PRODUCTS: Product[] = [
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.tee.productId,
     sleevePrint: 'tagline',
-    available: false,
+    available: true,
   },
   {
     // The Gold Edition long sleeve (Kevin, 2026-12-07): the Gold Edition
     // on the Gildan 2400. Black, every print in gold, the plain globe on
     // the front like the tee (not the drop's ornament globe), and the
     // tagline on the left sleeve.
-    // PLACEHOLDER price: lands at about $32 from Printful (base $15.09,
+    // Price OK'd by Kevin 2026-12-07. Lands at about $32 from Printful (base $15.09,
     // back print $5.95, left sleeve $5.95, US shipping from $4.95; 2XL
     // $2 more). Kevin to confirm. Hidden until he does.
     id: 'gold-long-sleeve',
@@ -238,7 +238,7 @@ export const PRODUCTS: Product[] = [
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.longSleeve.productId,
     sleevePrint: 'tagline',
-    available: false,
+    available: true,
   },
   {
     id: 'long-sleeve',
@@ -246,7 +246,7 @@ export const PRODUCTS: Product[] = [
     design: 'Long Sleeve',
     garment: 'long-sleeve',
     // Gildan 2400 (switched from the Bella+Canvas 3501 on 2026-12-03).
-    // PLACEHOLDER price: lands at about $26 from Printful (base $15.09,
+    // Price OK'd by Kevin 2026-12-07. Lands at about $26 from Printful (base $15.09,
     // back print $5.95, US shipping from $4.95). Kevin to confirm.
     price: 38,
     description: SEASONAL_DESCRIPTION,
@@ -260,14 +260,14 @@ export const PRODUCTS: Product[] = [
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.longSleeve.productId,
     frontDesign: 'ornament',
-    available: false,
+    available: true,
   },
   {
     id: 'hoodie',
     name: 'Hoodie',
     design: 'Hoodie',
     garment: 'hoodie',
-    // PLACEHOLDER price: lands at about $36 from Printful (base $22.63,
+    // Price OK'd by Kevin 2026-12-07. Lands at about $36 from Printful (base $22.63,
     // back print $5.95, US shipping $7.19). Kevin to confirm.
     price: 50,
     description: SEASONAL_DESCRIPTION,
@@ -281,11 +281,11 @@ export const PRODUCTS: Product[] = [
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.hoodie.productId,
     frontDesign: 'ornament',
-    available: false,
+    available: true,
   },
   {
     // Crewneck sweatshirt (2026-12-04), Gildan 18000 in the hoodie's colors.
-    // PLACEHOLDER price: lands at about $32 from Printful (base $19.17,
+    // Price OK'd by Kevin 2026-12-07. Lands at about $32 from Printful (base $19.17,
     // back print $5.95, US shipping about $7). Kevin to confirm. Hidden
     // until he does and the Printful mockups are made.
     id: 'crewneck',
@@ -304,7 +304,7 @@ export const PRODUCTS: Product[] = [
     fulfillment: 'printful',
     printfulProductId: PRINTFUL_VARIANTS.crewneck.productId,
     frontDesign: 'ornament',
-    available: false,
+    available: true,
   },
 
   // ── Kids (2026-12-04) ─────────────────────────────────────────
@@ -336,7 +336,7 @@ export const PRODUCTS: Product[] = [
     frontDesign: 'ornament',
     shelf: 'kids',
     detail: `Youth XS to XL · ${SHIPS}`,
-    available: false,
+    available: true,
   },
   {
     // Gildan 18000B: lands at about $31 (base $17.64, back $5.95, shipping about $7).
@@ -357,7 +357,7 @@ export const PRODUCTS: Product[] = [
     frontDesign: 'ornament',
     shelf: 'kids',
     detail: `Youth XS to XL · ${SHIPS}`,
-    available: false,
+    available: true,
   },
   {
     // Bella+Canvas 3001T: lands at about $24 (base $13.00, back $5.95, shipping about $5).
@@ -378,7 +378,7 @@ export const PRODUCTS: Product[] = [
     printfulProductId: PRINTFUL_VARIANTS.toddlerTee.productId,
     shelf: 'kids',
     detail: `2T to 5T · ${SHIPS}`,
-    available: false,
+    available: true,
   },
   {
     // Bella+Canvas 100B: lands at about $25 (base $13.79, back $5.95, shipping about $5).
@@ -399,13 +399,13 @@ export const PRODUCTS: Product[] = [
     printfulProductId: PRINTFUL_VARIANTS.babyBodysuit.productId,
     shelf: 'kids',
     detail: `3 to 18 months · ${SHIPS}`,
-    available: false,
+    available: true,
   },
 
   // ── Gifts (2026-12-04) ────────────────────────────────────────
   // Each carries its own number, like every piece, except a sticker
   // bought with another piece: that one carries the piece's number
-  // (src/lib/shared-numbers.ts). PLACEHOLDER prices.
+  // (src/lib/shared-numbers.ts). Prices OK'd by Kevin 2026-12-07.
   // Every cart line ships as its own Printful order, so each pays its
   // own shipping: a sticker or mug added to a hoodie order does not
   // ride in the hoodie's box. Kevin to set prices with that in mind.
@@ -423,7 +423,7 @@ export const PRODUCTS: Product[] = [
     printfulProductId: PRINTFUL_VARIANTS.ornament.productId,
     shelf: 'gifts',
     detail: `Round, metal, ready to hang · ${SHIPS}`,
-    available: false,
+    available: true,
   },
   {
     // Econscious EC8000: lands at about $27 (base $15.87, back $5.95, shipping about $5).
@@ -439,7 +439,7 @@ export const PRODUCTS: Product[] = [
     printfulProductId: PRINTFUL_VARIANTS.tote.productId,
     shelf: 'gifts',
     detail: `Organic cotton · ${SHIPS}`,
-    available: false,
+    available: true,
   },
   {
     // White Glossy Mug 11oz: lands at about $14 (base $6.07, shipping about $8).
@@ -455,7 +455,7 @@ export const PRODUCTS: Product[] = [
     printfulProductId: PRINTFUL_VARIANTS.mug.productId,
     shelf: 'gifts',
     detail: `11 oz, dishwasher and microwave safe · ${SHIPS}`,
-    available: false,
+    available: true,
   },
   {
     // Kiss-Cut Sticker 3x3: lands at about $6 (base $2.34, shipping about $4).
@@ -471,7 +471,7 @@ export const PRODUCTS: Product[] = [
     printfulProductId: PRINTFUL_VARIANTS.sticker.productId,
     shelf: 'gifts',
     detail: `3 x 3 in · ${SHIPS}`,
-    available: false,
+    available: true,
   },
 ];
 

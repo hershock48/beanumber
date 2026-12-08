@@ -141,7 +141,7 @@ assert.ok(gold, 'Gold Edition exists');
 assert.equal(gold.garment, 'tee');
 assert.equal(gold.fulfillment, 'printful');
 assert.equal(gold.sleevePrint, 'tagline');
-assert.equal(gold.available, false); // hidden until Kevin sets the price
+assert.equal(gold.available, true); // on sale (Kevin, 2026-12-07)
 for (const c of gold.colors) {
   assert.equal(c.ink, 'gold');
   for (const z of gold.sizes) assert.equal(typeof c.printfulVariants?.[z], 'number', z);
@@ -158,7 +158,7 @@ assert.match(backPlacementUrl(318, 'white', BACK_AREAS['crew-s']), /\/print\/bac
 assert.equal(parseBackArea('crew-s')?.h, 15.3);
 const crew = PRODUCTS.find(p => p.id === 'crewneck');
 assert.ok(crew, 'crewneck exists');
-assert.equal(crew.available, false);
+assert.equal(crew.available, true); // on sale (Kevin, 2026-12-07)
 assert.equal(crew.fulfillment, 'printful');
 for (const c of crew.colors) for (const z of crew.sizes) assert.equal(typeof c.printfulVariants?.[z], 'number', `${c.name} ${z}`);
 
@@ -173,7 +173,7 @@ assert.equal(goldLs.fulfillment, 'printful');
 assert.equal(goldLs.printfulProductId, 57);
 assert.equal(goldLs.sleevePrint, 'tagline');
 assert.equal(goldLs.frontDesign, undefined); // the plain globe, like the tee
-assert.equal(goldLs.available, false); // hidden until Kevin sets the price
+assert.equal(goldLs.available, true); // on sale (Kevin, 2026-12-07)
 assert.deepEqual(goldLs.colors.map(c => c.name), ['Black']);
 for (const c of goldLs.colors) {
   assert.equal(c.ink, 'gold');
