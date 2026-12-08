@@ -123,7 +123,9 @@ export async function POST(request: NextRequest) {
         // pool instead of sitting on the "printing" page forever. Failed
         // and on-hold keep theirs: Retry prints the same number.
         // A reorder keeps its number on the row: it was never from the
-        // pool, and a Retry must print that number, not the next one.
+        // pool, and it stays the buyer's. A canceled reorder is over (a
+        // canceled row has no Retry): Kevin refunds, and the sponsor can
+        // order again from the card, which makes a new row.
         const freeNumber = status === 'canceled' && row.orderNumber != null && !row.shippedAt && !reorder;
         // A sticker and the piece it follows carry one number. When one
         // of the two is canceled the other still has it, so the number

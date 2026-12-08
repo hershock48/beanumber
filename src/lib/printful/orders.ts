@@ -65,9 +65,12 @@ export async function submitPrintfulOrder(fulfillmentId: string): Promise<Submit
     // would put a stranger's kid on their shirt.
     const reorder = notesSayReorder(row.notes);
     if (reorder && row.orderNumber == null) {
-      throw new Error('Reorder row has no number on it. Set the number the buyer already holds, then retry.');
+      throw new Error('Reorder row has no number on it, so it was not sent. The number the buyer holds has to be written on the row in the database before a retry.');
     }
-    const shirtNumber = await assignNumberToFulfillment(fulfillmentId);
+    // A row that already has its number keeps it. Going through the
+    // assignment would return the same number, but only after asking
+    // for an Active batch, which a reorder or a retry does not need.
+    const shirtNumber = row.orderNumber ?? (await assignNumberToFulfillment(fulfillmentId));
     // A picked number someone else got first: the piece still ships on
     // the next number, and Kevin refunds the premium. Only on the call
     // that assigned it, so a retry never asks for a second refund.
