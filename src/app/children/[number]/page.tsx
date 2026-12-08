@@ -67,6 +67,7 @@ import {
   getDonorByStripeCustomerId,
   getSotmHistoryForChild,
   getNoteThreadForSponsorAndChild,
+  numberHolding,
   type SotmHistoryEntry,
   type NoteThreadEntry,
 } from '@/lib/db/queries';
@@ -75,6 +76,7 @@ import { SendNoteComposer } from './SendNoteComposer';
 import { NotesThread } from './NotesThread';
 import { PenpalBox } from './PenpalBox';
 import { ReorderShirtCard } from './ReorderShirtCard';
+import { canReorderNumber } from '@/lib/reorder-number';
 import {
   getViewerWriteStatus,
   hasSentChristmasCard,
@@ -1443,6 +1445,25 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
   // notes fetch can be included as a fourth peer.
   const viewerEmailForThread = await getViewerEmail();
 
+  // The reorder card is for whoever HOLDS this number. A sponsor who
+  // holds a different number, or a co-sponsor of a kid whose number is
+  // someone else's, does not get it here (src/lib/reorder-number.ts;
+  // the route checks again before any charge). A failed read hides the
+  // card: no card is better than one that takes an order it will refuse.
+  let viewerCanReorder = false;
+  if (child.viewer_is_sponsor && viewerEmailForThread && !isNaN(num)) {
+    try {
+      const holding = await numberHolding(viewerEmailForThread, num);
+      viewerCanReorder = canReorderNumber({
+        pageNumber: num,
+        heldByViewer: holding.held,
+        claimedByOther: holding.claimedByOther,
+      });
+    } catch (err) {
+      console.warn('[kid page] reorder check failed:', err);
+    }
+  }
+
   // Christmas card box (ChristmasGiftCard): the holder or a sponsor of
   // this number writes the kid a card; signed-out visitors get a
   // sign-in link; anyone signed in for a different number gets none.
@@ -2507,6 +2528,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             reorder is a perk that appears once they're monthly. */}
         {!child.departed_at &&
           child.viewer_is_sponsor &&
+          viewerCanReorder &&
           child.sponsor_code && (
             <ReorderShirtCard
               firstName={firstName}

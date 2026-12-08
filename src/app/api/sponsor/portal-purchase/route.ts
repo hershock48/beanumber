@@ -27,6 +27,7 @@ import {
   getChildByRecordId,
   getDonorByEmail,
   getSponsorshipBySponsorCode,
+  numberHolding,
 } from '@/lib/db/queries';
 import { getProduct, isPurchasable } from '@/lib/products';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
@@ -55,9 +56,20 @@ const purchaseSchema = z.object({
   returnTo: z.string().min(1).max(128).optional(),
 });
 
-async function verifySession(sponsorCode: string): Promise<boolean> {
+/**
+ * The posted row must be the signed-in person's. Either it is the row
+ * their session was made with, or it carries their email. The second
+ * half matters for anyone with more than one sponsorship row (18 people
+ * on 2026-12-08): the kid page posts the row that matches their email,
+ * which is often not the row in the cookie, and the old code-only check
+ * turned every one of those reorders away with "Unauthorized".
+ */
+async function ownsRow(sponsorCode: string, rowEmail: string | null | undefined): Promise<boolean> {
   const session = await readSponsorSession();
-  return session !== null && session.sponsorCode === sponsorCode;
+  if (!session) return false;
+  if (session.sponsorCode && session.sponsorCode === sponsorCode) return true;
+  const mine = (session.email || '').trim().toLowerCase();
+  return mine !== '' && mine === (rowEmail || '').trim().toLowerCase();
 }
 
 async function getStripe() {
@@ -81,7 +93,8 @@ export async function POST(request: NextRequest) {
     }
     const { sponsorCode, shirtId, size, color, returnTo, shirtNumber: shownNumber } = parsed.data;
 
-    if (!(await verifySession(sponsorCode))) {
+    // Nobody without a session gets as far as a lookup.
+    if (!(await readSponsorSession())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -99,8 +112,10 @@ export async function POST(request: NextRequest) {
     // 1. Look up the sponsorship row to check Active status + grab the
     //    kid linkage and sponsor identity.
     const sponsorship = await getSponsorshipBySponsorCode(sponsorCode);
-    if (!sponsorship) {
-      return NextResponse.json({ error: 'Sponsorship not found' }, { status: 404 });
+    // Same answer for "no such row" and "not your row", so a code
+    // cannot be tested from outside.
+    if (!sponsorship || !(await ownsRow(sponsorCode, sponsorship.sponsorEmail))) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     // Active + Holder both qualify — an unconverted shirt-holder can
     // reorder another shirt with their Number too (Kevin's 2026-07-10
@@ -142,17 +157,26 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    // The number is the one the sponsor HOLDS, not the kid's own number
-    // (see reorder-number.ts). The two differ for every number past the
-    // first run.
-    const pick = reorderNumber({ claimed, childNumber: child.shirtNumber, shown: shownNumber });
+    // The number is one the buyer HOLDS, read across all of their rows,
+    // never the kid's own number when a claim exists anywhere and never
+    // a number someone else holds (see reorder-number.ts).
+    const holding = await numberHolding(sponsorEmail, child.shirtNumber);
+    const pick = reorderNumber({
+      claimed,
+      heldByBuyer: holding.held,
+      childNumber: child.shirtNumber,
+      childNumberClaimedByOther: holding.claimedByOther,
+      shown: shownNumber,
+    });
     if (!pick.ok) {
       return NextResponse.json(
         {
           error:
             pick.reason === 'mismatch'
               ? `Your number is #${pick.held}. Open that number's page to order another shirt with it.`
-              : 'We could not find the number on your sponsorship. Write to us and we will sort it out.',
+              : pick.reason === 'not-holder'
+                ? 'Another shirt with this number is for the person who holds it. If that is you, write to us and we will sort it out.'
+                : 'We could not find the number on your sponsorship. Write to us and we will sort it out.',
         },
         { status: 400 }
       );
