@@ -283,6 +283,16 @@ function ShippingConfirmation({
           <Step num="II">{copy.steps[1]}</Step>
           <Step num="III">{copy.steps[2]}</Step>
         </div>
+        {/* A gift takes about two weeks to make. The card is something
+            to hand over in the meantime (/gift/card). It shows no number. */}
+        {!note && (
+          <p className="mt-5 pt-4 border-t border-[#e8e0d4] text-sm text-[#555] leading-relaxed">
+            Is it a gift?{' '}
+            <Link href="/gift/card" className="font-semibold text-[#0d0d0d] underline underline-offset-2">
+              Print a card to hand over while it is being made.
+            </Link>
+          </p>
+        )}
       </div>
 
       {note && (

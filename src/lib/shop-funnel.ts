@@ -67,6 +67,18 @@ export function homeLines(counts: EventCounts): FunnelLine[] {
   ];
 }
 
+/** The printable gift card (/gift/card): how many opened it and how many pressed Print. */
+export function giftCardLines(counts: EventCounts): FunnelLine[] {
+  const of = (e: ShopEvent): EventCount => counts[e] ?? { times: 0, people: 0, withMonthly: 0 };
+  const opened = of('gift_card_view').people;
+  const printed = of('gift_card_print').people;
+  const s = share(printed, opened);
+  return [
+    { label: 'Opened the gift card', value: `${opened}` },
+    { label: 'Pressed Print', value: `${printed}`, note: s ? `${s} of those who opened it` : undefined },
+  ];
+}
+
 /** Which home page button sent people to the shop, busiest first, in plain names. */
 export function spotLines(spots: SpotCount[]): FunnelLine[] {
   return [...spots]

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { HOME_SPOTS, funnelLines, homeLines, spotLines } from '../src/lib/shop-funnel';
+import { HOME_SPOTS, funnelLines, giftCardLines, homeLines, spotLines } from '../src/lib/shop-funnel';
 import { SHOP_EVENTS } from '../src/lib/track';
 
 // The steps the shop sends are the steps the readout knows.
@@ -14,7 +14,25 @@ assert.deepEqual([...SHOP_EVENTS], [
   'home_view',
   'home_shop_click',
   'home_number_find',
+  'gift_card_view',
+  'gift_card_print',
 ]);
+
+// The gift card: opened, and the share that pressed Print.
+assert.deepEqual(giftCardLines({}), [
+  { label: 'Opened the gift card', value: '0' },
+  { label: 'Pressed Print', value: '0', note: undefined },
+]);
+assert.deepEqual(
+  giftCardLines({
+    gift_card_view: { times: 30, people: 20, withMonthly: 0 },
+    gift_card_print: { times: 6, people: 5, withMonthly: 0 },
+  }),
+  [
+    { label: 'Opened the gift card', value: '20' },
+    { label: 'Pressed Print', value: '5', note: '25% of those who opened it' },
+  ]
+);
 
 // The home page: visits, the share that went on to the shop, and numbers looked up.
 assert.ok(homeLines({}).every(l => l.note === undefined));

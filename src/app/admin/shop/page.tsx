@@ -13,7 +13,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getAdminRole } from '@/lib/admin-session';
-import { funnelLines, homeLines, spotLines, type EventCounts, type FunnelLine, type SpotCount } from '@/lib/shop-funnel';
+import { funnelLines, giftCardLines, homeLines, spotLines, type EventCounts, type FunnelLine, type SpotCount } from '@/lib/shop-funnel';
 import { homeSpotsSince, shopCountsSince } from '@/lib/shop-funnel-query';
 import { AdminShell } from '../_components/AdminShell';
 
@@ -114,6 +114,15 @@ export default async function AdminShopPage() {
                 <CountsTable first="Button" week={spotLines(weekSpots)} month={spotLines(monthSpots)} />
               </>
             )}
+
+            <h2 className="text-xl text-[#0d0d0d] mt-10 mb-2" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}>
+              The gift card
+            </h2>
+            <p className="text-sm text-[#666] mb-4">
+              The card a gift buyer prints to hand over while the piece is being made. The shop links to it once
+              the Christmas cut-off has passed, and the order confirmation page links to it all year.
+            </p>
+            <CountsTable first="Step" week={giftCardLines(week)} month={giftCardLines(month)} />
           </>
         )}
 
