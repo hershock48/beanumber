@@ -2,18 +2,26 @@
 
 /**
  * The Printful line on /shirts: the pieces Printful prints and ships.
- * Reads the catalog (src/lib/products.ts) and renders one card per
- * available Printful product with a color picker, a size row (none for
- * one-size pieces), and the same buy buttons the tee uses (BuyButtons:
- * the piece + Stay first, each button saying what it charges today).
- * Cards sit on three shelves: the drop, kids, and gifts (Product.shelf).
- * Gifts lead with one Add button; the cart offers the monthly for them.
+ * Reads the catalog (src/lib/products.ts) and shows every available
+ * Printful product as a small tile on one of three shelves: the drop,
+ * gifts, and kids (Product.shelf).
+ *
+ * Why tiles (2026-12-07): with all 13 pieces on, one full card per
+ * piece made the page about 24 phone screens long, and the mug sat at
+ * the bottom of it. A tile is a photo, a name, a price and the colors.
+ * Tapping one opens the piece over the page (PieceDetail in a dialog)
+ * with both photos, the color and size pickers, and the same buy
+ * buttons the tee uses (BuyButtons). Pieces with nothing to pick (the
+ * mug, the ornament, the sticker) can be added straight from the tile.
+ *
+ * The open piece lives in the address bar (/shirts#hoodie), so a link
+ * can open one and the Back button closes it.
  *
  * A shelf with no available product renders nothing, so each can ship
  * dark and light up when Kevin flips a product on.
  */
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCart } from '@/components/CartContext';
 import { PRODUCTS, numberPlaceOf, type Product } from '@/lib/products';
 import { mockupDetail, mockupLabels, mockupPanel, mockupPhoto } from '@/lib/mockups';
@@ -21,13 +29,20 @@ import Image from 'next/image';
 import { BuyButtons, ShippingNote } from './BuyButtons';
 import { pieceName } from '@/lib/printful/shipped-email';
 
-function SeasonalCard({ product }: { product: Product }) {
+const LORA = { fontFamily: 'var(--font-lora), serif' } as const;
+
+/** Nothing to pick: one color and one size. The tile can add it. */
+function noChoice(product: Product) {
+  return product.colors.length === 1 && product.sizes.length === 1;
+}
+
+/** The piece in full: photos, pickers and buy buttons. Shown in the dialog. */
+function PieceDetail({ product, onAdded }: { product: Product; onAdded: () => void }) {
   const [color, setColor] = useState(product.colors[0]);
   // One-size pieces (the tote, mug, ornament, sticker) need no pick.
   const oneSize = product.sizes.length === 1;
   const [size, setSize] = useState<string | null>(oneSize ? product.sizes[0] : null);
   const [error, setError] = useState<string | null>(null);
-  const [justAdded, setJustAdded] = useState(false);
   const { addItem } = useCart();
 
   function add(continueMonthly: boolean) {
@@ -44,8 +59,8 @@ function SeasonalCard({ product }: { product: Product }) {
       continueMonthly,
       price: product.price,
     });
-    setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 1500);
+    // The cart opens on its own. Two layers at once would bury it.
+    onAdded();
   }
 
   // White and gold ink both go on dark garments.
@@ -56,16 +71,16 @@ function SeasonalCard({ product }: { product: Product }) {
   const detail = mockupDetail(product.id);
 
   return (
-    <div className="scroll-mt-24 flex flex-col md:flex-row gap-6 md:gap-14 items-center" id={product.id}>
+    <div className="grid md:grid-cols-2 gap-5 md:gap-10 items-start">
       {/* Printful mockups of the picked color, front and back. A color
           without photos falls back to a swatch with the number stamp. */}
-      <div className="flex-1 w-full">
+      <div>
         {front && back ? (
-          <div className="grid grid-cols-2 gap-2 sm:gap-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
             {([[mockupLabels(product.id)[0], front], [mockupLabels(product.id)[1], back]] as const).map(([label, src]) => (
               <div
                 key={label}
-                className="p-2 sm:p-4 flex flex-col items-center border border-[#e8e0d4]"
+                className="p-2 sm:p-3 flex flex-col items-center border border-[#e8e0d4]"
                 style={{ backgroundColor: mockupPanel(color.hex) }}
               >
                 <Image
@@ -76,12 +91,12 @@ function SeasonalCard({ product }: { product: Product }) {
                   sizes="(min-width: 768px) 25vw, 50vw"
                   className="w-full h-auto select-none"
                 />
-                <p className="text-xs text-[#999] mt-3 font-bold uppercase tracking-wider">{label}</p>
+                <p className="text-[11px] text-[#999] mt-2 font-bold uppercase tracking-wider">{label}</p>
               </div>
             ))}
             {detail && (
               <div
-                className="col-span-2 p-2 sm:p-4 flex flex-col items-center border border-[#e8e0d4]"
+                className="col-span-2 p-2 sm:p-3 flex flex-col items-center border border-[#e8e0d4]"
                 style={{ backgroundColor: mockupPanel(color.hex) }}
               >
                 <Image
@@ -92,116 +107,315 @@ function SeasonalCard({ product }: { product: Product }) {
                   sizes="(min-width: 768px) 50vw, 100vw"
                   className="w-full h-auto select-none"
                 />
-                <p className="text-xs text-[#999] mt-3 font-bold uppercase tracking-wider">{detail.label}</p>
+                <p className="text-[11px] text-[#999] mt-2 font-bold uppercase tracking-wider">{detail.label}</p>
               </div>
             )}
           </div>
         ) : (
-        <div
-          className="aspect-[4/5] w-full flex flex-col items-center justify-center border transition-colors duration-300"
-          style={{ backgroundColor: color.hex, borderColor: dark ? '#333' : '#e8e0d4' }}
-        >
-          <p
-            className="text-[11px] uppercase tracking-[0.3em] mb-2"
-            style={{ color: dark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.5)' }}
+          <div
+            className="aspect-[4/5] w-full flex flex-col items-center justify-center border transition-colors duration-300"
+            style={{ backgroundColor: color.hex, borderColor: dark ? '#333' : '#e8e0d4' }}
           >
-            Order #
-          </p>
-          <p
-            className="text-5xl font-bold tracking-[0.15em]"
-            style={{ fontFamily: '"Courier New", ui-monospace, monospace', color: dark ? '#fff' : '#0d0d0d' }}
-          >
-            0047
-          </p>
-          <p className="text-xs mt-4" style={{ color: dark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.5)' }}>
-            {product.name} · {color.name}
-          </p>
-        </div>
+            <p
+              className="text-[11px] uppercase tracking-[0.3em] mb-2"
+              style={{ color: dark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.5)' }}
+            >
+              Order #
+            </p>
+            <p
+              className="text-5xl font-bold tracking-[0.15em]"
+              style={{ fontFamily: '"Courier New", ui-monospace, monospace', color: dark ? '#fff' : '#0d0d0d' }}
+            >
+              0047
+            </p>
+            <p className="text-xs mt-4" style={{ color: dark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.5)' }}>
+              {product.name} · {color.name}
+            </p>
+          </div>
         )}
-        <p className="text-xs text-[#999] mt-3 text-center">
+        <p className="text-xs text-[#999] mt-2 text-center">
           {product.garment === 'sticker'
             ? `Sample shown. Every sticker is printed with a number ${numberPlaceOf(product)}.`
             : `Sample shown. Every piece is printed with its own number ${numberPlaceOf(product)}.`}
         </p>
       </div>
 
-      <div className="flex-1 w-full">
-        <h2 className="text-3xl md:text-4xl text-[#0d0d0d] mb-1" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}>
-          {product.name}
-        </h2>
-        <p className="text-2xl text-[#D4A843] mb-1" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 700 }}>
-          ${product.price}
-        </p>
+      {/* The pickers and the buy buttons come before the long words, so
+          on a phone the buttons are one short scroll from the photos. */}
+      <div>
         <ShippingNote />
-        <p className="text-sm sm:text-base text-[#666] leading-relaxed mb-2">{product.description}</p>
-        <p className="text-xs text-[#aaa]">{product.detail ?? 'Adult S to 2XL · Unisex · Printed to order, ships in about two weeks'}</p>
 
-        <div className="mt-6">
-          <p className="text-xs text-[#999] uppercase tracking-wider font-bold mb-2">Color</p>
-          <div className="flex gap-2 flex-wrap mb-5">
-            {product.colors.map(c => (
-              <button
-                key={c.name}
-                type="button"
-                onClick={() => setColor(c)}
-                aria-label={c.name}
-                aria-pressed={color.name === c.name}
-                title={c.name}
-                className={`w-9 h-9 border-2 transition-all cursor-pointer ${
-                  color.name === c.name ? 'border-[#0d0d0d] scale-110' : 'border-[#e8e0d4] hover:border-[#999]'
-                }`}
-                style={{ backgroundColor: c.hex }}
-              />
-            ))}
-            <span className="self-center text-xs text-[#666] ml-1">{color.name}</span>
-          </div>
-
-          {!oneSize && (
+        {product.colors.length > 1 && (
           <>
-          <p className="text-xs text-[#999] uppercase tracking-wider font-bold mb-2">Size</p>
-          <div className="flex gap-2 flex-wrap mb-4">
-            {product.sizes.map(s => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  setSize(s);
-                  setError(null);
-                }}
-                aria-pressed={size === s}
-                className={`min-w-12 px-3 h-10 text-sm font-semibold border transition-all cursor-pointer ${
-                  size === s ? 'bg-[#0d0d0d] text-white border-[#0d0d0d]' : 'bg-white text-[#555] border-[#e8e0d4] hover:border-[#999]'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+            <p className="text-xs text-[#999] uppercase tracking-wider font-bold mb-2">Color</p>
+            <div className="flex gap-2 flex-wrap mb-5">
+              {product.colors.map(c => (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => setColor(c)}
+                  aria-label={c.name}
+                  aria-pressed={color.name === c.name}
+                  title={c.name}
+                  className={`w-11 h-11 border-2 transition-all cursor-pointer ${
+                    color.name === c.name ? 'border-[#0d0d0d] scale-110' : 'border-[#e8e0d4] hover:border-[#999]'
+                  }`}
+                  style={{ backgroundColor: c.hex }}
+                />
+              ))}
+              <span className="self-center text-xs text-[#666] ml-1">{color.name}</span>
+            </div>
           </>
-          )}
+        )}
 
-          {error && <p role="alert" className="text-sm text-red-600 mb-3">{error}</p>}
+        {!oneSize && (
+          <>
+            <p className="text-xs text-[#999] uppercase tracking-wider font-bold mb-2">Size</p>
+            <div className="flex gap-2 flex-wrap mb-4">
+              {product.sizes.map(s => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => {
+                    setSize(s);
+                    setError(null);
+                  }}
+                  aria-pressed={size === s}
+                  className={`min-w-12 px-3 h-11 text-sm font-semibold border transition-all cursor-pointer ${
+                    size === s ? 'bg-[#0d0d0d] text-white border-[#0d0d0d]' : 'bg-white text-[#555] border-[#e8e0d4] hover:border-[#999]'
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
-          <BuyButtons
-            // The short name ("Long sleeve", not "Gold Edition long sleeve"): the
-            // card title already says which one, and the long one wraps to three lines.
-            label={pieceName(product.id).replace(/^./, c => c.toUpperCase())}
-            price={product.price}
-            onAdd={add}
-            justAdded={justAdded}
-            addOnly={product.shelf === 'gifts'}
-          />
-        </div>
+        {error && <p role="alert" className="text-sm text-red-600 mb-3">{error}</p>}
+
+        <BuyButtons
+          // The short name ("Long sleeve", not "Gold Edition long sleeve"): the
+          // title already says which one, and the long one wraps to three lines.
+          label={pieceName(product.id).replace(/^./, c => c.toUpperCase())}
+          price={product.price}
+          onAdd={add}
+          justAdded={false}
+          addOnly={product.shelf === 'gifts'}
+        />
+
+        <p className="text-sm text-[#666] leading-relaxed mt-6 mb-2">{product.description}</p>
+        <p className="text-xs text-[#888]">{product.detail ?? 'Adult S to 2XL · Unisex · Printed to order, ships in about two weeks'}</p>
       </div>
     </div>
   );
 }
 
+/** One piece on a shelf: photo, name, price, colors, and one button. */
+function PieceTile({ product, onOpen }: { product: Product; onOpen: (id: string) => void }) {
+  const { addItem } = useCart();
+  const [justAdded, setJustAdded] = useState(false);
+  const color = product.colors[0];
+  const front = mockupPhoto(product.id, color.name, 'front');
+  const back = mockupPhoto(product.id, color.name, 'back');
+  const direct = noChoice(product);
+  const dark = color.ink !== 'black';
+
+  function addNow() {
+    addItem({
+      shirtId: product.id,
+      shirtName: product.name,
+      color: color.name,
+      size: product.sizes[0],
+      continueMonthly: false,
+      price: product.price,
+    });
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1500);
+  }
+
+  const pick = product.sizes.length > 1 ? 'Pick a size' : 'Pick a color';
+
+  return (
+    <li id={product.id} className="scroll-mt-24 flex flex-col">
+      <button
+        type="button"
+        onClick={() => onOpen(product.id)}
+        aria-haspopup="dialog"
+        className="group text-left cursor-pointer flex flex-col flex-1"
+      >
+        <span
+          className="relative block aspect-square w-full border border-[#e8e0d4] overflow-hidden"
+          style={{ backgroundColor: front ? mockupPanel(color.hex) : color.hex }}
+        >
+          {front ? (
+            <>
+              <Image
+                src={front}
+                alt={`${product.name} in ${color.name}`}
+                fill
+                sizes="(min-width: 1024px) 23vw, (min-width: 768px) 31vw, 46vw"
+                className="object-contain p-1.5 sm:p-3 select-none"
+              />
+              {/* A mouse sees the other side on hover. A phone sees both in the dialog. */}
+              {back && (
+                <Image
+                  src={back}
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 23vw, (min-width: 768px) 31vw, 46vw"
+                  className="hidden [@media(hover:hover)]:block object-contain p-1.5 sm:p-3 select-none opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                  style={{ backgroundColor: mockupPanel(color.hex) }}
+                />
+              )}
+            </>
+          ) : (
+            <span
+              className="absolute inset-0 flex items-center justify-center text-xs"
+              style={{ color: dark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.6)' }}
+            >
+              {color.name}
+            </span>
+          )}
+        </span>
+        <span className="block mt-3 text-base sm:text-lg text-[#0d0d0d] leading-snug group-hover:underline" style={{ ...LORA, fontWeight: 600 }}>
+          {product.name}
+        </span>
+        <span className="block text-base text-[#8a6a1a]" style={{ ...LORA, fontWeight: 700 }}>
+          ${product.price}
+        </span>
+        {/* Which colors it comes in. Small on purpose: these are not
+            buttons, the pickers are in the dialog at full size. */}
+        <span className="flex items-center gap-1.5 mt-2 mb-3 min-h-4">
+          {product.colors.length > 1 ? (
+            <>
+              {product.colors.map(c => (
+                <span key={c.name} aria-hidden className="w-4 h-4 rounded-full border border-[#cfc6b6]" style={{ backgroundColor: c.hex }} />
+              ))}
+              <span className="sr-only">{product.colors.length} colors</span>
+            </>
+          ) : (
+            <span className="text-xs text-[#777]">{product.sizes.length > 1 ? color.name : 'One size'}</span>
+          )}
+        </span>
+      </button>
+      {direct ? (
+        <button
+          type="button"
+          onClick={addNow}
+          className={`mt-auto w-full min-h-12 px-2 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+            justAdded ? 'bg-[#2a7a2a] text-white' : 'bg-[#D4A843] text-[#0d0d0d] hover:bg-[#c49a3a]'
+          }`}
+        >
+          <span aria-hidden>{justAdded ? 'Added' : 'Add to order'}</span>
+          <span className="sr-only">{justAdded ? `Added: ${product.name}` : `Add to order: ${product.name}`}</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onOpen(product.id)}
+          aria-haspopup="dialog"
+          aria-label={`${pick}: ${product.name}`}
+          className="mt-auto w-full min-h-12 px-2 text-xs sm:text-sm font-bold uppercase tracking-wider border border-[#0d0d0d] bg-white text-[#0d0d0d] hover:bg-[#0d0d0d] hover:text-white transition-colors cursor-pointer"
+        >
+          {pick}
+        </button>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The open piece, over the page. A bottom sheet on a phone, a centered
+ * panel on a wide screen. The native dialog keeps focus inside it and
+ * closes on Escape; a tap on the dimmed page behind closes it too.
+ */
+function PieceDialog({ product, onClose }: { product: Product | null; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  // A press that began on the dimmed page. A drag that starts inside
+  // the piece and ends outside it (selecting text) is not a close.
+  const pressedOutside = useRef(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (product && !el.open) {
+      el.showModal();
+      // Start on the close button, not on the scrolling panel.
+      closeRef.current?.focus({ preventScroll: true });
+    }
+    if (!product && el.open) el.close();
+    // The page behind stays put while the piece is open.
+    document.documentElement.style.overflow = product ? 'hidden' : '';
+    return () => {
+      document.documentElement.style.overflow = '';
+    };
+  }, [product]);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="piece-title"
+      // Escape: the browser closes the dialog, then the page forgets the piece.
+      onClose={() => {
+        if (product) onClose();
+      }}
+      onPointerDown={e => {
+        pressedOutside.current = e.target === ref.current;
+      }}
+      onClick={e => {
+        if (e.target === ref.current && pressedOutside.current) onClose();
+        pressedOutside.current = false;
+      }}
+      className="fixed inset-0 m-0 p-0 w-full h-full max-w-none max-h-none bg-transparent backdrop:bg-black/55 open:flex items-end md:items-center justify-center"
+    >
+      {product && (
+        <div className="w-full md:max-w-5xl max-h-[92dvh] md:max-h-[90dvh] overflow-y-auto overscroll-contain bg-[#FFF8F0] border-t md:border border-[#e8e0d4] shadow-2xl">
+          <div className="sticky top-0 z-10 flex items-start justify-between gap-3 bg-[#FFF8F0] border-b border-[#e8e0d4] pl-5 md:pl-8 pr-2 py-2">
+            <div className="py-1">
+              <h2 id="piece-title" className="text-xl md:text-2xl text-[#0d0d0d] leading-tight" style={{ ...LORA, fontWeight: 600 }}>
+                {product.name}
+              </h2>
+              <p className="text-lg text-[#8a6a1a] leading-tight" style={{ ...LORA, fontWeight: 700 }}>
+                ${product.price}
+              </p>
+            </div>
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="shrink-0 w-12 h-12 inline-flex items-center justify-center text-[#0d0d0d] hover:bg-[#f0e8da] cursor-pointer"
+            >
+              <svg viewBox="0 0 20 20" className="w-5 h-5" fill="none" aria-hidden>
+                <path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </button>
+          </div>
+          <div className="px-5 md:px-8 pt-4 pb-8">
+            <PieceDetail key={product.id} product={product} onAdded={onClose} />
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+// Gifts sit ahead of kids: they are the low-price add-ons, and they
+// used to be the last thing on a very long page.
 const SHELVES: { key: NonNullable<Product['shelf']>; eyebrow: string; heading: string; jump: string }[] = [
   { key: 'drop', eyebrow: 'The fall drop', heading: 'Same number. Warmer.', jump: 'Warmer' },
-  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids' },
   { key: 'gifts', eyebrow: 'Gifts', heading: 'Small gifts, each with its own number.', jump: 'Gifts' },
+  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids' },
 ];
+
+/** Columns past two-across, picked so a shelf of four or five leaves no piece alone on a row where it fits. */
+function cols(count: number): string {
+  if (count === 4) return 'md:grid-cols-4';
+  if (count === 5) return 'md:grid-cols-3 lg:grid-cols-5';
+  return 'md:grid-cols-3 lg:grid-cols-4';
+}
 
 /** The shelves with something to sell, in page order. The shop's jump row reads this too. */
 export function openShelves() {
@@ -211,26 +425,82 @@ export function openShelves() {
   return SHELVES.map(s => ({ ...s, products: printful.filter(p => (p.shelf ?? 'drop') === s.key) })).filter(s => s.products.length > 0);
 }
 
+/** A small photo for a shelf's jump button: its first piece. */
+export function shelfPhoto(products: Product[]): string | null {
+  const p = products[0];
+  return p ? mockupPhoto(p.id, p.colors[0].name, 'front') : null;
+}
+
 export function SeasonalDrop() {
   const shelves = openShelves();
+  const [openId, setOpenId] = useState<string | null>(null);
+  // True when this visit put the piece in the address bar, so Back is ours to use.
+  const pushed = useRef(false);
+
+  useEffect(() => {
+    const ids = new Set(openShelves().flatMap(s => s.products.map(p => p.id)));
+    const sync = () => {
+      // Read as written: piece ids are plain letters, and decoding a
+      // stray "%" in someone's link would throw and take the page down.
+      const id = window.location.hash.slice(1);
+      setOpenId(ids.has(id) ? id : null);
+      // Ours to go Back from only when this entry is one open() made
+      // (Back then Forward lands on it again).
+      pushed.current = ids.has(id) && window.history.state?.piece === id;
+    };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address bar only exists in the browser
+    sync();
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener('hashchange', sync);
+    };
+  }, []);
+
+  const open = useCallback((id: string) => {
+    window.history.pushState({ piece: id }, '', `#${id}`);
+    pushed.current = true;
+    setOpenId(id);
+  }, []);
+
+  const close = useCallback(() => {
+    if (pushed.current) {
+      // Back takes the piece out of the address bar, and popstate closes it.
+      pushed.current = false;
+      window.history.back();
+    } else {
+      // Opened by a link: there is no entry of ours to go back to.
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    setOpenId(null);
+  }, []);
+
   if (shelves.length === 0) return null;
+  const openProduct = openId ? shelves.flatMap(s => s.products).find(p => p.id === openId) ?? null : null;
+
   return (
     <>
       {shelves.map(shelf => (
-        <section key={shelf.key} id={`shelf-${shelf.key}`} className="scroll-mt-20 px-5 pb-24 border-t border-[#e8e0d4] pt-16">
+        <section key={shelf.key} id={`shelf-${shelf.key}`} className="scroll-mt-20 px-5 pt-12 pb-14 md:pt-16 md:pb-20 border-t border-[#e8e0d4]">
           <div className="max-w-6xl mx-auto">
-            <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-3 text-center">{shelf.eyebrow}</p>
-            <h2 className="text-3xl md:text-4xl text-[#0d0d0d] mb-12 text-center" style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}>
+            <p className="text-xs font-bold text-[#8a6a1a] uppercase tracking-[0.3em] mb-2 text-center">{shelf.eyebrow}</p>
+            <h2 className="text-2xl md:text-4xl text-[#0d0d0d] mb-2 text-center" style={{ ...LORA, fontWeight: 600 }}>
               {shelf.heading}
             </h2>
-            <div className="space-y-16 md:space-y-28">
-              {shelf.products.map(p => (
-                <SeasonalCard key={p.id} product={p} />
-              ))}
+            {/* Said once per shelf, so a piece added from its tile is no shipping surprise in the cart. */}
+            <div className="text-center mb-4 md:mb-6">
+              <ShippingNote />
             </div>
+            <ul role="list" className={`grid grid-cols-2 ${cols(shelf.products.length)} gap-x-4 gap-y-10 md:gap-x-6`}>
+              {shelf.products.map(p => (
+                <PieceTile key={p.id} product={p} onOpen={open} />
+              ))}
+            </ul>
           </div>
         </section>
       ))}
+      <PieceDialog product={openProduct} onClose={close} />
     </>
   );
 }

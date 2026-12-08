@@ -7,7 +7,7 @@ import { BANFooter } from '@/components/BANFooter';
 import { Logo } from '@/components/Logo';
 import { CartProvider, useCart } from '@/components/CartContext';
 import { CartDrawer, CartButton } from '@/components/CartDrawer';
-import { SeasonalDrop, openShelves } from './SeasonalDrop';
+import { SeasonalDrop, openShelves, shelfPhoto } from './SeasonalDrop';
 import { BuyButtons, ShippingNote } from './BuyButtons';
 import { track } from '@/lib/track';
 import { HeldBanner, NextUpPill, RestoreCapture } from './NumberStatus';
@@ -420,9 +420,19 @@ function TeeCard() {
   useEffect(() => {
     // Runs on arrival and again when the address changes while the page is
     // open, so a color link followed from this page still switches the card.
+    // The color the address last asked for. Opening and closing a piece
+    // below comes back to the same address, and that must not undo a
+    // color the shopper picked by hand since.
+    let applied: string | null = null;
     const sync = () => {
       const named = SHIRTS_SOURCE.find(s => s.id === window.location.hash.slice(1));
-      if (!named) return;
+      if (!named) {
+        // Somewhere else on the page: the next color link counts again.
+        applied = null;
+        return;
+      }
+      if (named.id === applied) return;
+      applied = named.id;
       setShirt(named);
       const sizes = getProduct(named.id)?.sizes ?? [];
       setSelectedSize(prev => (prev && sizes.length > 0 && !sizes.includes(prev) ? null : prev));
@@ -796,7 +806,10 @@ export default function ShirtsPageContent() {
   // does, the shop is the tee alone and the page says "Pick a Color".
   const shelves = openShelves();
   const hasPieces = shelves.length > 0;
-  const jumps = [{ href: '#tees', label: 'Tees' }, ...shelves.map(s => ({ href: `#shelf-${s.key}`, label: s.jump }))];
+  const jumps = [
+    { href: '#tees', label: 'Tees', photo: mockupPhoto('onyx', null, 'front') },
+    ...shelves.map(s => ({ href: `#shelf-${s.key}`, label: s.jump, photo: shelfPhoto(s.products) })),
+  ];
 
   return (
     <CartProvider>
@@ -810,7 +823,7 @@ export default function ShirtsPageContent() {
       <PromoPill />
 
       {/* Hero */}
-      <section className="py-12 md:py-24 px-5">
+      <section className="pt-8 pb-10 md:py-20 px-5">
         <div className="max-w-4xl mx-auto text-center">
           <NextUpPill />
           <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.3em] mb-6">The Collection</p>
@@ -836,16 +849,29 @@ export default function ShirtsPageContent() {
               : 'Heavyweight cotton, screen-printed, handmade to order. Every Shirt ships with a unique Number pressed on the back, and that Number belongs to a real Kid at the campus in Northern Uganda.'}
           </p>
 
-          {/* Straight to a shelf: the shop is long on a phone. */}
+          {/* Straight to a shelf, each with a photo: the first screen
+              shows that the shop is more than the tee. */}
           {hasPieces && (
-            <nav aria-label="Shop sections" className="mt-8 flex flex-wrap justify-center gap-2">
+            <nav aria-label="Shop sections" className="mt-8 grid grid-cols-4 gap-2 sm:gap-3 max-w-md mx-auto">
               {jumps.map(j => (
                 <a
                   key={j.href}
                   href={j.href}
-                  className="px-4 py-2 border border-[#0d0d0d] text-[#0d0d0d] text-xs font-bold uppercase tracking-wider hover:bg-[#0d0d0d] hover:text-white transition-colors"
+                  className="group flex flex-col border border-[#e8e0d4] bg-[#fffdf8] hover:border-[#0d0d0d] transition-colors"
                 >
-                  {j.label}
+                  {j.photo && (
+                    <Image
+                      src={j.photo}
+                      alt=""
+                      width={200}
+                      height={200}
+                      sizes="(min-width: 640px) 100px, 22vw"
+                      className="w-full h-auto aspect-square object-contain p-1"
+                    />
+                  )}
+                  <span className="py-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#0d0d0d] group-hover:underline">
+                    {j.label}
+                  </span>
                 </a>
               ))}
             </nav>
@@ -854,11 +880,15 @@ export default function ShirtsPageContent() {
       </section>
 
       {/* The tee: one card, four colors */}
-      <section className="px-5 pb-24">
+      <section className="px-5 pb-14 md:pb-20">
         <div className="max-w-6xl mx-auto">
           <TeeCard />
         </div>
       </section>
+
+      {/* Seasonal line, printed and shipped by Printful. Renders nothing
+          until a product in src/lib/products.ts is marked available. */}
+      <SeasonalDrop />
 
       {/* Who the Number belongs to. The shop showed product only; this
           is the campus and the proof, without giving the reveal away. */}
@@ -916,10 +946,6 @@ export default function ShirtsPageContent() {
           </p>
         </div>
       </section>
-
-      {/* Seasonal line, printed and shipped by Printful. Renders nothing
-          until a product in src/lib/products.ts is marked available. */}
-      <SeasonalDrop />
 
       {/* How the number works */}
       <section className="py-16 px-5 bg-white border-t border-[#e8e0d4]">
