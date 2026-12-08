@@ -60,7 +60,7 @@ export default async function SponsorWelcomePage({
       : {
           href: `/signin?n=${welcome.number}`,
           label: `Sign in to ${first}’s page`,
-          note: 'Use the email you paid with and we will send you a link in.',
+          note: 'Use the email you paid with and we will email you a link.',
         }
     : null;
 

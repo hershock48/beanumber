@@ -176,7 +176,13 @@ export async function POST(request: NextRequest) {
     // ago. Only possible when we know who is asking; a signed-out
     // payer types their email at Stripe. A failed look never blocks
     // a real sponsorship.
-    const knownEmail = sessionEmail || email || buyerEmail || '';
+    //
+    // The email must be one the caller has proven: the signed-in
+    // session, or the one-tap buyer context (which needs that buyer's
+    // Stripe customer id). A bare email typed into the request is not
+    // looked up, or anyone could ask "does this address sponsor this
+    // kid?" and read the answer off the reply.
+    const knownEmail = sessionEmail || (oneTapContext ? buyerEmail || '' : '');
     if (knownEmail || oneTapContext) {
       let already = false;
       try {

@@ -194,7 +194,9 @@ export function adminMakerLine(p: {
   sent?: { ok: boolean; status?: string | null; number?: string | null; error?: string | null } | null;
 }): string {
   if (p.maker === 'inhouse') return `${p.piece}: made by hand, not sent to Printful`;
-  if (!p.sent) return `${p.piece}: NOT sent to Printful. No order row was made. Check the admin Printful tab.`;
+  // No result: the row could not be written, or a repeat of the same
+  // payment notice lost a race with the first. Kevin should look.
+  if (!p.sent) return `${p.piece}: NOT confirmed at Printful. Check the admin Printful tab.`;
   if (!p.sent.ok) {
     const why = (p.sent.error || 'no reason given').replace(/\s+/g, ' ').slice(0, 160);
     return `${p.piece}: NOT sent to Printful (${why}). Retry it in the admin Printful tab.`;

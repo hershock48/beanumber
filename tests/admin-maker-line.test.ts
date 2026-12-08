@@ -15,7 +15,8 @@ assert.equal(
 const failed = adminMakerLine({ piece: 'tee, Sky, L', maker: 'printful', sent: { ok: false, error: 'Printful 400:\n  bad   address' } });
 assert.match(failed, /NOT sent to Printful \(Printful 400: bad address\)/);
 assert.match(failed, /Retry it in the admin Printful tab/);
-// No row at all is also a loud line.
-assert.match(adminMakerLine({ piece: 'tee, Sky, L', maker: 'printful', sent: null }), /NOT sent to Printful\. No order row was made/);
+// No result at all is also a loud line, without claiming more than is known.
+assert.match(adminMakerLine({ piece: 'tee, Sky, L', maker: 'printful', sent: null }), /: NOT confirmed at Printful\. Check the admin Printful tab/);
+assert.match(failed, /: NOT /);
 // A hand-made piece never claims Printful has it.
 assert.equal(adminMakerLine({ piece: 'shirt, Onyx, M', maker: 'inhouse' }), 'shirt, Onyx, M: made by hand, not sent to Printful');

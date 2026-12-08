@@ -1339,7 +1339,7 @@ async function sendAdminOrderNotification(data: {
   }
   if (data.makerLines && data.makerLines.length > 0) {
     detailsRows.push(
-      `<tr><td style="padding: 6px 12px 6px 0; color: #999; font-size: 13px; vertical-align: top;">Made by</td><td style="padding: 6px 0; font-size: 14px;">${data.makerLines.map(l => (l.includes('NOT sent') ? `<strong style="color: #c0392b;">${escLine(l)}</strong>` : escLine(l))).join('<br>')}</td></tr>`
+      `<tr><td style="padding: 6px 12px 6px 0; color: #999; font-size: 13px; vertical-align: top;">Made by</td><td style="padding: 6px 0; font-size: 14px;">${data.makerLines.map(l => (l.includes(': NOT ') ? `<strong style="color: #c0392b;">${escLine(l)}</strong>` : escLine(l))).join('<br>')}</td></tr>`
     );
   }
   if (data.sponsorCode) {
