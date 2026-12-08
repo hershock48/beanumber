@@ -43,7 +43,8 @@ type ShirtTheme = {
 // production is now screen-printed but the semantics are identical.
 const THEMES: Record<ColorName, ShirtTheme> = {
   Onyx:    { shirt: '#1a1a1a', swatch: '#1a1a1a', vinyl: '#ffffff', muted: 'rgba(255,255,255,0.3)', cardBg: '#fffdf8', cardBorder: '#e8e0d4' },
-  Meadow:  { shirt: '#c8dfc5', swatch: '#c8dfc5', vinyl: '#1a1a1a', muted: 'rgba(0,0,0,0.35)',   cardBg: '#fffdf8', cardBorder: '#e8e0d4' },
+  // Printful's Military Green with white ink (the hand-pressed Meadow was a pastel with black).
+  Meadow:  { shirt: '#737a5f', swatch: '#737a5f', vinyl: '#ffffff', muted: 'rgba(255,255,255,0.3)', cardBg: '#fffdf8', cardBorder: '#e8e0d4' },
   Blossom: { shirt: '#f3cfd4', swatch: '#f3cfd4', vinyl: '#1a1a1a', muted: 'rgba(0,0,0,0.35)',   cardBg: '#fffdf8', cardBorder: '#e8e0d4' },
   Sky:     { shirt: '#bdd5e5', swatch: '#bdd5e5', vinyl: '#1a1a1a', muted: 'rgba(0,0,0,0.35)',   cardBg: '#fffdf8', cardBorder: '#e8e0d4' },
 };
@@ -278,7 +279,11 @@ const SHARED_DESCRIPTION = TEES_VIA_PRINTFUL
   ? getProduct('onyx')?.description ?? ''
   : "A heavyweight cotton tee, screen-printed by hand. Every shirt gets a unique number, pressed on after you order. Each is one of a kind. That number belongs to a specific child at our campus in Northern Uganda. Type it into beanumber.org and you'll meet them.";
 
-const SHARED_SPECS = 'Youth S – Adult 2XL · Unisex · Heavyweight cotton';
+// Each colorway says the sizes it comes in (Meadow has no youth sizes on Printful).
+const specsFor = (id: string) =>
+  (getProduct(id)?.sizes ?? []).some(s => s.startsWith('Youth'))
+    ? 'Youth S to Adult 2XL · Unisex · Heavyweight cotton'
+    : 'Adult S to 2XL · Unisex · Heavyweight cotton';
 
 // One price for the tee, read from the list checkout charges from.
 const TEE_PRICE = getProduct('onyx')?.price ?? 25;
@@ -293,7 +298,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     Front: GlobeFront,
     Back: NumberBack,
     badge: null,
-    specs: SHARED_SPECS,
+    specs: specsFor('onyx'),
   },
   {
     id: 'meadow',
@@ -304,7 +309,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     Front: GlobeFront,
     Back: NumberBack,
     badge: null,
-    specs: SHARED_SPECS,
+    specs: specsFor('meadow'),
   },
   {
     id: 'blossom',
@@ -315,7 +320,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     Front: GlobeFront,
     Back: NumberBack,
     badge: null,
-    specs: SHARED_SPECS,
+    specs: specsFor('blossom'),
   },
   {
     id: 'sky',
@@ -326,7 +331,7 @@ const SHIRTS_SOURCE: Shirt[] = [
     Front: GlobeFront,
     Back: NumberBack,
     badge: null,
-    specs: SHARED_SPECS,
+    specs: specsFor('sky'),
   },
 ];
 

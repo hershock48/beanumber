@@ -76,7 +76,7 @@ export default function GiftLandingPage() {
             </h2>
             <p className="text-[#666] leading-relaxed mb-6">
               The full BAN experience as a gift: a numbered shirt shipped to your recipient, with a
-              specific kid&rsquo;s number pressed on the back. We&rsquo;re building this for the holiday window.
+              specific kid&rsquo;s number on the back. We&rsquo;re building this for the holiday window.
               Check back, or grab the digital gift sponsorship for now.
             </p>
             <div className="flex items-baseline gap-1 mb-5">

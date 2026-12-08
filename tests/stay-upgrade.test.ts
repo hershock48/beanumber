@@ -103,10 +103,14 @@ assert.deepEqual(pieces.map(p => [p.productId, p.source, p.monthly]), [['mug', '
 assert.deepEqual(orderSummary(pieces), { count: 1, numbers: 1, piece: 'mug', where: 'on the side', made: 'printful', handCount: 0 });
 assert.deepEqual(orderLine(pieces), { name: 'Mug', color: '', size: '' });
 
-// A hand-pressed tee. Its name is its color, said once.
+// A tee prints at Printful since 2026-12-07. Its name is its color, said once.
 pieces = orderPiecesFromMetadata(cart([{ s: 'onyx', z: 'L' }]));
-assert.equal(pieces[0].source, 'inhouse');
-assert.deepEqual(orderSummary(pieces), { count: 1, numbers: 1, piece: 'shirt', where: 'on the back', made: 'hand', handCount: 1 });
+assert.equal(pieces[0].source, 'printful');
+assert.deepEqual(orderSummary(pieces), { count: 1, numbers: 1, piece: 'shirt', where: 'on the back', made: 'printful', handCount: 0 });
+// The same tee sold at the booth comes off Kevin's pile.
+const booth = orderPiecesFromMetadata(cart([{ s: 'onyx', z: 'L' }], { sold_in_person: 'true' }));
+assert.equal(booth[0].source, 'inhouse');
+assert.deepEqual(orderSummary(booth), { count: 1, numbers: 1, piece: 'shirt', where: 'on the back', made: 'hand', handCount: 1 });
 assert.equal(orderLine(pieces)?.size, 'L');
 assert.equal(orderLine(pieces)?.color, '');
 
@@ -125,8 +129,8 @@ assert.deepEqual(orderSummary(orderPiecesFromMetadata(cart([{ s: 'mug' }, { s: '
   count: 2, numbers: 2, piece: 'mug', where: 'on the side', made: 'printful', handCount: 0,
 });
 
-// A hand-pressed tee with a mug: both makers.
-const mixed = orderSummary(orderPiecesFromMetadata(cart([{ s: 'onyx', z: 'L' }, { s: 'mug' }])));
+// A hand-pressed shirt (an id the catalog no longer has) with a mug: both makers.
+const mixed = orderSummary(orderPiecesFromMetadata(cart([{ s: 'retired-thing', z: 'L' }, { s: 'mug' }])));
 assert.equal(mixed.made, 'mixed');
 assert.equal(mixed.handCount, 1);
 assert.equal(mixed.piece, null);
@@ -183,13 +187,22 @@ for (const [id, piece, where] of [
   assert.doesNotMatch(all(c), /\bI\b|I’ll|by hand/, id);
 }
 
-// Only the hand-pressed tee keeps "I press each one by hand".
+// A tee prints at Printful since 2026-12-07, so it reads like every other piece.
 c = say([{ s: 'onyx', z: 'L' }]);
+assert.equal(c.headline, 'Your shirt is being made.');
+assert.match(c.lead, /printed to order by our print partner/);
+assert.doesNotMatch(all(c), /\bI\b|I’ll|by hand/);
+
+// Only a hand-pressed shirt keeps "I press each one by hand": a booth
+// sale, or an older order (jade is a colorway the catalog no longer has).
+const sayBooth = (items: Array<Record<string, unknown>>) =>
+  confirmationCopy(orderSummary(orderPiecesFromMetadata(cart(items, { sold_in_person: 'true' }))));
+c = sayBooth([{ s: 'onyx', z: 'L' }]);
 assert.equal(c.headline, 'Your shirt is being made.');
 assert.match(c.lead, /^I press each one by hand/);
 assert.match(c.steps[0], /I press each one by hand/);
 assert.doesNotMatch(all(c), /print partner/);
-c = say([{ s: 'onyx', z: 'L' }, { s: 'onyx', z: 'M' }]);
+c = sayBooth([{ s: 'onyx', z: 'L' }, { s: 'onyx', z: 'M' }]);
 assert.equal(c.headline, 'Your shirts are being made.');
 assert.match(c.lead, /^I press each one by hand/);
 
@@ -207,10 +220,10 @@ c = say([{ s: 'hoodie', z: 'M' }, { s: 'mug' }, { s: 'sticker' }]);
 assert.match(c.lead, /A sticker carries the same number as the piece it came with/);
 
 // A hand-pressed tee with a printed piece says both, each in its own voice.
-c = say([{ s: 'onyx', z: 'L' }, { s: 'mug' }]);
+c = say([{ s: 'jade', z: 'L' }, { s: 'mug' }]);
 assert.equal(c.headline, 'Your order is being made.');
 assert.match(c.lead, /^I press your shirt by hand\. The rest is printed to order by our print partner/);
-assert.match(say([{ s: 'onyx', z: 'L' }, { s: 'jade', z: 'L' }, { s: 'mug' }]).lead, /^I press your shirts by hand\./);
+assert.match(say([{ s: 'jade', z: 'L' }, { s: 'jade', z: 'M' }, { s: 'mug' }]).lead, /^I press your shirts by hand\./);
 
 // An order we could not read claims nothing about who makes it.
 c = confirmationCopy(UNKNOWN_ORDER);
@@ -239,7 +252,7 @@ const everything: string[] = [MEET_AND_STAY, ...Object.values(STAY_OFFER), suppo
 for (const o of [
   [{ s: 'mug' }], [{ s: 'sticker' }], [{ s: 'hoodie' }], [{ s: 'onyx' }], [{ s: 'onyx' }, { s: 'onyx' }],
   [{ s: 'mug' }, { s: 'mug' }], [{ s: 'hoodie' }, { s: 'sticker' }], [{ s: 'hoodie' }, { s: 'mug' }, { s: 'sticker' }],
-  [{ s: 'onyx' }, { s: 'mug' }],
+  [{ s: 'onyx' }, { s: 'mug' }], [{ s: 'jade' }], [{ s: 'jade' }, { s: 'jade' }], [{ s: 'jade' }, { s: 'mug' }],
 ]) everything.push(all(say(o)));
 everything.push(all(confirmationCopy(UNKNOWN_ORDER)));
 for (const m of [{ stayAdded: true, monthlyCount: 0 }, { stayAdded: false, monthlyCount: 1 }, { stayAdded: false, monthlyCount: 3 }]) {

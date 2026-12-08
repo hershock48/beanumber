@@ -1285,7 +1285,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               How the number works
             </h2>
             <p className="text-[#666] leading-relaxed mb-4">
-              Every Be A Number shirt has a unique number pressed on the back.
+              Every Be A Number shirt has a unique number on the back.
               That number belongs to a real child at our campus in Omoro District, Northern Uganda.
               When you enter it here, you meet them: their name, their face, their story.
             </p>
@@ -1309,7 +1309,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               Get one. Meet your child.
             </h2>
             <p className="text-[#666] leading-relaxed max-w-lg mx-auto mb-8">
-              Four designs. Four colors. Heavyweight cotton, screen-printed, handmade to order.
+              One design. Four colors. Heavyweight cotton, printed to order.
               Every shirt starts a child&rsquo;s year at the campus: school, meals, medical care.
             </p>
             <Link

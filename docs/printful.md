@@ -1,6 +1,6 @@
 # Printful: the dropship line
 
-Tees stay in house. Seasonal pieces (long sleeve, hoodie) are printed and shipped by Printful. Built 2026-09-14.
+Every piece sold on /shirts is printed and shipped by Printful, the four colorway tees included (since 2026-12-07, `TEES_VIA_PRINTFUL` in `src/lib/products.ts`). Only two things still come from Kevin's press: a market booth sale, and a sponsor reordering a shirt with the number they already hold. Built 2026-09-14.
 
 ## What happens on an order
 
