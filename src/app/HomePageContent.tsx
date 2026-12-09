@@ -9,6 +9,7 @@ import { BANFooter } from '@/components/BANFooter';
 import { Logo } from '@/components/Logo';
 import { ArriveBy } from '@/components/ArriveBy';
 import { track } from '@/lib/track';
+import { numberLabel, useNextUp } from '@/components/useNextUp';
 import { homeTiles } from '@/lib/home-tiles';
 import { SPONSOR_QUOTE } from '@/lib/home-proof';
 import {
@@ -107,7 +108,8 @@ const STAY_BRINGS = [
   { title: 'News from campus', line: 'The campus newsletter, every month.' },
 ];
 
-function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Child[]; numbersHeld: number | null }) {
+function HomePageInner({ initialChildren, nextNumber }: { initialChildren: Child[]; nextNumber: number | null }) {
+  const nextUp = useNextUp(nextNumber);
   const [searchNumber, setSearchNumber] = useState('');
   const router = useRouter();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -459,14 +461,15 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
             <span className="w-1.5 h-1.5 rounded-full bg-[#D4A843]" />
             $25/month Sponsorship
           </span>
-          {/* How many Numbers are held today, read from the database
-              when the page is built (countNumbersOut). Hidden when
-              the read fails or the count is too small to mean much. */}
-          {numbersHeld != null && numbersHeld >= 25 && (
+          {/* The number the next shirt gets, the same one the shop
+              shows (Kevin, 2026-12-08: it was a count of Numbers we
+              could point to, 97, which read small beside #0400).
+              Hidden when there is no number to show. */}
+          {nextUp != null && (
             <span className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-[#D4A843]" />
               <span>
-                <strong className="text-[#0d0d0d] font-semibold tabular-nums">{numbersHeld.toLocaleString('en-US')}</strong> Numbers out in the world
+                Next Number out: <strong className="text-[#0d0d0d] font-semibold tabular-nums">{numberLabel(nextUp)}</strong>
               </span>
             </span>
           )}
@@ -932,13 +935,13 @@ function HomePageInner({ initialChildren, numbersHeld }: { initialChildren: Chil
  */
 export function HomePageContent({
   initialChildren,
-  numbersHeld = null,
+  nextNumber = null,
 }: {
   initialChildren: Child[];
   /** Numbers held today, or null when the count could not be read. */
-  numbersHeld?: number | null;
+  nextNumber?: number | null;
 }) {
-  return <HomePageInner initialChildren={initialChildren} numbersHeld={numbersHeld} />;
+  return <HomePageInner initialChildren={initialChildren} nextNumber={nextNumber} />;
 }
 
 // ---------------------------------------------------------------------------

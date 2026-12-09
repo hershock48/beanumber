@@ -1742,32 +1742,3 @@ export async function getExploreKids(args: {
     loves: r.loves,
   }));
 }
-
-
-/**
- * Numbers out in the world, for the home page (2026-12-08).
- *
- * A number counts once if someone has claimed it (typed it in) or it is
- * written on an order. That is every number we can point to: 97 on the
- * day this was written.
- *
- * The first cut counted sponsorship rows (164) and ran high. A holder
- * who went monthly has two rows, a co-sponsor's row holds no number,
- * and 59 rows had no number at all. This runs low if anything: a shirt
- * handed over with no order row and never typed in is not counted.
- * Our own inbox's holds are left out; they are not out in the world.
- */
-export async function countNumbersOut(): Promise<number> {
-  const inbox = BAN_INBOX_EMAILS[0] ?? '';
-  const rows = await db.execute<{ n: number }>(sql`
-    select count(*)::int as n from (
-      select claimed_shirt_number as n from sponsorships
-       where status in ('Active', 'Holder')
-         and claimed_shirt_number is not null
-         and lower(sponsor_email) <> ${inbox}
-      union
-      select order_number from fulfillments where order_number is not null
-    ) numbers
-  `);
-  return Number(rows[0]?.n ?? 0);
-}

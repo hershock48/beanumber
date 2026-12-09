@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from 'react';
 import { useCart } from '@/components/CartContext';
+import { numberLabel as label, useNextUp } from '@/components/useNextUp';
 import {
   clearHeldCheckout,
   mmss,
@@ -21,27 +22,8 @@ import {
   type HeldCheckout,
 } from '@/lib/checkout-hold-client';
 
-const label = (n: number) => `#${String(n).padStart(4, '0')}`;
-
 export function NextUpPill() {
-  const [nextUp, setNextUp] = useState<number | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = () =>
-      fetch('/api/numbers/next', { cache: 'no-store' })
-        .then(r => (r.ok ? r.json() : null))
-        .then((d: { nextUp?: number | null } | null) => {
-          if (!cancelled) setNextUp(d?.nextUp ?? null);
-        })
-        .catch(() => {});
-    load();
-    const t = setInterval(load, 30_000);
-    return () => {
-      cancelled = true;
-      clearInterval(t);
-    };
-  }, []);
+  const nextUp = useNextUp();
 
   if (nextUp == null) return null;
   return (
