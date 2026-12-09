@@ -23,7 +23,8 @@ import {
 
 /**
  * The monthly "your sponsorship was processed" email (2026-12-09).
- * Off until Kevin says to turn it on. Until today no renewal got this
+ * Kevin's call on 2026-12-09: keep it off. Do not turn it on unless he
+ * asks for it. Until that day no renewal got this
  * far (the webhook read the subscription from a place newer Stripe
  * versions leave empty), so sponsors have had no such email since at
  * least September, and switching the fix on would start one to every
