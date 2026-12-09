@@ -2,8 +2,8 @@
  * Process Recurring Payment Tool
  *
  * WAT-compliant tool for processing recurring subscription payments.
- * Records the renewal as a donations row in Postgres and sends a
- * follow-up thank-you email.
+ * Records the renewal as a donations row in Postgres and, when
+ * RENEWAL_EMAIL_ON is set, sends a follow-up thank-you email.
  *
  * Until 2026-09-14 the renewal was recorded only in Airtable. Airtable
  * was retired in August 2026, so every monthly renewal since then had
@@ -19,6 +19,17 @@ import {
   getDonorByStripeCustomerId,
   getSponsorshipByStripeSubscriptionId,
 } from '../../db/queries';
+
+/**
+ * The monthly "your sponsorship was processed" email (2026-12-09).
+ * Off until Kevin says to turn it on. Until today no renewal got this
+ * far (the webhook read the subscription from a place newer Stripe
+ * versions leave empty), so sponsors have had no such email since at
+ * least September, and switching the fix on would start one to every
+ * sponsor every month without anyone deciding it. The renewal is
+ * written down either way.
+ */
+export const RENEWAL_EMAIL_ON = false;
 
 // ============================================================================
 // INPUT/OUTPUT INTERFACES
@@ -282,33 +293,36 @@ export async function processRecurringPaymentTool(
       // Continue with the email even if the write fails; the money moved.
     }
 
-    // Send follow-up thank-you email
+    // Send follow-up thank-you email, when it is switched on (see
+    // RENEWAL_EMAIL_ON above).
     let emailSent = false;
     let emailProvider: string | undefined;
 
-    try {
-      // If this subscription is a sponsorship, the renewal email gets the
-      // kid's-page flavor; otherwise it stays a plain donation thank-you.
-      const sponsorContext = await resolveSponsorChildContext(data.subscriptionId);
+    if (RENEWAL_EMAIL_ON) {
+      try {
+        // If this subscription is a sponsorship, the renewal email gets the
+        // kid's-page flavor; otherwise it stays a plain donation thank-you.
+        const sponsorContext = await resolveSponsorChildContext(data.subscriptionId);
 
-      const emailResult: EmailSendResult = await sendRecurringDonationThankYouEmail(
-        data.email,
-        data.name,
-        data.amountCents / 100,
-        data.currency,
-        sponsorContext ?? undefined
-      );
+        const emailResult: EmailSendResult = await sendRecurringDonationThankYouEmail(
+          data.email,
+          data.name,
+          data.amountCents / 100,
+          data.currency,
+          sponsorContext ?? undefined
+        );
 
-      if (emailResult.success) {
-        emailSent = true;
-        emailProvider = emailResult.data?.provider;
-      } else {
-        logger.warn('Failed to send recurring donation email', {
-          error: emailResult.error,
-        });
+        if (emailResult.success) {
+          emailSent = true;
+          emailProvider = emailResult.data?.provider;
+        } else {
+          logger.warn('Failed to send recurring donation email', {
+            error: emailResult.error,
+          });
+        }
+      } catch (error) {
+        logger.error('Email send threw exception', error);
       }
-    } catch (error) {
-      logger.error('Email send threw exception', error);
     }
 
     // 4. Log success

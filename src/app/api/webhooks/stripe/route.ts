@@ -49,6 +49,7 @@ import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
 import { isShippable, shippingFromSessionOrStripe } from '@/lib/stripe-shipping';
 import { handleCheckoutSessionExpired } from '@/lib/abandoned-checkout';
+import { renewalInputFromInvoice, subscriptionPeriodEnd } from '@/lib/stripe-invoice';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -3516,9 +3517,8 @@ export async function POST(request: NextRequest) {
           const amountM = subAnyM.items?.data?.[0]?.price?.unit_amount
             ? subAnyM.items.data[0].price.unit_amount / 100
             : 25;
-          const periodEndM = subAnyM.current_period_end
-            ? new Date(subAnyM.current_period_end * 1000)
-            : null;
+          // Newer Stripe versions keep the period end on the item.
+          const periodEndM = subscriptionPeriodEnd(subAnyM);
           const startDateM = subAnyM.start_date
             ? new Date(subAnyM.start_date * 1000)
             : new Date();
@@ -3638,21 +3638,10 @@ export async function POST(request: NextRequest) {
         const { processRecurringPaymentTool } = await import('@/lib/tools');
 
         // Process recurring subscription payments
-        const result = await processRecurringPaymentTool({
-          invoiceId: invoice.id || '',
-          paymentIntentId:
-            (typeof invoice.payment_intent === 'string'
-              ? invoice.payment_intent
-              : invoice.payment_intent?.id) || undefined,
-          subscriptionId: (typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id) || '',
-          customerId: (typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id) || '',
-          email: invoice.customer_email || '',
-          name: invoice.customer_name || 'Supporter',
-          amountCents: invoice.amount_paid || 0,
-          currency: invoice.currency || 'usd',
-          paymentDate: new Date((invoice.created || Date.now() / 1000) * 1000).toISOString(),
-          billingReason: invoice.billing_reason || 'unknown',
-        });
+        // Reads the subscription from wherever this Stripe version puts
+        // it. The old invoice.subscription was empty on every event we
+        // got, so no renewal was ever written down (src/lib/stripe-invoice.ts).
+        const result = await processRecurringPaymentTool(renewalInputFromInvoice(invoice));
 
         if (result.success) {
           if (result.data?.skipped) {
