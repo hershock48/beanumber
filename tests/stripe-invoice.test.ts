@@ -14,6 +14,7 @@ import {
   invoicePaymentIntentId,
   invoiceSubscriptionId,
   renewalInputFromInvoice,
+  renewalNeedsPaymentIntent,
   subscriptionPeriodEnd,
 } from '../src/lib/stripe-invoice';
 
@@ -72,6 +73,30 @@ test('the payment intent comes from either shape, and is left out when Stripe se
     'pi_NEW'
   );
   assert.equal(invoicePaymentIntentId(renewalNow()), undefined);
+  // The paid attempt wins over a failed one listed first.
+  assert.equal(
+    invoicePaymentIntentId({
+      payments: {
+        data: [
+          { status: 'open', payment: { payment_intent: 'pi_FAILED' } },
+          { status: 'paid', payment: { payment_intent: 'pi_PAID' } },
+        ],
+      },
+    }),
+    'pi_PAID'
+  );
+  // The webhook asks Stripe only for a renewal that came without one, and
+  // what it learns is used.
+  assert.equal(renewalNeedsPaymentIntent(renewalNow()), true);
+  assert.equal(renewalNeedsPaymentIntent({ ...renewalNow(), billing_reason: 'subscription_create' }), false);
+  assert.equal(renewalNeedsPaymentIntent({ ...renewalNow(), payment_intent: 'pi_OLD' }), false);
+  assert.equal(renewalInputFromInvoice(renewalNow(), 'pi_LOOKED_UP').paymentIntentId, 'pi_LOOKED_UP');
+});
+
+test('a renewal is dated the day it was paid, not the day the invoice was made', () => {
+  const late = { ...renewalNow(), created: Date.UTC(2026, 11, 30) / 1000, status_transitions: { paid_at: Date.UTC(2027, 0, 3) / 1000 } };
+  assert.equal(renewalInputFromInvoice(late).paymentDate.slice(0, 10), '2027-01-03');
+  assert.equal(renewalInputFromInvoice(renewalNow()).paymentDate, new Date(1796770060 * 1000).toISOString());
 });
 
 test('the period end is read off the item first, then the old top-level field', () => {
@@ -85,7 +110,19 @@ test('the period end is read off the item first, then the old top-level field', 
 const world = {
   recorded: [] as Array<Record<string, any>>,
   emails: [] as string[],
+  recordThrows: false,
+  byCustomer: { id: 'donor_1' } as { id: string } | null,
+  byEmail: null as { id: string } | null,
+  upserts: [] as Array<Record<string, any>>,
 };
+function reset() {
+  world.recorded = [];
+  world.emails = [];
+  world.recordThrows = false;
+  world.byCustomer = { id: 'donor_1' };
+  world.byEmail = null;
+  world.upserts = [];
+}
 const stubs: Record<string, unknown> = {
   '../../email': {
     sendRecurringDonationThankYouEmail: async (to: string) => {
@@ -95,13 +132,15 @@ const stubs: Record<string, unknown> = {
   },
   '../../db/mutations': {
     recordDonation: async (d: Record<string, any>) => {
+      if (world.recordThrows) throw new Error('db down');
       world.recorded.push(d);
       return { id: 'don_1', ...d };
     },
-    upsertDonorByEmail: async () => ({ id: 'donor_1' }),
+    upsertDonorByEmail: async (d: Record<string, any>) => (world.upserts.push(d), { id: 'donor_new' }),
   },
   '../../db/queries': {
-    getDonorByStripeCustomerId: async () => ({ id: 'donor_1' }),
+    getDonorByStripeCustomerId: async () => world.byCustomer,
+    getDonorByEmail: async () => world.byEmail,
     getSponsorshipByStripeSubscriptionId: async (id: string) =>
       id === 'sub_1TESTNEW' ? { childDisplayName: 'Naume Akello', childId: 'child_1' } : null,
     getChildByRecordId: async () => null,
@@ -123,8 +162,7 @@ Module._load = realLoad;
 const webhookInput = renewalInputFromInvoice;
 
 test("a renewal in today's shape is written down, tagged to the kid, with no email", async () => {
-  world.recorded = [];
-  world.emails = [];
+  reset();
   const r = await tool.processRecurringPaymentTool(webhookInput(renewalNow()));
   assert.equal(r.success, true, r.error);
   assert.equal(world.recorded.length, 1);
@@ -142,8 +180,31 @@ test("a renewal in today's shape is written down, tagged to the kid, with no ema
   assert.deepEqual(world.emails, []);
 });
 
+test('a renewal that cannot be written down asks to be sent again, and nothing else happens', async () => {
+  reset();
+  world.recordThrows = true;
+  const r = await tool.processRecurringPaymentTool(webhookInput(renewalNow()));
+  assert.equal(r.success, false);
+  assert.equal(r.retryable, true);
+  assert.deepEqual(world.emails, []);
+});
+
+test('a donor found by email is used as is, never renamed', async () => {
+  reset();
+  world.byCustomer = null;
+  world.byEmail = { id: 'donor_by_email' };
+  await tool.processRecurringPaymentTool(webhookInput(renewalNow()));
+  assert.equal(world.upserts.length, 0);
+  // Someone we have never seen is created once.
+  reset();
+  world.byCustomer = null;
+  await tool.processRecurringPaymentTool(webhookInput(renewalNow()));
+  assert.equal(world.upserts.length, 1);
+  assert.equal(world.upserts[0].email, 'Sponsor@Example.com');
+});
+
 test('the first invoice of a new sponsorship is left to the checkout, as before', async () => {
-  world.recorded = [];
+  reset();
   const first = { ...renewalNow(), billing_reason: 'subscription_create' };
   const r = await tool.processRecurringPaymentTool(webhookInput(first));
   assert.equal(r.success, true);

@@ -12,8 +12,9 @@
  *   subscription on an invoice   parent.subscription_details.subscription
  *                                (old: invoice.subscription)
  *   payment intent on an invoice payments.data[].payment.payment_intent,
- *                                only when Stripe includes the list
- *                                (old: invoice.payment_intent)
+ *                                never in a webhook payload, so the
+ *                                webhook asks Stripe for the invoice's
+ *                                payments (old: invoice.payment_intent)
  *   period end on a subscription items.data[0].current_period_end
  *                                (old: subscription.current_period_end)
  */
@@ -49,7 +50,9 @@ export function invoicePaymentIntentId(invoice: Loose): string | undefined {
   const old = idOf(invoice.payment_intent, 'pi_');
   if (old) return old;
   const payments: Loose[] = Array.isArray(invoice.payments?.data) ? invoice.payments.data : [];
-  for (const p of payments) {
+  // The payment that went through first, then any other.
+  const paidFirst = [...payments.filter(p => p?.status === 'paid'), ...payments.filter(p => p?.status !== 'paid')];
+  for (const p of paidFirst) {
     const id = idOf(p?.payment?.payment_intent, 'pi_');
     if (id) return id;
   }
@@ -70,17 +73,30 @@ export function subscriptionPeriodEnd(subscription: Loose): Date | null {
  * Kept here, next to the readers, so the test drives the same mapping
  * the webhook uses (tests/stripe-invoice.test.ts).
  */
-export function renewalInputFromInvoice(invoice: Record<string, any>) {
+export function renewalInputFromInvoice(invoice: Record<string, any>, paymentIntentId?: string) {
+  // Dated when it was paid: a Dec 30 invoice paid on a Jan 3 retry is a
+  // January gift.
+  const paidAt = invoice.status_transitions?.paid_at;
+  const when = typeof paidAt === 'number' && paidAt > 0 ? paidAt : invoice.created || Date.now() / 1000;
   return {
     invoiceId: typeof invoice.id === 'string' ? invoice.id : '',
-    paymentIntentId: invoicePaymentIntentId(invoice),
+    paymentIntentId: invoicePaymentIntentId(invoice) ?? paymentIntentId,
     subscriptionId: invoiceSubscriptionId(invoice),
     customerId: (typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id) || '',
     email: invoice.customer_email || '',
     name: invoice.customer_name || 'Supporter',
     amountCents: invoice.amount_paid || 0,
     currency: invoice.currency || 'usd',
-    paymentDate: new Date((invoice.created || Date.now() / 1000) * 1000).toISOString(),
+    paymentDate: new Date(when * 1000).toISOString(),
     billingReason: invoice.billing_reason || 'unknown',
   };
+}
+
+/**
+ * Whether the webhook should ask Stripe for this invoice's payment
+ * intent: only for a renewal (the one invoice it writes down) that
+ * arrived without one.
+ */
+export function renewalNeedsPaymentIntent(invoice: Loose): boolean {
+  return !!invoice && invoice.billing_reason === 'subscription_cycle' && typeof invoice.id === 'string' && !invoicePaymentIntentId(invoice);
 }

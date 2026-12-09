@@ -16,6 +16,7 @@ import { sendRecurringDonationThankYouEmail, EmailSendResult } from '../../email
 import { recordDonation, upsertDonorByEmail } from '../../db/mutations';
 import {
   getChildByRecordId,
+  getDonorByEmail,
   getDonorByStripeCustomerId,
   getSponsorshipByStripeSubscriptionId,
 } from '../../db/queries';
@@ -79,6 +80,8 @@ export interface ProcessRecurringPaymentOutput {
     skipReason?: string;
   };
   error?: string;
+  /** The renewal could not be written down; the webhook asks Stripe to send it again. */
+  retryable?: boolean;
 }
 
 // ============================================================================
@@ -180,11 +183,13 @@ async function resolveSponsorChildContext(
  * no-op. Returns the donations row id.
  */
 async function recordRecurringDonation(data: ProcessRecurringPaymentInput): Promise<string | null> {
-  // Donor: prefer the Stripe customer link, fall back to email (creating
-  // the row if this is the first time we have seen them).
-  const byCustomer = await getDonorByStripeCustomerId(data.customerId);
+  // Donor: prefer the Stripe customer link, then the email, and create
+  // the row only if this is the first time we have seen them. An
+  // existing donor is never rewritten here: the card's name (or
+  // "Supporter") would replace the name they gave us, every month.
   const donor =
-    byCustomer ??
+    (await getDonorByStripeCustomerId(data.customerId)) ??
+    (await getDonorByEmail(data.email)) ??
     (await upsertDonorByEmail({
       email: data.email,
       name: data.name || null,
@@ -282,7 +287,9 @@ export async function processRecurringPaymentTool(
       email: logger.maskEmail(data.email),
     });
 
-    // Record in Postgres
+    // Record in Postgres. If it fails, stop here and say so: the webhook
+    // answers Stripe with an error and Stripe sends the event again. The
+    // write is idempotent, and nothing below has happened yet.
     let donationId: string | null = null;
     try {
       donationId = await recordRecurringDonation(data);
@@ -290,7 +297,11 @@ export async function processRecurringPaymentTool(
       logger.error('Failed to record recurring donation', error, {
         invoiceId: data.invoiceId,
       });
-      // Continue with the email even if the write fails; the money moved.
+      return {
+        success: false,
+        retryable: true,
+        error: `Failed to record renewal ${data.invoiceId}: ${error instanceof Error ? error.message : String(error)}`,
+      };
     }
 
     // Send follow-up thank-you email, when it is switched on (see

@@ -49,7 +49,12 @@ import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
 import { isShippable, shippingFromSessionOrStripe } from '@/lib/stripe-shipping';
 import { handleCheckoutSessionExpired } from '@/lib/abandoned-checkout';
-import { renewalInputFromInvoice, subscriptionPeriodEnd } from '@/lib/stripe-invoice';
+import {
+  invoicePaymentIntentId,
+  renewalInputFromInvoice,
+  renewalNeedsPaymentIntent,
+  subscriptionPeriodEnd,
+} from '@/lib/stripe-invoice';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -3638,10 +3643,31 @@ export async function POST(request: NextRequest) {
         const { processRecurringPaymentTool } = await import('@/lib/tools');
 
         // Process recurring subscription payments
+        // Newer Stripe versions leave the payment intent off the
+        // invoice. Ask for it, so the renewal is keyed the way a refund
+        // of it (charge.refunded) looks it up. Without it the renewal is
+        // still written down, keyed on the invoice id.
+        let paidWith: string | undefined;
+        if (renewalNeedsPaymentIntent(invoice)) {
+          try {
+            const stripePay = await getStripe();
+            const payments = await stripePay.invoicePayments.list({ invoice: invoice.id, limit: 10 });
+            paidWith = invoicePaymentIntentId({ payments });
+          } catch (e) {
+            console.warn('[Webhook] Could not read the invoice payment (keying on invoice id):', e instanceof Error ? e.message : e);
+          }
+        }
+
         // Reads the subscription from wherever this Stripe version puts
         // it. The old invoice.subscription was empty on every event we
         // got, so no renewal was ever written down (src/lib/stripe-invoice.ts).
-        const result = await processRecurringPaymentTool(renewalInputFromInvoice(invoice));
+        const result = await processRecurringPaymentTool(renewalInputFromInvoice(invoice, paidWith));
+        // The renewal could not be written down: answer with an error so
+        // Stripe sends the event again (it retries for days, and the
+        // write is idempotent). Before, it was logged and lost.
+        if (!result.success && result.retryable) {
+          throw new Error(`renewal not recorded, Stripe will retry: ${result.error}`);
+        }
 
         if (result.success) {
           if (result.data?.skipped) {
