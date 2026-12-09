@@ -6,7 +6,12 @@ import {
   withUnsubscribeLink,
 } from '../src/lib/drip-unsubscribe';
 import { signedKidPageUrl, verifyRecoveryToken } from '../src/lib/recovery-tokens';
-import { freshSponsorPayer, knownBeforeCutoff } from '../src/lib/sponsor-checkout-guard';
+import {
+  browserStartedCheckout,
+  freshSponsorPayer,
+  newCheckoutBrowserKey,
+  paidAt,
+} from '../src/lib/sponsor-checkout-guard';
 
 const url = 'https://www.beanumber.org/api/unsubscribe?email=a%40b.co&token=abc-_';
 
@@ -69,10 +74,28 @@ assert.equal(freshSponsorPayer({ ...paid, customer_details: { email: 'not-an-ema
 assert.equal(freshSponsorPayer({ ...paid, customer_details: null }, now), null);
 assert.equal(freshSponsorPayer(null, now), null);
 
-// "Did we know this email before?" is asked of rows older than ten
-// minutes ago, or older than the checkout when that is more recent. A
-// checkout left open for a day must not make yesterday's rows look new.
-assert.equal(knownBeforeCutoff(nowSec - 120, now).getTime(), (nowSec - 120) * 1000);
-assert.equal(knownBeforeCutoff(nowSec - 25 * 60, now).getTime(), (nowSec - 600) * 1000);
+// "Did we know this email before?" is asked of rows older than the
+// payment itself, read off the subscription Stripe made.
+assert.deepEqual(paidAt({ subscription: { id: 'sub_1', created: nowSec - 5 } }), {
+  at: new Date((nowSec - 5) * 1000),
+  subscriptionId: 'sub_1',
+});
+assert.equal(paidAt({ subscription: 'sub_1' }), null);
+assert.equal(paidAt({ subscription: null }), null);
+assert.equal(paidAt({ subscription: { id: 'sub_1', created: 0 } }), null);
+assert.equal(paidAt({ subscription: { id: 'cus_1', created: nowSec } }), null);
+assert.equal(paidAt(null), null);
+
+// The checkout is tied to the browser that started it.
+const browserKey = newCheckoutBrowserKey();
+assert.equal(browserKey.hash.length, 64);
+assert.notEqual(newCheckoutBrowserKey().key, browserKey.key);
+assert.equal(browserStartedCheckout(browserKey.key, { browser_key_hash: browserKey.hash }), true);
+assert.equal(browserStartedCheckout('some-other-key', { browser_key_hash: browserKey.hash }), false);
+assert.equal(browserStartedCheckout('', { browser_key_hash: browserKey.hash }), false);
+assert.equal(browserStartedCheckout(browserKey.key, {}), false);
+assert.equal(browserStartedCheckout(browserKey.key, null), false);
+// The hash itself is not the key.
+assert.equal(browserStartedCheckout(browserKey.hash, { browser_key_hash: browserKey.hash }), false);
 
 console.log('drip-unsubscribe: ok');

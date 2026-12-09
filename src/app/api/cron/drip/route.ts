@@ -716,7 +716,13 @@ export async function GET(request: NextRequest) {
   const { send: donors, skip } = splitUnsubscribed(due, unsubscribed);
   for (const d of skip) {
     // Take them out of the sequence so they are not picked up again.
-    await advanceDripStage(d.donorId, d.dripStage, null);
+    // A failed write here must not stop today's run: they are skipped
+    // either way, and tomorrow's run tries the write again.
+    try {
+      await advanceDripStage(d.donorId, d.dripStage, null);
+    } catch (err: any) {
+      console.error('[Drip] Could not clear an unsubscribed sequence:', err?.message || err);
+    }
     results.push({ email: d.email, stage: d.dripStage, status: 'unsubscribed' });
   }
 

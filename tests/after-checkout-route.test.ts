@@ -9,25 +9,42 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const Module = require('node:module');
+import crypto from 'node:crypto';
+
+/** The key this browser was handed when it started the checkout. */
+const BROWSER_KEY = 'key-held-by-the-browser-that-started-it';
+const BROWSER_KEY_HASH = crypto.createHash('sha256').update(BROWSER_KEY).digest('hex');
+const DAY = 24 * 60 * 60;
 
 const world = {
+  cookie: BROWSER_KEY as string | null,
+  rowForSubscription: null as { sponsorEmail: string; sponsorCode: string } | null,
   viewer: null as string | null,
   session: null as Record<string, any> | null,
   retrieveThrows: false,
   knownEmails: new Set<string>(),
   onFileThrows: false,
   onFileAsked: [] as Array<{ email: string; before: Date }>,
-  signedIn: [] as Array<{ email: string; code: string }>,
+  signedIn: [] as Array<{ email: string; code: string; maxAge?: number }>,
 };
-const paidSession = (email: string, ageSeconds = 60) => ({
+/** Started ageSeconds ago, paid paidSecondsAgo ago, by this browser. */
+const paidSession = (email: string, ageSeconds = 60, paidSecondsAgo = 5) => ({
   mode: 'subscription',
   status: 'complete',
   payment_status: 'paid',
   created: Math.floor(Date.now() / 1000) - ageSeconds,
-  metadata: { order_type: 'sponsorship', child_display_name: 'Naume Akello', claim_shirt_number: '12' },
+  metadata: {
+    order_type: 'sponsorship',
+    child_display_name: 'Naume Akello',
+    claim_shirt_number: '12',
+    browser_key_hash: BROWSER_KEY_HASH,
+  },
   customer_details: { email },
+  subscription: { id: 'sub_test_1', created: Math.floor(Date.now() / 1000) - paidSecondsAgo },
 });
 function reset() {
+  world.cookie = BROWSER_KEY;
+  world.rowForSubscription = null;
   world.viewer = null;
   world.session = null;
   world.retrieveThrows = false;
@@ -51,8 +68,8 @@ class FakeStripe {
 const stubs: Record<string, unknown> = {
   '@/lib/sponsor-session': {
     getViewerEmail: async () => world.viewer,
-    setSponsorSessionCookie: async (email: string, code: string) => {
-      world.signedIn.push({ email, code });
+    setSponsorSessionCookie: async (email: string, code: string, maxAge?: number) => {
+      world.signedIn.push({ email, code, maxAge });
     },
   },
   '@/lib/db/queries': {
@@ -61,6 +78,7 @@ const stubs: Record<string, unknown> = {
       if (world.onFileThrows) throw new Error('db down');
       return world.knownEmails.has(email);
     },
+    getSponsorshipByStripeSubscriptionId: async () => world.rowForSubscription,
   },
   stripe: { default: FakeStripe, __esModule: true },
 };
@@ -89,8 +107,19 @@ async function land(sessionId: string | null = 'cs_test_abc123') {
   try {
     const url = new URL('https://www.beanumber.org/api/sponsor/after-checkout');
     if (sessionId !== null) url.searchParams.set('session_id', sessionId);
-    const res: Response = await GET({ url: url.toString(), nextUrl: url });
-    return { status: res.status, to: res.headers.get('location') || '' };
+    const res: Response = await GET({
+      url: url.toString(),
+      nextUrl: url,
+      cookies: {
+        get: (name: string) =>
+          name === 'ban_sponsor_checkout' && world.cookie ? { value: world.cookie } : undefined,
+      },
+    });
+    return {
+      status: res.status,
+      to: res.headers.get('location') || '',
+      setCookie: res.headers.get('set-cookie') || '',
+    };
   } finally {
     Module._load = realLoad;
     if (before === undefined) delete process.env.STRIPE_SECRET_KEY;
@@ -102,8 +131,12 @@ test('a brand-new payer is signed in, then shown the welcome page', async () => 
   reset();
   world.session = paidSession('New.Person@Example.com');
   const r = await land();
-  assert.deepEqual(world.signedIn, [{ email: 'new.person@example.com', code: '' }]);
+  // For one day, not the usual year.
+  assert.deepEqual(world.signedIn, [{ email: 'new.person@example.com', code: '', maxAge: DAY }]);
   assert.ok(r.status >= 300 && r.status < 400);
+  // The key is spent: the same address opened again signs nobody in.
+  assert.match(r.setCookie, /ban_sponsor_checkout=;/);
+  assert.match(r.setCookie, /Max-Age=0/);
   assert.equal(r.to, 'https://www.beanumber.org/sponsor/welcome?session_id=cs_test_abc123');
 });
 
@@ -116,12 +149,62 @@ test('an email we already knew is never signed in from a typed email', async () 
   assert.equal(r.to, 'https://www.beanumber.org/sponsor/welcome?session_id=cs_test_abc123');
 });
 
-test('the "did we know them" question is asked of rows from before this payment', async () => {
+test('the "did we know them" question is asked of rows from before the payment, not before the checkout was opened', async () => {
   reset();
-  world.session = paidSession('new@example.com', 120);
+  // Opened 20 minutes ago, paid 5 seconds ago. Whatever the real owner
+  // of the email did in those 20 minutes must count as known.
+  world.session = paidSession('new@example.com', 20 * 60, 5);
   await land();
   assert.equal(world.onFileAsked.length, 1);
-  assert.equal(world.onFileAsked[0].before.getTime(), world.session!.created * 1000);
+  assert.equal(world.onFileAsked[0].before.getTime(), world.session!.subscription.created * 1000);
+});
+
+test('only the browser that started the checkout is signed in', async () => {
+  // No key at all: someone who only has the address.
+  reset();
+  world.cookie = null;
+  world.session = paidSession('new@example.com');
+  let r = await land();
+  assert.deepEqual(world.signedIn, []);
+  assert.match(r.to, /\/sponsor\/welcome\?session_id=cs_test_abc123$/);
+
+  // A key from some other checkout.
+  reset();
+  world.cookie = 'a-key-for-a-different-checkout';
+  world.session = paidSession('new@example.com');
+  r = await land();
+  assert.deepEqual(world.signedIn, []);
+
+  // A checkout started before this rule existed carries no hash.
+  reset();
+  world.session = paidSession('new@example.com');
+  delete (world.session!.metadata as Record<string, string>).browser_key_hash;
+  r = await land();
+  assert.deepEqual(world.signedIn, []);
+});
+
+test('no payment moment to read means no sign-in', async () => {
+  for (const subscription of [null, 'sub_test_1', { id: 'sub_test_1' }, { id: 'x', created: 5 }]) {
+    reset();
+    world.session = { ...paidSession('new@example.com'), subscription };
+    await land();
+    assert.deepEqual(world.signedIn, [], JSON.stringify(subscription));
+  }
+});
+
+test('the sponsor code rides along when the row is already written for this payer', async () => {
+  reset();
+  world.session = paidSession('new@example.com');
+  world.rowForSubscription = { sponsorEmail: 'New@Example.com', sponsorCode: 'BAN-TEST-9' };
+  await land();
+  assert.deepEqual(world.signedIn, [{ email: 'new@example.com', code: 'BAN-TEST-9', maxAge: DAY }]);
+
+  // A row under some other email is never borrowed from.
+  reset();
+  world.session = paidSession('new@example.com');
+  world.rowForSubscription = { sponsorEmail: 'other@example.com', sponsorCode: 'BAN-TEST-9' };
+  await land();
+  assert.deepEqual(world.signedIn, [{ email: 'new@example.com', code: '', maxAge: DAY }]);
 });
 
 test('someone already signed in keeps their own session', async () => {

@@ -6,6 +6,7 @@
  * Used by /api/create-sponsor-checkout (one monthly per person per
  * kid) and by /sponsor/welcome (name the kid, link back to the page).
  */
+import crypto from 'crypto';
 
 /** A sponsorship row that is paying monthly right now. Same test the
  *  kid page uses for viewer_is_sponsor: Active and more than $0. */
@@ -74,8 +75,44 @@ export function welcomeFromCheckout(
 
 /** How long after a sponsorship checkout was started its return trip may sign the payer in. */
 export const INSTANT_SIGN_IN_WINDOW_SECONDS = 30 * 60;
-/** Anything on file for the email older than this is a person we already knew. */
-export const NEW_PERSON_GRACE_SECONDS = 10 * 60;
+/**
+ * How long the session from paying lasts. One day, not the usual year:
+ * the email was typed at Stripe and nobody has proven they own it. The
+ * link in the welcome email gives the long session, and the inbox is
+ * the proof.
+ */
+export const INSTANT_SESSION_SECONDS = 24 * 60 * 60;
+
+/**
+ * Cookie that ties a checkout to the browser that started it. The
+ * checkout carries only a hash of its value, so knowing the checkout id
+ * (it is in the address bar, in history, in any link that was shared)
+ * is not enough to be signed in.
+ */
+export const CHECKOUT_BROWSER_COOKIE = 'ban_sponsor_checkout';
+export const CHECKOUT_BROWSER_COOKIE_PATH = '/api/sponsor/after-checkout';
+/** Checkout metadata key holding the hash. */
+export const CHECKOUT_BROWSER_METADATA_KEY = 'browser_key_hash';
+
+const hashBrowserKey = (key: string) => crypto.createHash('sha256').update(key).digest('hex');
+
+/** A fresh key for the cookie, and the hash that rides the checkout. */
+export function newCheckoutBrowserKey(): { key: string; hash: string } {
+  const key = crypto.randomBytes(32).toString('base64url');
+  return { key, hash: hashBrowserKey(key) };
+}
+
+/** Whether this browser's cookie is the one the checkout was started with. */
+export function browserStartedCheckout(
+  cookieValue: string | null | undefined,
+  metadata: Record<string, string> | null | undefined
+): boolean {
+  const want = (metadata || {})[CHECKOUT_BROWSER_METADATA_KEY] || '';
+  if (!cookieValue || want.length !== 64) return false;
+  const got = Buffer.from(hashBrowserKey(cookieValue));
+  const expected = Buffer.from(want);
+  return got.length === expected.length && crypto.timingSafeEqual(got, expected);
+}
 
 /**
  * The payer's email, when this is a paid sponsorship checkout that was
@@ -85,9 +122,10 @@ export const NEW_PERSON_GRACE_SECONDS = 10 * 60;
  * (/api/sponsor/after-checkout). The email is whatever was typed at
  * Stripe and nobody has proven they own it, so on its own it is NOT
  * enough to open an account: the route also requires that we knew
- * nothing about the email before this payment (knownBeforeCutoff).
- * Otherwise anyone could pay $25 under someone else's email and walk
- * into that person's account.
+ * nothing about the email before this payment (paidAt), and that the
+ * browser asking is the one that started the checkout. Otherwise anyone
+ * could pay $25 under someone else's email and walk into that person's
+ * account.
  */
 export function freshSponsorPayer(
   session:
@@ -116,13 +154,24 @@ export function freshSponsorPayer(
 }
 
 /**
- * Rows for the payer's email made before this moment mean we already
- * knew them. Everything this checkout wrote is newer: the webhook runs
- * after the payment, seconds before the browser comes back. The
- * checkout's own start time is not enough of a line, because a checkout
- * can sit open for a day.
+ * The moment the payment went through: when Stripe made the
+ * subscription. Rows for the payer's email older than this mean we
+ * already knew them. Everything this checkout wrote is newer, because
+ * the webhook only runs after the payment. Null when the checkout
+ * carries no subscription to read it from, and then nobody is signed in.
+ *
+ * The checkout's own start time is not the line: a checkout can sit
+ * open for a day, and whatever the real owner of the email did in that
+ * day must count as "we knew them".
  */
-export function knownBeforeCutoff(sessionCreated: number, now: Date = new Date()): Date {
-  const nowSec = Math.floor(now.getTime() / 1000);
-  return new Date(Math.max(sessionCreated, nowSec - NEW_PERSON_GRACE_SECONDS) * 1000);
+export function paidAt(
+  session: { subscription?: unknown } | null | undefined
+): { at: Date; subscriptionId: string } | null {
+  const sub = session?.subscription;
+  if (!sub || typeof sub !== 'object') return null;
+  const { id, created } = sub as { id?: unknown; created?: unknown };
+  const sec = Number(created);
+  if (typeof id !== 'string' || !id.startsWith('sub_')) return null;
+  if (!Number.isFinite(sec) || sec <= 0) return null;
+  return { at: new Date(sec * 1000), subscriptionId: id };
 }

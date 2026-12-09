@@ -150,9 +150,15 @@ export async function getViewerSponsorCode(): Promise<string | null> {
  */
 export async function setSponsorSessionCookie(
   email: string,
-  sponsorCode: string
+  sponsorCode: string,
+  /** Shorter than the usual year, for a sign-in with weaker proof. */
+  maxAgeSeconds?: number
 ): Promise<void> {
-  const { value, expires } = mintSponsorSessionValue(email, sponsorCode);
+  const { value, expires } = mintSponsorSessionValue(
+    email,
+    sponsorCode,
+    maxAgeSeconds ? { maxAgeSeconds } : {}
+  );
   const cookieStore = await cookies();
   cookieStore.set(SESSION.COOKIE_NAME, value, {
     httpOnly: true,

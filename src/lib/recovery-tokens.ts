@@ -233,14 +233,16 @@ export function verifyNumberCheckToken(
  * A link to a kid's page that signs the sponsor in on the way
  * (/api/sponsor/recover/callback). For emails we send to the
  * sponsorship's own address: opening it from their inbox is the proof
- * that the address is theirs. Null when the token cannot be signed, and
- * the caller then uses the plain page link.
+ * that the address is theirs. Good for a week: long enough to open a
+ * welcome email late, short enough that a forwarded one goes dead. Null
+ * when the token cannot be signed, and the caller then uses the plain
+ * page link.
  */
 export function signedKidPageUrl(
   siteUrl: string,
   sponsorCode: string | null | undefined,
   shirtNumber: number | null | undefined,
-  ttlSeconds: number = 30 * 24 * 60 * 60
+  ttlSeconds: number = 7 * 24 * 60 * 60
 ): string | null {
   if (!sponsorCode || typeof shirtNumber !== 'number' || !Number.isFinite(shirtNumber) || shirtNumber <= 0) return null;
   try {

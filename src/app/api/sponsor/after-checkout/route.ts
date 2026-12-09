@@ -7,13 +7,26 @@
  * without being signed in landed on a page that told them to go sign in
  * by hand, right after giving us money.
  *
- * Who gets signed in here: only a payer we knew nothing about before
- * this payment. The email is whatever was typed at Stripe, and nobody
- * has proven they own it. For a new email that is fine: the account
- * holds only what this payment made. For an email we already knew, a
- * typed email must never open the account, or $25 would buy a way into
- * anyone's letters and billing. Those sponsors get the signed link in
- * the welcome email instead (their inbox is the proof).
+ * The email is whatever was typed at Stripe, and nobody has proven they
+ * own it. So a session is handed out only when all of these hold:
+ *
+ *   1. This browser started the checkout. It holds a cookie whose hash
+ *      rides the checkout. The checkout id alone (address bar, history,
+ *      a link someone was sent) opens nothing.
+ *   2. We knew nothing about the email before the payment went through.
+ *      An email we already knew is never opened by a typed email, or
+ *      $25 would buy a way into anyone's letters. Those sponsors get
+ *      the signed link in the welcome email (their inbox is the proof).
+ *   3. The checkout was started in the last half hour and is paid.
+ *
+ * And the session lasts one day, not a year. Whoever pays under an
+ * email they do not own gets a day in an account that holds only what
+ * their own payment made. The year-long session comes from the email
+ * link.
+ *
+ * What is left open, on purpose: if someone starts a checkout and hands
+ * the Stripe page to a brand-new person who pays it, the one who
+ * started it is signed in as the payer for that day.
  *
  * Every failure falls through to the welcome page with no session. The
  * sponsorship itself is recorded by the webhook, never here.
@@ -21,8 +34,15 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getViewerEmail, setSponsorSessionCookie } from '@/lib/sponsor-session';
-import { freshSponsorPayer, knownBeforeCutoff } from '@/lib/sponsor-checkout-guard';
-import { emailOnFileBefore } from '@/lib/db/queries';
+import {
+  CHECKOUT_BROWSER_COOKIE,
+  CHECKOUT_BROWSER_COOKIE_PATH,
+  INSTANT_SESSION_SECONDS,
+  browserStartedCheckout,
+  freshSponsorPayer,
+  paidAt,
+} from '@/lib/sponsor-checkout-guard';
+import { emailOnFileBefore, getSponsorshipByStripeSubscriptionId } from '@/lib/db/queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,24 +51,53 @@ export async function GET(request: NextRequest) {
   const sessionId = /^cs_[A-Za-z0-9_]+$/.test(raw) ? raw : '';
   const welcome = new URL('/sponsor/welcome', request.url);
   if (sessionId) welcome.searchParams.set('session_id', sessionId);
+  const browserKey = request.cookies.get(CHECKOUT_BROWSER_COOKIE)?.value || '';
 
   try {
     const secretKey = process.env.STRIPE_SECRET_KEY;
     // Already signed in (as anyone): leave their session alone.
-    if (sessionId && secretKey && !(await getViewerEmail())) {
+    if (sessionId && browserKey && secretKey && !(await getViewerEmail())) {
       const StripeModule = (await import('stripe')).default;
       const stripe = new StripeModule(secretKey, { apiVersion: '2025-12-15.clover' });
-      const session = await stripe.checkout.sessions.retrieve(sessionId);
+      const session = await stripe.checkout.sessions.retrieve(sessionId, {
+        expand: ['subscription'],
+      });
       const email = freshSponsorPayer(session);
-      if (email && !(await emailOnFileBefore(email, knownBeforeCutoff(session.created)))) {
-        // No sponsor code yet: the webhook may still be writing the row.
-        // The session is keyed on the email; the code is optional.
-        await setSponsorSessionCookie(email, '');
+      const paid = paidAt(session);
+      if (
+        email &&
+        paid &&
+        browserStartedCheckout(browserKey, session.metadata) &&
+        !(await emailOnFileBefore(email, paid.at))
+      ) {
+        // The sponsor code, when the webhook has already written the
+        // row. The session is keyed on the email; the code is optional.
+        let code = '';
+        try {
+          const row = await getSponsorshipByStripeSubscriptionId(paid.subscriptionId);
+          if (row && (row.sponsorEmail || '').trim().toLowerCase() === email) {
+            code = row.sponsorCode || '';
+          }
+        } catch {
+          // No code is fine.
+        }
+        await setSponsorSessionCookie(email, code, INSTANT_SESSION_SECONDS);
       }
     }
   } catch (err) {
     console.warn('[after-checkout] no sign-in:', err instanceof Error ? err.message : err);
   }
 
-  return NextResponse.redirect(welcome);
+  const res = NextResponse.redirect(welcome);
+  // One use: the same address opened again signs nobody in.
+  if (browserKey) {
+    res.cookies.set(CHECKOUT_BROWSER_COOKIE, '', {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      maxAge: 0,
+      path: CHECKOUT_BROWSER_COOKIE_PATH,
+    });
+  }
+  return res;
 }
