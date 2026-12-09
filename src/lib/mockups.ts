@@ -12,10 +12,11 @@
  * tote, 111529167 mug, 111529229 sticker, 111529290 ornament.
  *
  * The clothing photos are Printful's mockups of a person wearing the
- * piece (2026-12-07; they were flat cutouts): "Men's" for Meadow (Onyx,
- * Sky and Blossom are on a woman, see below), both
- * Gold pieces and the long sleeve, "Men's 2" for the hoodie, "Women's 2"
- * for the crewneck, "Boy's" for the youth hoodie and toddler tee,
+ * piece (2026-12-07; they were flat cutouts): "Women's" for the four
+ * colorway tees and the Gold Edition tee, "Men's" for the long sleeve
+ * and the Gold Edition long sleeve, "Women's 2" fronts and "Men's 2"
+ * backs for the hoodie, "Women's Lifestyle" for the crewneck (see
+ * below), "Boy's" for the youth hoodie and toddler tee,
  * "Girl's" for the youth crewneck (front cropped to her upper body) and
  * "Boy's 2" for the baby one-piece. Same model and pose for every color
  * of a piece.
@@ -26,8 +27,9 @@
  * tells are women. Onyx joined them the same day, on Kevin's word: its
  * template (111483903, "tee copy") printed 0001 on the back, which is a
  * real kid's number, so its back file was swapped for the white-ink 0305
- * one and the template saved before the photos were made. Meadow stays
- * on the man: it is in no saved template. The home page's hero photo is
+ * one and the template saved before the photos were made. Meadow and
+ * the Gold Edition tee joined them on 2026-12-09 (see "Smiling" below).
+ * The home page's hero photo is
  * the same woman's Blossom back, cropped
  * (public/images/homepage/number-back-pink.webp).
  *
@@ -49,9 +51,28 @@
  * 111451233: a woman smiling at the camera. Kevin found the crewneck
  * woman soft and unsmiling as the face of the warm shelf, and the hoodie
  * was a man. The backs stay "Men's 2": his hood is up, so the whole
- * "Change the World" line shows, where her hood lies over it. Black,
- * Navy and Forest Green fronts are still the man, because they are in
- * no saved template.
+ * "Change the World" line shows, where her hood lies over it.
+ *
+ * Smiling (2026-12-09). Kevin asked for the photos nobody smiled in to
+ * be changed: the dark hoodies, the crewneck, and the man in the Meadow
+ * and Gold tees.
+ *   - Hoodie fronts in Black, Navy and Forest Green are the same
+ *     "Women's 2" woman as the light colors. No saved template holds
+ *     those colors, so Printful's generator was asked for them directly
+ *     with the white-ink front file from the white-ink crewneck template
+ *     (111528748), set so the ornament lands where the black-ink one
+ *     does on the light hoodies. Matched to the light photos, not to a
+ *     printed piece.
+ *   - The crewneck, all seven colors, front and back, is "Women's
+ *     Lifestyle" from templates 111528748 (white ink: Black, Navy,
+ *     Forest Green) and 111528791 (black ink: the other four). She has
+ *     a big smile and the picture is sharp. Unlike the other clothing
+ *     photos it is a photo with its own background (a room), not a
+ *     cutout: Printful has no smiling cutout for this piece.
+ *   - Meadow is "Women's" from template 111483903 with the color set to
+ *     Military Green, and the Gold Edition tee is "Women's" from its own
+ *     template 111529420. Both front and back. The Gold sleeve photo is
+ *     unchanged (it shows no face).
  *
  * The tote photos are Printful's "Women's" mockups (a person carrying the
  * bag), not the flat ones, which read as a drawing.
