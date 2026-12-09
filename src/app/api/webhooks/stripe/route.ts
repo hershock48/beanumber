@@ -3,6 +3,12 @@ import { numberPlace, pieceName } from '@/lib/printful/shipped-email';
 import { itemsJsonFromMetadata } from '@/lib/items-meta';
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
+import {
+  invoicePaymentIntentId,
+  renewalInputFromInvoice,
+  renewalNeedsPaymentIntent,
+  subscriptionPeriodEnd,
+} from '@/lib/stripe-invoice';
 import { sendEmail } from '@/lib/email';
 import {
   mirrorToPostgres,
@@ -49,12 +55,6 @@ import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
 import { isShippable, shippingFromSessionOrStripe } from '@/lib/stripe-shipping';
 import { handleCheckoutSessionExpired } from '@/lib/abandoned-checkout';
-import {
-  invoicePaymentIntentId,
-  renewalInputFromInvoice,
-  renewalNeedsPaymentIntent,
-  subscriptionPeriodEnd,
-} from '@/lib/stripe-invoice';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
