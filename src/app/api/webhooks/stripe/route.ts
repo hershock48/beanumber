@@ -3,6 +3,12 @@ import { numberPlace, pieceName } from '@/lib/printful/shipped-email';
 import { itemsJsonFromMetadata } from '@/lib/items-meta';
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
+import {
+  invoicePaymentIntentId,
+  renewalInputFromInvoice,
+  renewalNeedsPaymentIntent,
+  subscriptionPeriodEnd,
+} from '@/lib/stripe-invoice';
 import { sendEmail } from '@/lib/email';
 import {
   mirrorToPostgres,
@@ -3521,9 +3527,8 @@ export async function POST(request: NextRequest) {
           const amountM = subAnyM.items?.data?.[0]?.price?.unit_amount
             ? subAnyM.items.data[0].price.unit_amount / 100
             : 25;
-          const periodEndM = subAnyM.current_period_end
-            ? new Date(subAnyM.current_period_end * 1000)
-            : null;
+          // Newer Stripe versions keep the period end on the item.
+          const periodEndM = subscriptionPeriodEnd(subAnyM);
           const startDateM = subAnyM.start_date
             ? new Date(subAnyM.start_date * 1000)
             : new Date();
@@ -3643,21 +3648,31 @@ export async function POST(request: NextRequest) {
         const { processRecurringPaymentTool } = await import('@/lib/tools');
 
         // Process recurring subscription payments
-        const result = await processRecurringPaymentTool({
-          invoiceId: invoice.id || '',
-          paymentIntentId:
-            (typeof invoice.payment_intent === 'string'
-              ? invoice.payment_intent
-              : invoice.payment_intent?.id) || undefined,
-          subscriptionId: (typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id) || '',
-          customerId: (typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id) || '',
-          email: invoice.customer_email || '',
-          name: invoice.customer_name || 'Supporter',
-          amountCents: invoice.amount_paid || 0,
-          currency: invoice.currency || 'usd',
-          paymentDate: new Date((invoice.created || Date.now() / 1000) * 1000).toISOString(),
-          billingReason: invoice.billing_reason || 'unknown',
-        });
+        // Newer Stripe versions leave the payment intent off the
+        // invoice. Ask for it, so the renewal is keyed the way a refund
+        // of it (charge.refunded) looks it up. Without it the renewal is
+        // still written down, keyed on the invoice id.
+        let paidWith: string | undefined;
+        if (renewalNeedsPaymentIntent(invoice)) {
+          try {
+            const stripePay = await getStripe();
+            const payments = await stripePay.invoicePayments.list({ invoice: invoice.id, limit: 10 });
+            paidWith = invoicePaymentIntentId({ payments });
+          } catch (e) {
+            console.warn('[Webhook] Could not read the invoice payment (keying on invoice id):', e instanceof Error ? e.message : e);
+          }
+        }
+
+        // Reads the subscription from wherever this Stripe version puts
+        // it. The old invoice.subscription was empty on every event we
+        // got, so no renewal was ever written down (src/lib/stripe-invoice.ts).
+        const result = await processRecurringPaymentTool(renewalInputFromInvoice(invoice, paidWith));
+        // The renewal could not be written down: answer with an error so
+        // Stripe sends the event again (it retries for days, and the
+        // write is idempotent). Before, it was logged and lost.
+        if (!result.success && result.retryable) {
+          throw new Error(`renewal not recorded, Stripe will retry: ${result.error}`);
+        }
 
         if (result.success) {
           if (result.data?.skipped) {

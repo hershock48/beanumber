@@ -2,8 +2,8 @@
  * Process Recurring Payment Tool
  *
  * WAT-compliant tool for processing recurring subscription payments.
- * Records the renewal as a donations row in Postgres and sends a
- * follow-up thank-you email.
+ * Records the renewal as a donations row in Postgres and, when
+ * RENEWAL_EMAIL_ON is set, sends a follow-up thank-you email.
  *
  * Until 2026-09-14 the renewal was recorded only in Airtable. Airtable
  * was retired in August 2026, so every monthly renewal since then had
@@ -16,9 +16,21 @@ import { sendRecurringDonationThankYouEmail, EmailSendResult } from '../../email
 import { recordDonation, upsertDonorByEmail } from '../../db/mutations';
 import {
   getChildByRecordId,
+  getDonorByEmail,
   getDonorByStripeCustomerId,
   getSponsorshipByStripeSubscriptionId,
 } from '../../db/queries';
+
+/**
+ * The monthly "your sponsorship was processed" email (2026-12-09).
+ * Off until Kevin says to turn it on. Until today no renewal got this
+ * far (the webhook read the subscription from a place newer Stripe
+ * versions leave empty), so sponsors have had no such email since at
+ * least September, and switching the fix on would start one to every
+ * sponsor every month without anyone deciding it. The renewal is
+ * written down either way.
+ */
+export const RENEWAL_EMAIL_ON = false;
 
 // ============================================================================
 // INPUT/OUTPUT INTERFACES
@@ -68,6 +80,8 @@ export interface ProcessRecurringPaymentOutput {
     skipReason?: string;
   };
   error?: string;
+  /** The renewal could not be written down; the webhook asks Stripe to send it again. */
+  retryable?: boolean;
 }
 
 // ============================================================================
@@ -169,11 +183,13 @@ async function resolveSponsorChildContext(
  * no-op. Returns the donations row id.
  */
 async function recordRecurringDonation(data: ProcessRecurringPaymentInput): Promise<string | null> {
-  // Donor: prefer the Stripe customer link, fall back to email (creating
-  // the row if this is the first time we have seen them).
-  const byCustomer = await getDonorByStripeCustomerId(data.customerId);
+  // Donor: prefer the Stripe customer link, then the email, and create
+  // the row only if this is the first time we have seen them. An
+  // existing donor is never rewritten here: the card's name (or
+  // "Supporter") would replace the name they gave us, every month.
   const donor =
-    byCustomer ??
+    (await getDonorByStripeCustomerId(data.customerId)) ??
+    (await getDonorByEmail(data.email)) ??
     (await upsertDonorByEmail({
       email: data.email,
       name: data.name || null,
@@ -271,7 +287,9 @@ export async function processRecurringPaymentTool(
       email: logger.maskEmail(data.email),
     });
 
-    // Record in Postgres
+    // Record in Postgres. If it fails, stop here and say so: the webhook
+    // answers Stripe with an error and Stripe sends the event again. The
+    // write is idempotent, and nothing below has happened yet.
     let donationId: string | null = null;
     try {
       donationId = await recordRecurringDonation(data);
@@ -279,36 +297,43 @@ export async function processRecurringPaymentTool(
       logger.error('Failed to record recurring donation', error, {
         invoiceId: data.invoiceId,
       });
-      // Continue with the email even if the write fails; the money moved.
+      return {
+        success: false,
+        retryable: true,
+        error: `Failed to record renewal ${data.invoiceId}: ${error instanceof Error ? error.message : String(error)}`,
+      };
     }
 
-    // Send follow-up thank-you email
+    // Send follow-up thank-you email, when it is switched on (see
+    // RENEWAL_EMAIL_ON above).
     let emailSent = false;
     let emailProvider: string | undefined;
 
-    try {
-      // If this subscription is a sponsorship, the renewal email gets the
-      // kid's-page flavor; otherwise it stays a plain donation thank-you.
-      const sponsorContext = await resolveSponsorChildContext(data.subscriptionId);
+    if (RENEWAL_EMAIL_ON) {
+      try {
+        // If this subscription is a sponsorship, the renewal email gets the
+        // kid's-page flavor; otherwise it stays a plain donation thank-you.
+        const sponsorContext = await resolveSponsorChildContext(data.subscriptionId);
 
-      const emailResult: EmailSendResult = await sendRecurringDonationThankYouEmail(
-        data.email,
-        data.name,
-        data.amountCents / 100,
-        data.currency,
-        sponsorContext ?? undefined
-      );
+        const emailResult: EmailSendResult = await sendRecurringDonationThankYouEmail(
+          data.email,
+          data.name,
+          data.amountCents / 100,
+          data.currency,
+          sponsorContext ?? undefined
+        );
 
-      if (emailResult.success) {
-        emailSent = true;
-        emailProvider = emailResult.data?.provider;
-      } else {
-        logger.warn('Failed to send recurring donation email', {
-          error: emailResult.error,
-        });
+        if (emailResult.success) {
+          emailSent = true;
+          emailProvider = emailResult.data?.provider;
+        } else {
+          logger.warn('Failed to send recurring donation email', {
+            error: emailResult.error,
+          });
+        }
+      } catch (error) {
+        logger.error('Email send threw exception', error);
       }
-    } catch (error) {
-      logger.error('Email send threw exception', error);
     }
 
     // 4. Log success
