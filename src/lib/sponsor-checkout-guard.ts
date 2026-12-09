@@ -71,3 +71,58 @@ export function welcomeFromCheckout(
     number: n > 0 ? n : null,
   };
 }
+
+/** How long after a sponsorship checkout was started its return trip may sign the payer in. */
+export const INSTANT_SIGN_IN_WINDOW_SECONDS = 30 * 60;
+/** Anything on file for the email older than this is a person we already knew. */
+export const NEW_PERSON_GRACE_SECONDS = 10 * 60;
+
+/**
+ * The payer's email, when this is a paid sponsorship checkout that was
+ * started in the last half hour. Null for anything else.
+ *
+ * This is half of the "sign them in after they pay" rule
+ * (/api/sponsor/after-checkout). The email is whatever was typed at
+ * Stripe and nobody has proven they own it, so on its own it is NOT
+ * enough to open an account: the route also requires that we knew
+ * nothing about the email before this payment (knownBeforeCutoff).
+ * Otherwise anyone could pay $25 under someone else's email and walk
+ * into that person's account.
+ */
+export function freshSponsorPayer(
+  session:
+    | {
+        mode?: string | null;
+        status?: string | null;
+        payment_status?: string | null;
+        created?: number | null;
+        metadata?: Record<string, string> | null;
+        customer_details?: { email?: string | null } | null;
+        customer_email?: string | null;
+      }
+    | null
+    | undefined,
+  now: Date = new Date()
+): string | null {
+  if (!session || session.mode !== 'subscription' || session.status !== 'complete') return null;
+  if (session.payment_status !== 'paid' && session.payment_status !== 'no_payment_required') return null;
+  if ((session.metadata || {}).order_type !== 'sponsorship') return null;
+  const created = Number(session.created);
+  const nowSec = Math.floor(now.getTime() / 1000);
+  if (!Number.isFinite(created) || created <= 0) return null;
+  if (created > nowSec + 60 || nowSec - created > INSTANT_SIGN_IN_WINDOW_SECONDS) return null;
+  const email = (session.customer_details?.email || session.customer_email || '').trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+}
+
+/**
+ * Rows for the payer's email made before this moment mean we already
+ * knew them. Everything this checkout wrote is newer: the webhook runs
+ * after the payment, seconds before the browser comes back. The
+ * checkout's own start time is not enough of a line, because a checkout
+ * can sit open for a day.
+ */
+export function knownBeforeCutoff(sessionCreated: number, now: Date = new Date()): Date {
+  const nowSec = Math.floor(now.getTime() / 1000);
+  return new Date(Math.max(sessionCreated, nowSec - NEW_PERSON_GRACE_SECONDS) * 1000);
+}

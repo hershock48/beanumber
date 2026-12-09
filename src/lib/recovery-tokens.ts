@@ -228,3 +228,25 @@ export function verifyNumberCheckToken(
     return null;
   }
 }
+
+/**
+ * A link to a kid's page that signs the sponsor in on the way
+ * (/api/sponsor/recover/callback). For emails we send to the
+ * sponsorship's own address: opening it from their inbox is the proof
+ * that the address is theirs. Null when the token cannot be signed, and
+ * the caller then uses the plain page link.
+ */
+export function signedKidPageUrl(
+  siteUrl: string,
+  sponsorCode: string | null | undefined,
+  shirtNumber: number | null | undefined,
+  ttlSeconds: number = 30 * 24 * 60 * 60
+): string | null {
+  if (!sponsorCode || typeof shirtNumber !== 'number' || !Number.isFinite(shirtNumber) || shirtNumber <= 0) return null;
+  try {
+    const token = makeRecoveryToken(sponsorCode, shirtNumber, ttlSeconds);
+    return `${siteUrl.replace(/\/$/, '')}/api/sponsor/recover/callback?t=${encodeURIComponent(token)}`;
+  } catch {
+    return null;
+  }
+}

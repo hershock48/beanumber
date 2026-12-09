@@ -49,6 +49,7 @@ import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
 import { isShippable, shippingFromSessionOrStripe } from '@/lib/stripe-shipping';
 import { handleCheckoutSessionExpired } from '@/lib/abandoned-checkout';
+import { signedKidPageUrl } from '@/lib/recovery-tokens';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -1206,8 +1207,12 @@ async function sendSponsorWelcomeEmail(data: {
   // The kid's page is the sponsor's home base. No sponsor code shown \u2014
   // the browser remembers them via cookie, and the page itself has a
   // "send me a link back in" recovery if they're ever on a new device.
+  // The link signs them in on the way (2026-12-09): a sponsor who paid
+  // without being signed in used to land on their kid's page as a
+  // stranger and get asked for the $25 again. Their inbox is the proof
+  // the address is theirs. Falls back to the plain page link.
   const childUrl = typeof data.shirtNumber === 'number'
-    ? `${siteUrl}/children/${data.shirtNumber}`
+    ? signedKidPageUrl(siteUrl, data.sponsorCode, data.shirtNumber) ?? `${siteUrl}/children/${data.shirtNumber}`
     : siteUrl;
   const childUrlLabel = typeof data.shirtNumber === 'number'
     ? `beanumber.org/${data.shirtNumber}`

@@ -70,16 +70,18 @@ export default async function SponsorWelcomePage({
     getViewerEmail().catch(() => null),
   ]);
   const first = welcome?.firstName ?? null;
-  // Signed in already: straight to the kid. Paid without signing in
-  // (the kid page lets them): the same page needs a sign-in first, or
-  // it would greet them as a stranger and ask for the $25 again.
+  // Signed in (a brand-new sponsor is signed in on the way here, by
+  // /api/sponsor/after-checkout): straight to the kid. Not signed in
+  // means we already knew this email, and a typed email must not open
+  // an account. The welcome email's link signs them in; the button is
+  // the other way in.
   const kidLink = welcome?.number
     ? viewerEmail
       ? { href: `/children/${welcome.number}`, label: `Go to ${first}’s page`, note: null as string | null }
       : {
           href: `/signin?n=${welcome.number}`,
           label: `Sign in to ${first}’s page`,
-          note: 'Use the email you paid with and we will email you a link.',
+          note: `Or open the welcome email we sent you. Its link takes you to ${first}’s page already signed in.`,
         }
     : null;
 

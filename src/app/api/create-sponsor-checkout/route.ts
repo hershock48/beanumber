@@ -282,7 +282,9 @@ export async function POST(request: NextRequest) {
         },
       ],
       mode: 'subscription',
-      success_url: `${origin}/sponsor/welcome?session_id={CHECKOUT_SESSION_ID}`,
+      // Back through /api/sponsor/after-checkout, which signs a brand-new
+      // sponsor in and then shows /sponsor/welcome.
+      success_url: `${origin}/api/sponsor/after-checkout?session_id={CHECKOUT_SESSION_ID}`,
       // Cancel returns to the caller's preserved context (e.g.
       // /meet/[childId]) when provided, then to the kid page the
       // button was pressed on, and only then to the shop. Someone who

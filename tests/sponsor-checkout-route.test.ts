@@ -150,7 +150,7 @@ test('signed-out payer on a kid page: claims the number, backs out to that page,
   assert.equal(r.sent.metadata.claim_shirt_number, '12');
   assert.equal(r.sent.metadata.page_shirt_number, '');
   assert.equal(r.sent.cancel_url, 'https://www.beanumber.org/children/12');
-  assert.match(r.sent.success_url, /\/sponsor\/welcome\?session_id=/);
+  assert.match(r.sent.success_url, /\/api\/sponsor\/after-checkout\?session_id=/);
   // A typed email is never looked up: the reply must not say who sponsors whom.
   assert.deepEqual(world.lookedUpEmails, []);
 });

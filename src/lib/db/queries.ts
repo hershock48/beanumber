@@ -14,7 +14,7 @@
  *     strings.
  */
 
-import { and, desc, eq, inArray, isNotNull, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import { db } from './client';
 import { BAN_INBOX_EMAILS } from '../number-status-rules';
 import {
@@ -896,6 +896,28 @@ export async function getDonorByEmail(email: string) {
     .where(sql`lower(${donors.email}) = ${lowered}`)
     .limit(1);
   return rows[0] ?? null;
+}
+
+/**
+ * Whether we had anything on file for this email before a moment: a
+ * donor row or a sponsorship row (a claimed number counts). Used to
+ * decide if a payer is a brand-new person (/api/sponsor/after-checkout).
+ */
+export async function emailOnFileBefore(email: string, before: Date): Promise<boolean> {
+  const lowered = email.trim().toLowerCase();
+  if (!lowered) return true;
+  const d = await db
+    .select({ id: donors.id })
+    .from(donors)
+    .where(and(sql`lower(${donors.email}) = ${lowered}`, lt(donors.createdAt, before)))
+    .limit(1);
+  if (d.length > 0) return true;
+  const s = await db
+    .select({ id: sponsorships.id })
+    .from(sponsorships)
+    .where(and(sql`lower(${sponsorships.sponsorEmail}) = ${lowered}`, lt(sponsorships.createdAt, before)))
+    .limit(1);
+  return s.length > 0;
 }
 
 export async function getDonorByStripeCustomerId(stripeCustomerId: string) {

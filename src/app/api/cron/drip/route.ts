@@ -29,6 +29,9 @@ import { TEES_VIA_PRINTFUL } from '@/lib/products';
 import { isWorn, numberPlace, pieceName } from '@/lib/printful/shipped-email';
 import { notesSayReorder } from '@/lib/printful/orders-copy';
 import { dripPiece, swapPieceWords } from '@/lib/drip-pieces';
+import { buildUnsubscribeUrl } from '@/lib/unsubscribe-token';
+import { emailsThatUnsubscribed } from '@/lib/unsubscribes';
+import { UNSUBSCRIBE_SLOT, splitUnsubscribed, unsubscribeHeaders, withUnsubscribeLink } from '@/lib/drip-unsubscribe';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -130,7 +133,7 @@ function wrapEmail(body: string) {
     <p style="font-size: 12px; color: #999; line-height: 1.5;">
       Be A Number, International<br>
       <a href="${SITE_URL}" style="color: #D4A843;">beanumber.org</a> &nbsp;&middot;&nbsp;
-      <a href="mailto:Kevin@beanumber.org" style="color: #D4A843;">Kevin@beanumber.org</a>
+      <a href="mailto:Kevin@beanumber.org" style="color: #D4A843;">Kevin@beanumber.org</a>${UNSUBSCRIBE_SLOT}
     </p>
   </body>
 </html>`;
@@ -686,10 +689,10 @@ export async function GET(request: NextRequest) {
   const today = new Date().toISOString().split('T')[0];
   console.log(`[Drip] Cron started: ${today}`);
 
-  const donors = await getDripDonorsDue();
-  console.log(`[Drip] ${donors.length} donor(s) due for drip email`);
+  const due = await getDripDonorsDue();
+  console.log(`[Drip] ${due.length} donor(s) due for drip email`);
 
-  if (donors.length === 0) {
+  if (due.length === 0) {
     return NextResponse.json({ success: true, processed: 0 });
   }
 
@@ -698,6 +701,24 @@ export async function GET(request: NextRequest) {
     stage: number;
     status: string;
   }> = [];
+
+  // Anyone who clicked unsubscribe, on any of our emails, is off these
+  // too. If the list cannot be read, nothing goes out today: the job
+  // runs again tomorrow, and a day late beats emailing someone who
+  // asked us to stop.
+  let unsubscribed: Set<string>;
+  try {
+    unsubscribed = await emailsThatUnsubscribed(due.map(d => d.email));
+  } catch (err: any) {
+    console.error('[Drip] Could not read unsubscribes, sending nothing:', err?.message || err);
+    return NextResponse.json({ success: false, processed: 0, error: 'unsubscribe list unavailable' }, { status: 500 });
+  }
+  const { send: donors, skip } = splitUnsubscribed(due, unsubscribed);
+  for (const d of skip) {
+    // Take them out of the sequence so they are not picked up again.
+    await advanceDripStage(d.donorId, d.dripStage, null);
+    results.push({ email: d.email, stage: d.dripStage, status: 'unsubscribed' });
+  }
 
   const fromEmail = getEmailConfig().fromEmail;
 
@@ -736,11 +757,16 @@ export async function GET(request: NextRequest) {
     }
 
     try {
+      // Their own unsubscribe link, in the footer and in the headers
+      // (Gmail and Outlook show their own button from those). If the
+      // link cannot be made, the email does not go and the stage stays.
+      const unsubscribeUrl = buildUnsubscribeUrl(donor.email, SITE_URL);
       const result = await sendEmail({
         to: { email: donor.email, name: donor.firstName },
         from: { email: fromEmail, name: 'Kevin at Be A Number' },
         subject: emailContent.subject,
-        html: emailContent.html,
+        html: withUnsubscribeLink(emailContent.html, unsubscribeUrl),
+        headers: unsubscribeHeaders(unsubscribeUrl),
       });
 
       const newStage = donor.dripStage + 1;
