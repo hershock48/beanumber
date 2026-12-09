@@ -44,6 +44,6 @@ export function homeTiles(): HomeTile[] {
     tile('tile-tees', '/shirts#tees', 'Tees', PRODUCTS.filter(plainTee), 'sky'),
     tile('tile-drop', '/shirts#shelf-drop', 'Hoodies and long sleeves', PRODUCTS.filter(onShelf('drop')), 'hoodie'),
     tile('tile-gifts', '/shirts#shelf-gifts', 'Gifts', PRODUCTS.filter(onShelf('gifts')), 'ornament'),
-    tile('tile-kids', '/shirts#shelf-kids', 'For kids', PRODUCTS.filter(onShelf('kids')), 'youth-hoodie'),
+    tile('tile-kids', '/shirts#shelf-kids', 'For kids', PRODUCTS.filter(onShelf('kids')), 'youth-crewneck'),
   ].filter((t): t is HomeTile => t !== null);
 }

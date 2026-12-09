@@ -32,7 +32,11 @@ const warm = PRODUCTS.filter(
 );
 assert.ok(warm.length > 0);
 assert.deepEqual(warm.filter(p => p.garment === 'tee').map(p => p.id), []);
-assert.match(tiles[1].photo as string, /hoodie/);
+// The warm tile is the hoodie in Sand, whose photo is a smiling woman, and
+// the kids tile is the youth crewneck, a young girl: the youth hoodie's
+// model reads as a teenager (Kevin, 2026-12-08).
+assert.match(tiles[1].photo as string, /mockups\/hoodie-sand-front/);
+assert.match(tiles[3].photo as string, /mockups\/youth-crewneck-/);
 
 // A sponsor quote is real or absent, never a stand-in.
 if (SPONSOR_QUOTE) {

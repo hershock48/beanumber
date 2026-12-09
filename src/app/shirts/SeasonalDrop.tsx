@@ -462,10 +462,12 @@ function PieceDialog({ product, onClose }: { product: Product | null; onClose: (
 // used to be the last thing on a very long page.
 // `face` is the piece whose photo stands for the shelf on its jump
 // button, the same one the home page tile uses (src/lib/home-tiles.ts).
+// Kids shows the youth crewneck: its model is a young girl, where the
+// youth hoodie's reads as a teenager (Kevin, 2026-12-08).
 const SHELVES: { key: 'drop' | 'gifts' | 'kids'; eyebrow: string; heading: string; jump: string; face: string }[] = [
   { key: 'drop', eyebrow: 'The fall drop', heading: 'Same number. Warmer.', jump: 'Warmer', face: 'hoodie' },
   { key: 'gifts', eyebrow: 'Gifts', heading: 'Small gifts, each with its own number.', jump: 'Gifts', face: 'ornament' },
-  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids', face: 'youth-hoodie' },
+  { key: 'kids', eyebrow: 'For kids', heading: 'Same number. Smaller sizes.', jump: 'Kids', face: 'youth-crewneck' },
 ];
 
 /** Columns past two-across, picked so a shelf of four or five leaves no piece alone on a row where it fits. */
