@@ -5,7 +5,15 @@ import { getViewerEmail } from '@/lib/sponsor-session';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 import { findSponsorshipForEmailAndChild, findSponsorshipForEmailAndClaimedNumber } from '@/lib/db/queries';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
-import { alreadySponsoringMessage, isPayingRow, subscriptionIsForChild } from '@/lib/sponsor-checkout-guard';
+import {
+  CHECKOUT_BROWSER_COOKIE,
+  CHECKOUT_BROWSER_COOKIE_PATH,
+  CHECKOUT_BROWSER_METADATA_KEY,
+  alreadySponsoringMessage,
+  isPayingRow,
+  newCheckoutBrowserKey,
+  subscriptionIsForChild,
+} from '@/lib/sponsor-checkout-guard';
 
 /*
  * Gate per the Number-is-identity model: every sponsorship must
@@ -265,6 +273,7 @@ export async function POST(request: NextRequest) {
     // entry. Stripe rejects sessions that set BOTH `customer` and
     // `customer_email`, so the two are mutually exclusive.
     const hasExistingCustomer = Boolean(existingCustomerId && existingCustomerId.startsWith('cus_'));
+    const browserKey = newCheckoutBrowserKey();
     const sessionConfig: Stripe.Checkout.SessionCreateParams = {
       payment_method_types: ['card', 'link'],
       line_items: [
@@ -282,7 +291,9 @@ export async function POST(request: NextRequest) {
         },
       ],
       mode: 'subscription',
-      success_url: `${origin}/sponsor/welcome?session_id={CHECKOUT_SESSION_ID}`,
+      // Back through /api/sponsor/after-checkout, which signs a brand-new
+      // sponsor in and then shows /sponsor/welcome.
+      success_url: `${origin}/api/sponsor/after-checkout?session_id={CHECKOUT_SESSION_ID}`,
       // Cancel returns to the caller's preserved context (e.g.
       // /meet/[childId]) when provided, then to the kid page the
       // button was pressed on, and only then to the shop. Someone who
@@ -338,6 +349,10 @@ export async function POST(request: NextRequest) {
         // (pageLinkNumber above). Claims nothing; the thank-you page
         // and the welcome email link back to it.
         page_shirt_number: pageLinkNumber ? String(pageLinkNumber) : '',
+        // Hash of a key only this browser holds (cookie set below).
+        // /api/sponsor/after-checkout signs a new sponsor in only for
+        // the browser that started the checkout.
+        [CHECKOUT_BROWSER_METADATA_KEY]: browserKey.hash,
       },
       subscription_data: {
         metadata: {
@@ -354,7 +369,16 @@ export async function POST(request: NextRequest) {
 
     const session = await stripe.checkout.sessions.create(sessionConfig);
 
-    return NextResponse.json({ sessionId: session.id, url: session.url });
+    const res = NextResponse.json({ sessionId: session.id, url: session.url });
+    res.cookies.set(CHECKOUT_BROWSER_COOKIE, browserKey.key, {
+      httpOnly: true,
+      secure: true,
+      // Lax: the trip back from Stripe is a plain link, which Lax allows.
+      sameSite: 'lax',
+      maxAge: 60 * 60,
+      path: CHECKOUT_BROWSER_COOKIE_PATH,
+    });
+    return res;
   } catch (error: any) {
     console.error('[Sponsor Checkout] Error:', error);
     return NextResponse.json(

@@ -924,7 +924,9 @@ export async function sendChristmasHolderEmails(opts: {
         // RFC 8058 one-click: Gmail and Outlook show their own
         // Unsubscribe button and POST here; /api/unsubscribe records it.
         headers: {
-          'List-Unsubscribe': `<${buildUnsubscribeUrl(r.email, SITE_URL)}>, <mailto:Kevin@beanumber.org?subject=Unsubscribe>`,
+          // The web address only: a mailto: beside it lands in Kevin's
+          // inbox and records nothing, so the next wave would still go.
+          'List-Unsubscribe': `<${buildUnsubscribeUrl(r.email, SITE_URL)}>`,
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
         },
       });

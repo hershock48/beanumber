@@ -228,3 +228,41 @@ export function verifyNumberCheckToken(
     return null;
   }
 }
+
+/**
+ * A link to a kid's page that signs the sponsor in on the way
+ * (/api/sponsor/recover/callback). For emails we send to the
+ * sponsorship's own address: opening it from their inbox is the proof
+ * that the address is theirs. Good for three days: long enough to open
+ * a welcome email late, short enough that a forwarded one goes dead.
+ * The number rides along in the open (&n=) so a link opened after that
+ * still lands on the kid's page, not signed in, instead of on an error.
+ * Null when the token cannot be signed, and the caller then uses the
+ * plain page link.
+ */
+export const SIGNED_PAGE_LINK_SECONDS = 3 * 24 * 60 * 60;
+
+/**
+ * The page a dead signed link falls back to: the kid page named in its
+ * &n=, or null when there is none (an ordinary sign-in link). Only ever
+ * a whole number, so the fallback cannot be pointed anywhere else.
+ */
+export function fallbackKidPath(n: string | null | undefined): string | null {
+  if (!n || !/^[1-9][0-9]{0,5}$/.test(n)) return null;
+  return `/children/${n}`;
+}
+
+export function signedKidPageUrl(
+  siteUrl: string,
+  sponsorCode: string | null | undefined,
+  shirtNumber: number | null | undefined,
+  ttlSeconds: number = SIGNED_PAGE_LINK_SECONDS
+): string | null {
+  if (!sponsorCode || typeof shirtNumber !== 'number' || !Number.isFinite(shirtNumber) || shirtNumber <= 0) return null;
+  try {
+    const token = makeRecoveryToken(sponsorCode, shirtNumber, ttlSeconds);
+    return `${siteUrl.replace(/\/$/, '')}/api/sponsor/recover/callback?t=${encodeURIComponent(token)}&n=${shirtNumber}`;
+  } catch {
+    return null;
+  }
+}

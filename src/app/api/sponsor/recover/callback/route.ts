@@ -13,7 +13,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { setSponsorSessionCookie } from '@/lib/sponsor-session';
-import { verifyRecoveryToken } from '@/lib/recovery-tokens';
+import { fallbackKidPath, verifyRecoveryToken } from '@/lib/recovery-tokens';
 import { getSponsorshipEmailByCode } from '@/lib/db/queries';
 import { advanceDripOnClaim } from '@/lib/db/mutations';
 
@@ -25,6 +25,11 @@ export async function GET(request: NextRequest) {
 
   const verified = verifyRecoveryToken(token);
   if (!verified) {
+    // The welcome email's link names the kid's number beside the token.
+    // Once the token is dead the link still opens that page, with no
+    // one signed in, the same as typing the number off the shirt.
+    const fallback = fallbackKidPath(searchParams.get('n'));
+    if (fallback) return NextResponse.redirect(`${SITE_URL}${fallback}`);
     return NextResponse.redirect(`${SITE_URL}/signin?error=expired`);
   }
   const { sponsorCode, shirtNumber } = verified;

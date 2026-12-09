@@ -12,6 +12,7 @@ import { logger } from './logger';
 import { getEmailConfig } from './env';
 import { sendEmailViaGmail, isGmailConfigured, GmailSendResult } from './gmail';
 import { buildUnsubscribeUrl } from './unsubscribe-token';
+import { unsubscribeHeaders, withUnsubscribeLink } from './drip-unsubscribe';
 
 // ============================================================================
 // TYPES
@@ -201,6 +202,28 @@ function wrapTransactionalEmail(body: string): string {
 </html>`;
 }
 
+/**
+ * Send a newsletter email with the recipient's own unsubscribe link in
+ * the footer and the plain-text copy, and the header mail apps use for
+ * their own Unsubscribe button (2026-12-09). The newsletter had none of
+ * these. Rejects when the link cannot be signed, so nothing goes out
+ * without one.
+ */
+export async function sendWithUnsubscribe(
+  to: { email: string; name: string },
+  subject: string,
+  html: string
+): Promise<EmailSendResult> {
+  const url = buildUnsubscribeUrl(to.email, SITE_URL);
+  return sendEmail({
+    to,
+    subject,
+    html: withUnsubscribeLink(html, url),
+    text: `${stripHtml(html)}\n\nUnsubscribe: ${url}`,
+    headers: unsubscribeHeaders(url),
+  });
+}
+
 // ============================================================================
 // TEMPLATE FUNCTIONS
 // ============================================================================
@@ -371,11 +394,7 @@ export async function sendNewsletterNotificationEmail(params: {
     <p>Kevin</p>
   `);
 
-  return sendEmail({
-    to: { email: sponsorEmail, name: sponsorName },
-    subject,
-    html,
-  });
+  return sendWithUnsubscribe({ email: sponsorEmail, name: sponsorName }, subject, html);
 }
 
 /**
@@ -433,11 +452,7 @@ export async function sendNewsletterNotificationEmailForNonSponsor(params: {
     <p>Kevin</p>
   `);
 
-  return sendEmail({
-    to: { email: recipientEmail, name: recipientName },
-    subject,
-    html,
-  });
+  return sendWithUnsubscribe({ email: recipientEmail, name: recipientName }, subject, html);
 }
 
 /**
@@ -492,11 +507,7 @@ export async function sendNewsletterNotificationEmailForLegacyDonor(params: {
     <p>Kevin</p>
   `);
 
-  return sendEmail({
-    to: { email: recipientEmail, name: recipientName },
-    subject,
-    html,
-  });
+  return sendWithUnsubscribe({ email: recipientEmail, name: recipientName }, subject, html);
 }
 
 /**
@@ -1132,7 +1143,7 @@ function escapeHtmlLocal(input: string | null | undefined): string {
 /**
  * Helper function to strip HTML tags for plain text fallback
  */
-function stripHtml(html: string): string {
+export function stripHtml(html: string): string {
   return html
     .replace(/<style[^>]*>.*?<\/style>/gi, '')
     .replace(/<script[^>]*>.*?<\/script>/gi, '')

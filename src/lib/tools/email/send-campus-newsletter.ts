@@ -10,7 +10,7 @@
  *   3. Pull the list of active sponsors (status='Active' on sponsorships).
  *   4. For each sponsor, build the per-kid link list and call the
  *      sponsor-variant email.
- *   5. Pull every emailable donor (communicationOptIn != false), subtract
+ *   5. Pull every donor, leave out anyone who unsubscribed, subtract
  *      the sponsor set, then split into shirt buyers (any Stripe donation
  *      on file) vs legacy donors (no Stripe donations).
  *   6. Send the appropriate non-sponsor variant to each.
@@ -31,6 +31,8 @@ import {
   sendNewsletterNotificationEmailForLegacyDonor,
 } from '../../email';
 import { db } from '../../db/client';
+import { emailsThatUnsubscribed } from '../../unsubscribes';
+import { buildUnsubscribeUrl } from '../../unsubscribe-token';
 import {
   children as childrenTable,
   donations as donationsTable,
@@ -552,27 +554,40 @@ export async function sendCampusNewsletterTool(
   }
   const candidateRecipients = Array.from(byEmail.values());
 
-  // 3b. Opt-out gate. Intentionally a no-op today, matching the
-  // fetchEmailableDonors (non-sponsor) path — see the long docstring
-  // there for why. Short version: the Stripe webhook defaults
-  // communication_opt_in=false at insert time, so we can't
-  // distinguish "never asked" from "actively unsubscribed" using
-  // this column alone. Suppressing on it would drop every sponsor
-  // (as it did before 2026-07-06). Once we add an unsubscribed_at
-  // column and route the /api/unsubscribe endpoint through it, this
-  // block tightens to filter on THAT signal instead of the opt-in
-  // boolean.
+  // 3b. Opt-out gate (2026-12-09). communication_opt_in cannot say who
+  // unsubscribed (the Stripe webhook inserts everyone with it false; see
+  // fetchEmailableDonors). The record that sticks is the audit_log row
+  // /api/unsubscribe writes (src/lib/unsubscribes.ts), and anyone with
+  // one is left out of every variant below. Until today the newsletter
+  // read neither and carried no unsubscribe link.
   //
-  // Structure preserved so the tightening is a one-line change.
-  //
+  // If that list cannot be read, or the unsubscribe links cannot be
+  // signed, nothing is sent: a newsletter a day late beats emailing
+  // someone who asked us to stop.
+  let unsubscribed: Set<string>;
+  try {
+    unsubscribed = await emailsThatUnsubscribed();
+    buildUnsubscribeUrl('check@beanumber.org');
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    if (!skipRealSend) {
+      await updateNewsletterRow(newsletter.id, {
+        status: 'Failed',
+        sendNotes: `Nothing sent: unsubscribe list or links unavailable: ${why}`,
+      }).catch(() => {});
+    }
+    return { success: false, error: `Nothing sent: unsubscribe list or links unavailable: ${why}` };
+  }
+  const isUnsubscribed = (email: string) => unsubscribed.has(email.trim().toLowerCase());
+
   // Legacy free-shirt suppression: those 8 people get a combined
   // "newsletter + free-shirt code" email from the ops script instead
   // of the standard variant, so we exclude them here to avoid a
   // duplicate send.
   const recipients: GroupedRecipient[] = candidateRecipients.filter(
-    r => !LEGACY_SHIRT_SUPPRESS_EMAILS.has(r.email.trim().toLowerCase())
+    r => !LEGACY_SHIRT_SUPPRESS_EMAILS.has(r.email.trim().toLowerCase()) && !isUnsubscribed(r.email)
   );
-  const suppressedCount = 0;
+  const suppressedCount = candidateRecipients.filter(r => isUnsubscribed(r.email)).length;
 
   // 3c. Resolve every linked child record to (firstName, shirtNumber).
   const allChildIds = Array.from(
@@ -607,6 +622,8 @@ export async function sendCampusNewsletterTool(
       // Skip the legacy free-shirt cohort — they get a combined email
       // from the ops script that includes newsletter content.
       if (LEGACY_SHIRT_SUPPRESS_EMAILS.has(emailLower)) return false;
+      // Unsubscribed from any of our emails (3b).
+      if (unsubscribed.has(emailLower)) return false;
       return true;
     });
     nonSponsorRecipientCount = nonSponsorList.length;
@@ -835,6 +852,7 @@ export async function sendCampusNewsletterTool(
       // Same legacy free-shirt suppression as the count step above —
       // keeps the actual sends aligned with what the dry-run reports.
       if (LEGACY_SHIRT_SUPPRESS_EMAILS.has(emailLower)) return false;
+      if (unsubscribed.has(emailLower)) return false;
       return true;
     });
 

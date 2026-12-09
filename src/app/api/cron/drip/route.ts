@@ -20,8 +20,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { and, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
-import { sendEmail } from '@/lib/email';
+import { and, asc, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
+import { sendEmail, stripHtml } from '@/lib/email';
 import { db } from '@/lib/db/client';
 import { donors as donorsTable, fulfillments } from '@/lib/db/schema';
 import { getEmailConfig } from '@/lib/env';
@@ -29,6 +29,9 @@ import { TEES_VIA_PRINTFUL } from '@/lib/products';
 import { isWorn, numberPlace, pieceName } from '@/lib/printful/shipped-email';
 import { notesSayReorder } from '@/lib/printful/orders-copy';
 import { dripPiece, swapPieceWords } from '@/lib/drip-pieces';
+import { buildUnsubscribeUrl } from '@/lib/unsubscribe-token';
+import { emailsThatUnsubscribed } from '@/lib/unsubscribes';
+import { UNSUBSCRIBE_SLOT, afterSend, splitUnsubscribed, unsubscribeHeaders, withUnsubscribeLink } from '@/lib/drip-unsubscribe';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -130,7 +133,7 @@ function wrapEmail(body: string) {
     <p style="font-size: 12px; color: #999; line-height: 1.5;">
       Be A Number, International<br>
       <a href="${SITE_URL}" style="color: #D4A843;">beanumber.org</a> &nbsp;&middot;&nbsp;
-      <a href="mailto:Kevin@beanumber.org" style="color: #D4A843;">Kevin@beanumber.org</a>
+      <a href="mailto:Kevin@beanumber.org" style="color: #D4A843;">Kevin@beanumber.org</a>${UNSUBSCRIBE_SLOT}
     </p>
   </body>
 </html>`;
@@ -580,6 +583,9 @@ async function getDripDonorsDue(): Promise<DripDonor[]> {
         lte(donorsTable.dripNextSend, today)
       )
     )
+    // Longest-waiting first, so with more than 50 due nobody is
+    // passed over day after day.
+    .orderBy(asc(donorsTable.dripNextSend), asc(donorsTable.id))
     .limit(50);
 
   return rows
@@ -686,10 +692,10 @@ export async function GET(request: NextRequest) {
   const today = new Date().toISOString().split('T')[0];
   console.log(`[Drip] Cron started: ${today}`);
 
-  const donors = await getDripDonorsDue();
-  console.log(`[Drip] ${donors.length} donor(s) due for drip email`);
+  const due = await getDripDonorsDue();
+  console.log(`[Drip] ${due.length} donor(s) due for drip email`);
 
-  if (donors.length === 0) {
+  if (due.length === 0) {
     return NextResponse.json({ success: true, processed: 0 });
   }
 
@@ -698,6 +704,39 @@ export async function GET(request: NextRequest) {
     stage: number;
     status: string;
   }> = [];
+
+  // Anyone who clicked unsubscribe, on any of our emails, is off these
+  // too. If the list cannot be read, nothing goes out today: the job
+  // runs again tomorrow, and a day late beats emailing someone who
+  // asked us to stop.
+  let unsubscribed: Set<string>;
+  try {
+    unsubscribed = await emailsThatUnsubscribed(due.map(d => d.email));
+  } catch (err: any) {
+    console.error('[Drip] Could not read unsubscribes, sending nothing:', err?.message || err);
+    return NextResponse.json({ success: false, processed: 0, error: 'unsubscribe list unavailable' }, { status: 500 });
+  }
+  // Every email carries the recipient's own unsubscribe link, and the
+  // link is signed. With no signing secret set, no email could go, so
+  // say so once and loudly instead of failing person by person.
+  try {
+    buildUnsubscribeUrl('check@beanumber.org', SITE_URL);
+  } catch (err: any) {
+    console.error('[Drip] Cannot make unsubscribe links, sending nothing:', err?.message || err);
+    return NextResponse.json({ success: false, processed: 0, error: 'unsubscribe links unavailable' }, { status: 500 });
+  }
+  const { send: donors, skip } = splitUnsubscribed(due, unsubscribed);
+  for (const d of skip) {
+    // Take them out of the sequence so they are not picked up again.
+    // A failed write here must not stop today's run: they are skipped
+    // either way, and tomorrow's run tries the write again.
+    try {
+      await advanceDripStage(d.donorId, d.dripStage, null);
+    } catch (err: any) {
+      console.error('[Drip] Could not clear an unsubscribed sequence:', err?.message || err);
+    }
+    results.push({ email: d.email, stage: d.dripStage, status: 'unsubscribed' });
+  }
 
   const fromEmail = getEmailConfig().fromEmail;
 
@@ -736,18 +775,25 @@ export async function GET(request: NextRequest) {
     }
 
     try {
+      // Their own unsubscribe link, in the footer and in the headers
+      // (Gmail and Outlook show their own button from those). If the
+      // link cannot be made, the email does not go and the stage stays.
+      const unsubscribeUrl = buildUnsubscribeUrl(donor.email, SITE_URL);
       const result = await sendEmail({
         to: { email: donor.email, name: donor.firstName },
         from: { email: fromEmail, name: 'Kevin at Be A Number' },
         subject: emailContent.subject,
-        html: emailContent.html,
+        html: withUnsubscribeLink(emailContent.html, unsubscribeUrl),
+        // The plain-text copy drops every link, so the address is spelled out.
+        text: `${stripHtml(emailContent.html)}\n\nUnsubscribe: ${unsubscribeUrl}`,
+        headers: unsubscribeHeaders(unsubscribeUrl),
       });
 
-      const newStage = donor.dripStage + 1;
-      const gap = config.gaps[donor.dripStage];
-      const nextSend = newStage < config.maxStages ? addDays(today, gap ?? 7) : null;
-
-      await advanceDripStage(donor.donorId, newStage, nextSend);
+      // An email that did not go leaves the person on the same email,
+      // tried again tomorrow. It used to move them on anyway, so a
+      // failed send was an email they never got.
+      const step = afterSend(result.success, donor.dripStage, config.maxStages, config.gaps[donor.dripStage]);
+      await advanceDripStage(donor.donorId, step.stage, step.nextInDays === null ? null : addDays(today, step.nextInDays));
 
       results.push({
         email: donor.email,

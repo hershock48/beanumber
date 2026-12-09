@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { browserStartedCheckout } from '../src/lib/sponsor-checkout-guard';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const Module = require('node:module');
 
@@ -124,7 +125,12 @@ async function start(body: Record<string, unknown>) {
       json: async () => body,
       headers: new Headers({ origin: 'https://www.beanumber.org' }),
     });
-    return { status: res.status, data: (await res.json()) as Record<string, any>, sent: world.created[0] };
+    return {
+      status: res.status,
+      data: (await res.json()) as Record<string, any>,
+      sent: world.created[0],
+      setCookie: res.headers.get('set-cookie') || '',
+    };
   } finally {
     Module._load = realLoad;
     if (before === undefined) delete process.env.STRIPE_SECRET_KEY;
@@ -150,7 +156,19 @@ test('signed-out payer on a kid page: claims the number, backs out to that page,
   assert.equal(r.sent.metadata.claim_shirt_number, '12');
   assert.equal(r.sent.metadata.page_shirt_number, '');
   assert.equal(r.sent.cancel_url, 'https://www.beanumber.org/children/12');
-  assert.match(r.sent.success_url, /\/sponsor\/welcome\?session_id=/);
+  assert.match(r.sent.success_url, /\/api\/sponsor\/after-checkout\?session_id=/);
+  // The checkout carries only the hash of a key this browser is handed
+  // in a cookie the page's own scripts cannot read.
+  assert.match(r.sent.metadata.browser_key_hash, /^[0-9a-f]{64}$/);
+  assert.match(r.setCookie, /ban_sponsor_checkout=[A-Za-z0-9_-]{40,};/);
+  assert.match(r.setCookie, /HttpOnly/i);
+  assert.match(r.setCookie, /Path=\/api\/sponsor\/after-checkout/);
+  assert.ok(!r.setCookie.includes(r.sent.metadata.browser_key_hash));
+  // The two halves belong together: the way back from Stripe accepts
+  // this browser's cookie against this checkout, and no other.
+  const handed = /ban_sponsor_checkout=([A-Za-z0-9_-]+);/.exec(r.setCookie)?.[1] || '';
+  assert.equal(browserStartedCheckout(handed, r.sent.metadata), true);
+  assert.equal(browserStartedCheckout(handed + 'x', r.sent.metadata), false);
   // A typed email is never looked up: the reply must not say who sponsors whom.
   assert.deepEqual(world.lookedUpEmails, []);
 });
