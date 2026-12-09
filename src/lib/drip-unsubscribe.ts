@@ -53,16 +53,18 @@ export function splitUnsubscribed<T extends { email: string }>(
 
 /**
  * Where a person stands after today's email was tried. Sent: on to the
- * next one, `nextInDays` from now (null after the last). Not sent: null,
- * nothing moves, and tomorrow's run tries the same email again.
+ * next one, `nextInDays` from now (null after the last). Not sent: the
+ * same email, tomorrow. Setting tomorrow (instead of leaving the old
+ * date) keeps someone whose email keeps failing from sitting at the
+ * front of the queue ahead of everyone due after them.
  */
 export function afterSend(
   sent: boolean,
   stage: number,
   maxStages: number,
   gapDays: number | undefined
-): { stage: number; nextInDays: number | null } | null {
-  if (!sent) return null;
+): { stage: number; nextInDays: number | null } {
+  if (!sent) return { stage, nextInDays: 1 };
   const next = stage + 1;
   return { stage: next, nextInDays: next < maxStages ? gapDays ?? 7 : null };
 }

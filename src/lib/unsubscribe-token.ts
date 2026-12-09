@@ -74,12 +74,13 @@ export function verifyUnsubscribeToken(email: string, token: string): boolean {
 }
 
 /**
- * Build a one-click unsubscribe URL for a given recipient.
+ * Build the unsubscribe URL for a given recipient.
  *
- * Links point at /api/unsubscribe so a single click both verifies and
- * mutates state. The endpoint responds with a plain-English confirmation
- * page — no extra confirmation click required (that's what "one-click"
- * means under RFC 8058).
+ * Links point at /api/unsubscribe. Opening one (GET) shows a page with
+ * one Unsubscribe button and changes nothing, so a mail filter that
+ * opens every link cannot unsubscribe anyone; pressing the button
+ * (POST) does it. The same URL in a List-Unsubscribe header is what a
+ * mail app POSTs to for its own one-press button (RFC 8058).
  */
 export function buildUnsubscribeUrl(email: string, siteUrl?: string): string {
   const base =

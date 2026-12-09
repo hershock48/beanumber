@@ -31,13 +31,13 @@ assert.equal(h['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
 // The web address alone: a mailto: beside it would record nothing.
 assert.equal(h['List-Unsubscribe'], `<${url}>`);
 
-// A sent email moves the person on. A failed one leaves them where they
-// are, so the same email is tried tomorrow.
+// A sent email moves the person on. A failed one keeps them on the same
+// email, tried again tomorrow.
 assert.deepEqual(afterSend(true, 0, 5, 3), { stage: 1, nextInDays: 3 });
 assert.deepEqual(afterSend(true, 1, 5, undefined), { stage: 2, nextInDays: 7 });
 assert.deepEqual(afterSend(true, 4, 5, 3), { stage: 5, nextInDays: null });
-assert.equal(afterSend(false, 0, 5, 3), null);
-assert.equal(afterSend(false, 4, 5, 3), null);
+assert.deepEqual(afterSend(false, 0, 5, 3), { stage: 0, nextInDays: 1 });
+assert.deepEqual(afterSend(false, 4, 5, 3), { stage: 4, nextInDays: 1 });
 
 // Unsubscribed people leave the run, whatever the case of their email.
 const due = [{ email: 'Stay@Example.com' }, { email: ' Gone@Example.com ' }, { email: 'also@example.com' }];

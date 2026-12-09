@@ -291,10 +291,11 @@ export default function PrivacyPage() {
               <p className="text-[#555] leading-relaxed text-lg mb-3">
                 <strong>Marketing email.</strong> The monthly campus
                 newsletter, photos from the campus, and occasional updates.
-                Every marketing email includes a one-click unsubscribe link in
-                the footer. Clicking it removes you from the list immediately.
-                Major inbox providers also show an &ldquo;Unsubscribe&rdquo; button at the
-                top of these emails; that works the same way.
+                Every marketing email includes an unsubscribe link in the
+                footer. It opens a page with one Unsubscribe button, and
+                pressing it takes you off the list right away. Major inbox
+                providers also show an &ldquo;Unsubscribe&rdquo; button at the top of
+                these emails, and that one works in a single press.
               </p>
               <p className="text-[#555] leading-relaxed text-lg">
                 If you want us to stop sending both kinds of email (including

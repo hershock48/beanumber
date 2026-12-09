@@ -20,7 +20,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { and, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
 import { sendEmail, stripHtml } from '@/lib/email';
 import { db } from '@/lib/db/client';
 import { donors as donorsTable, fulfillments } from '@/lib/db/schema';
@@ -583,6 +583,9 @@ async function getDripDonorsDue(): Promise<DripDonor[]> {
         lte(donorsTable.dripNextSend, today)
       )
     )
+    // Longest-waiting first, so with more than 50 due nobody is
+    // passed over day after day.
+    .orderBy(asc(donorsTable.dripNextSend), asc(donorsTable.id))
     .limit(50);
 
   return rows
@@ -786,13 +789,11 @@ export async function GET(request: NextRequest) {
         headers: unsubscribeHeaders(unsubscribeUrl),
       });
 
-      // An email that did not go leaves the person where they are, and
-      // tomorrow's run sends the same one. It used to move them on
-      // anyway, so a failed send was an email they never got.
+      // An email that did not go leaves the person on the same email,
+      // tried again tomorrow. It used to move them on anyway, so a
+      // failed send was an email they never got.
       const step = afterSend(result.success, donor.dripStage, config.maxStages, config.gaps[donor.dripStage]);
-      if (step) {
-        await advanceDripStage(donor.donorId, step.stage, step.nextInDays === null ? null : addDays(today, step.nextInDays));
-      }
+      await advanceDripStage(donor.donorId, step.stage, step.nextInDays === null ? null : addDays(today, step.nextInDays));
 
       results.push({
         email: donor.email,
