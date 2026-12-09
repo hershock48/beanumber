@@ -1132,7 +1132,7 @@ function escapeHtmlLocal(input: string | null | undefined): string {
 /**
  * Helper function to strip HTML tags for plain text fallback
  */
-function stripHtml(html: string): string {
+export function stripHtml(html: string): string {
   return html
     .replace(/<style[^>]*>.*?<\/style>/gi, '')
     .replace(/<script[^>]*>.*?<\/script>/gi, '')

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {
   UNSUBSCRIBE_SLOT,
+  afterSend,
   splitUnsubscribed,
   unsubscribeHeaders,
   withUnsubscribeLink,
 } from '../src/lib/drip-unsubscribe';
-import { signedKidPageUrl, verifyRecoveryToken } from '../src/lib/recovery-tokens';
+import { fallbackKidPath, signedKidPageUrl, verifyRecoveryToken } from '../src/lib/recovery-tokens';
 import {
   browserStartedCheckout,
   freshSponsorPayer,
@@ -27,7 +28,16 @@ assert.match(withUnsubscribeLink('<p>Hi</p>', url), />Unsubscribe<\/a><\/p>$/);
 // The headers mail apps read for their own Unsubscribe button.
 const h = unsubscribeHeaders(url);
 assert.equal(h['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
-assert.ok(h['List-Unsubscribe'].startsWith(`<${url}>`));
+// The web address alone: a mailto: beside it would record nothing.
+assert.equal(h['List-Unsubscribe'], `<${url}>`);
+
+// A sent email moves the person on. A failed one leaves them where they
+// are, so the same email is tried tomorrow.
+assert.deepEqual(afterSend(true, 0, 5, 3), { stage: 1, nextInDays: 3 });
+assert.deepEqual(afterSend(true, 1, 5, undefined), { stage: 2, nextInDays: 7 });
+assert.deepEqual(afterSend(true, 4, 5, 3), { stage: 5, nextInDays: null });
+assert.equal(afterSend(false, 0, 5, 3), null);
+assert.equal(afterSend(false, 4, 5, 3), null);
 
 // Unsubscribed people leave the run, whatever the case of their email.
 const due = [{ email: 'Stay@Example.com' }, { email: ' Gone@Example.com ' }, { email: 'also@example.com' }];
@@ -43,6 +53,13 @@ assert.ok(link);
 const token = decodeURIComponent(new URL(link as string).searchParams.get('t') as string);
 assert.equal(new URL(link as string).pathname, '/api/sponsor/recover/callback');
 assert.deepEqual(verifyRecoveryToken(token), { sponsorCode: 'BAN-TEST-1', shirtNumber: 12 });
+// Good for three days, and the number rides beside it so a link opened
+// later still lands on the kid's page instead of an error.
+const life = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString()).e - Math.floor(Date.now() / 1000);
+assert.ok(life > 3 * 86400 - 60 && life <= 3 * 86400);
+assert.equal(new URL(link as string).searchParams.get('n'), '12');
+assert.equal(fallbackKidPath('12'), '/children/12');
+for (const bad of [null, '', '0', '012', '-3', '12a', '//evil.example', '1234567']) assert.equal(fallbackKidPath(bad), null);
 // No code or no number: no signed link, and the caller uses the plain page.
 assert.equal(signedKidPageUrl('https://www.beanumber.org', '', 12), null);
 assert.equal(signedKidPageUrl('https://www.beanumber.org', 'BAN-TEST-1', null), null);

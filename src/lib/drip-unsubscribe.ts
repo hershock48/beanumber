@@ -10,9 +10,10 @@
  *     written, and withUnsubscribeLink puts the recipient's own link
  *     there when it is sent.
  *   - unsubscribeHeaders is what lets Gmail and Outlook show their own
- *     Unsubscribe button (RFC 8058), the same as the Christmas email.
+ *     Unsubscribe button (RFC 8058).
  *   - splitUnsubscribed takes anyone who has unsubscribed, from any of
  *     our emails, out of the run.
+ *   - afterSend says where a person stands once today's email was tried.
  */
 
 export const UNSUBSCRIBE_SLOT = '<!--unsubscribe-link-->';
@@ -27,9 +28,14 @@ export function withUnsubscribeLink(html: string, unsubscribeUrl: string): strin
   return html.includes('</body>') ? html.replace('</body>', () => `${line}</body>`) : `${html}${line}`;
 }
 
+/**
+ * The web address only. A mailto: beside it would let a mail app
+ * "unsubscribe" someone by emailing Kevin, which records nothing, and
+ * the next email would still go.
+ */
 export function unsubscribeHeaders(unsubscribeUrl: string): Record<string, string> {
   return {
-    'List-Unsubscribe': `<${unsubscribeUrl}>, <mailto:Kevin@beanumber.org?subject=Unsubscribe>`,
+    'List-Unsubscribe': `<${unsubscribeUrl}>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
   };
 }
@@ -43,4 +49,20 @@ export function splitUnsubscribed<T extends { email: string }>(
   const skip: T[] = [];
   for (const d of due) (unsubscribed.has(d.email.trim().toLowerCase()) ? skip : send).push(d);
   return { send, skip };
+}
+
+/**
+ * Where a person stands after today's email was tried. Sent: on to the
+ * next one, `nextInDays` from now (null after the last). Not sent: null,
+ * nothing moves, and tomorrow's run tries the same email again.
+ */
+export function afterSend(
+  sent: boolean,
+  stage: number,
+  maxStages: number,
+  gapDays: number | undefined
+): { stage: number; nextInDays: number | null } | null {
+  if (!sent) return null;
+  const next = stage + 1;
+  return { stage: next, nextInDays: next < maxStages ? gapDays ?? 7 : null };
 }

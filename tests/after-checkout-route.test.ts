@@ -57,9 +57,14 @@ function reset() {
 class FakeStripe {
   checkout = {
     sessions: {
-      retrieve: async () => {
+      // Like Stripe: the subscription comes back as a bare id unless the
+      // caller asks for it in full. The route needs it in full to read
+      // when the payment happened, so a dropped "expand" fails the tests.
+      retrieve: async (_id: string, opts?: { expand?: string[] }) => {
         if (world.retrieveThrows) throw new Error('No such checkout.session');
-        return world.session;
+        const s = world.session;
+        if (!s || opts?.expand?.includes('subscription')) return s;
+        return { ...s, subscription: s.subscription && typeof s.subscription === 'object' ? s.subscription.id : s.subscription };
       },
     },
   };

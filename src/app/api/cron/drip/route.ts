@@ -21,7 +21,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
-import { sendEmail } from '@/lib/email';
+import { sendEmail, stripHtml } from '@/lib/email';
 import { db } from '@/lib/db/client';
 import { donors as donorsTable, fulfillments } from '@/lib/db/schema';
 import { getEmailConfig } from '@/lib/env';
@@ -31,7 +31,7 @@ import { notesSayReorder } from '@/lib/printful/orders-copy';
 import { dripPiece, swapPieceWords } from '@/lib/drip-pieces';
 import { buildUnsubscribeUrl } from '@/lib/unsubscribe-token';
 import { emailsThatUnsubscribed } from '@/lib/unsubscribes';
-import { UNSUBSCRIBE_SLOT, splitUnsubscribed, unsubscribeHeaders, withUnsubscribeLink } from '@/lib/drip-unsubscribe';
+import { UNSUBSCRIBE_SLOT, afterSend, splitUnsubscribed, unsubscribeHeaders, withUnsubscribeLink } from '@/lib/drip-unsubscribe';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -713,6 +713,15 @@ export async function GET(request: NextRequest) {
     console.error('[Drip] Could not read unsubscribes, sending nothing:', err?.message || err);
     return NextResponse.json({ success: false, processed: 0, error: 'unsubscribe list unavailable' }, { status: 500 });
   }
+  // Every email carries the recipient's own unsubscribe link, and the
+  // link is signed. With no signing secret set, no email could go, so
+  // say so once and loudly instead of failing person by person.
+  try {
+    buildUnsubscribeUrl('check@beanumber.org', SITE_URL);
+  } catch (err: any) {
+    console.error('[Drip] Cannot make unsubscribe links, sending nothing:', err?.message || err);
+    return NextResponse.json({ success: false, processed: 0, error: 'unsubscribe links unavailable' }, { status: 500 });
+  }
   const { send: donors, skip } = splitUnsubscribed(due, unsubscribed);
   for (const d of skip) {
     // Take them out of the sequence so they are not picked up again.
@@ -772,14 +781,18 @@ export async function GET(request: NextRequest) {
         from: { email: fromEmail, name: 'Kevin at Be A Number' },
         subject: emailContent.subject,
         html: withUnsubscribeLink(emailContent.html, unsubscribeUrl),
+        // The plain-text copy drops every link, so the address is spelled out.
+        text: `${stripHtml(emailContent.html)}\n\nUnsubscribe: ${unsubscribeUrl}`,
         headers: unsubscribeHeaders(unsubscribeUrl),
       });
 
-      const newStage = donor.dripStage + 1;
-      const gap = config.gaps[donor.dripStage];
-      const nextSend = newStage < config.maxStages ? addDays(today, gap ?? 7) : null;
-
-      await advanceDripStage(donor.donorId, newStage, nextSend);
+      // An email that did not go leaves the person where they are, and
+      // tomorrow's run sends the same one. It used to move them on
+      // anyway, so a failed send was an email they never got.
+      const step = afterSend(result.success, donor.dripStage, config.maxStages, config.gaps[donor.dripStage]);
+      if (step) {
+        await advanceDripStage(donor.donorId, step.stage, step.nextInDays === null ? null : addDays(today, step.nextInDays));
+      }
 
       results.push({
         email: donor.email,

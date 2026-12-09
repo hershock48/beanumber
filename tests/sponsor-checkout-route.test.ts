@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { browserStartedCheckout } from '../src/lib/sponsor-checkout-guard';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const Module = require('node:module');
 
@@ -163,6 +164,11 @@ test('signed-out payer on a kid page: claims the number, backs out to that page,
   assert.match(r.setCookie, /HttpOnly/i);
   assert.match(r.setCookie, /Path=\/api\/sponsor\/after-checkout/);
   assert.ok(!r.setCookie.includes(r.sent.metadata.browser_key_hash));
+  // The two halves belong together: the way back from Stripe accepts
+  // this browser's cookie against this checkout, and no other.
+  const handed = /ban_sponsor_checkout=([A-Za-z0-9_-]+);/.exec(r.setCookie)?.[1] || '';
+  assert.equal(browserStartedCheckout(handed, r.sent.metadata), true);
+  assert.equal(browserStartedCheckout(handed + 'x', r.sent.metadata), false);
   // A typed email is never looked up: the reply must not say who sponsors whom.
   assert.deepEqual(world.lookedUpEmails, []);
 });
