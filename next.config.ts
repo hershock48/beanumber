@@ -132,6 +132,11 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: '*.supabase.co' },
+      // The site's own files, linked by full address. A newsletter
+      // cover set to https://www.beanumber.org/... was refused (400)
+      // on /news and every kid page until these were allowed.
+      { protocol: 'https', hostname: 'www.beanumber.org' },
+      { protocol: 'https', hostname: 'beanumber.org' },
       { protocol: 'https', hostname: 'v5.airtableusercontent.com' },
       { protocol: 'https', hostname: 'dl.airtable.com' },
     ],
