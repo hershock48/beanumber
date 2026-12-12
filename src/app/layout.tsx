@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Lora, Inter } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 const lora = Lora({
@@ -117,6 +118,11 @@ export default function RootLayout({
       </head>
       <body className={`${lora.variable} ${inter.variable} antialiased`}>
         {children}
+        {/* Vercel Web Analytics: page views and where visitors came
+            from. Cookieless, served from our own domain, so the CSP's
+            'self' already covers it. Counts only once Web Analytics is
+            enabled on the Vercel project. */}
+        <Analytics />
       </body>
     </html>
   );
