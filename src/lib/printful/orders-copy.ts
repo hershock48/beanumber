@@ -27,44 +27,68 @@ export function packingSlipMessage(
 ): string {
   // Where the number is: "on the back" unless the piece says otherwise (numberPlace).
   const where = opts.where || 'on the back';
-  const gift = giftNoteLines(opts.giftNote, opts.giftFrom);
+  // Each version lists its paragraphs longest first. fitSlip keeps the
+  // first one that fits Printful's 300 characters with the gift note on
+  // top, so a long gift note costs our extra lines, never the note.
   // A reorder: the buyer already holds this number and knows the kid,
   // so nothing here says "meet them" or promises a second letter. The
   // last line is for whoever they hand the extra one to.
   if (opts.reorder) {
-    return [
-      ...gift,
-      'Same Number. Same kid.',
-      '',
-      `The number ${where} is the one you already hold. It belongs to the same kid at our school in Northern Uganda.`,
-      '',
-      `Is this ${piece} for someone else? They can go to beanumber.org, enter the number, and see who it belongs to.`,
-    ].join('\n');
+    return fitSlip(opts, [
+      [
+        'Same Number. Same kid.',
+        `The number ${where} is the one you already hold, the same kid at our school in Northern Uganda.`,
+        `Is this ${piece} for someone else? They can enter the number at beanumber.org to see who it belongs to.`,
+      ],
+      ['Same Number. Same kid.', `The number ${where} is the one you already hold.`],
+    ]);
   }
-  const opening = [
-    ...gift,
-    'This Number has a name. (Thanks to you!)',
-    '',
-    `There's a kid at our school in Northern Uganda waiting to meet you. The number ${where} is theirs. Go to beanumber.org, enter it, and meet them.`,
-    '',
-  ];
+  const head = 'This Number has a name.';
+  const meet = `There's a kid in Northern Uganda waiting to meet you. The number ${where} is theirs. Enter it at beanumber.org.`;
+  const short = `This Number has a name. Enter the number ${where} at beanumber.org to meet them.`;
   if (opts.sponsoring) {
-    return [
-      ...opening,
-      'Your $25 a month is already going to them. Write to them from their page, and they write back by hand.',
-    ].join('\n');
+    return fitSlip(opts, [
+      [head, meet, 'Your $25 a month is already going to them. Write to them from their page, and they write back by hand.'],
+      [head, meet],
+      [short],
+    ]);
   }
   // A sticker that carries another piece's number is the same kid, so
   // the letter is the one the order already comes with, not a second.
   const letter = opts.sameNumberAs
-    ? `Your ${piece} carries the same number as your ${opts.sameNumberAs}, so it is the same kid. Your order comes with one letter to them and one letter back. The steps are on their page.`
-    : `Your ${piece} comes with one letter to them and one letter back. The steps are on their page.`;
-  return [
-    ...opening,
-    letter,
-    '',
-    `The ${piece} is how you meet them. $25 a month is how you stay.`,
-  ].join('\n');
+    ? `Same kid as your ${opts.sameNumberAs}. Your order comes with one letter to them and one back.`
+    : `Your ${piece} comes with one letter to them and one letter back.`;
+  return fitSlip(opts, [
+    [head, meet, letter, `The ${piece} is how you meet them. $25 a month is how you stay.`],
+    [head, meet, letter],
+    [head, meet],
+    [short],
+  ]);
+}
+
+/** Printful refuses an order whose packing_slip.message is longer than this (400 from POST /orders). */
+export const PACKING_SLIP_MAX = 300;
+
+/**
+ * The gift note on top, then the first version of our message that fits
+ * under PACKING_SLIP_MAX. If even the shortest version does not fit
+ * (a 150-character note signed by a very long name), the note is cut
+ * to make room, because an order Printful refuses never ships at all.
+ */
+function fitSlip(
+  opts: { giftNote?: string | null; giftFrom?: string | null },
+  versions: string[][]
+): string {
+  const gift = giftNoteLines(opts.giftNote, opts.giftFrom);
+  const build = (g: string[], v: string[]) => [...g, ...v.flatMap((p, i) => (i ? ['', p] : [p]))].join('\n');
+  for (const v of versions) {
+    const text = build(gift, v);
+    if (text.length <= PACKING_SLIP_MAX) return text;
+  }
+  const last = versions[versions.length - 1];
+  const room = PACKING_SLIP_MAX - build(giftNoteLines('x', opts.giftFrom), last).length + 1;
+  const note = cleanGiftNote(opts.giftNote)?.slice(0, Math.max(0, room)).trim();
+  return build(note ? giftNoteLines(note, opts.giftFrom) : [], last).slice(0, PACKING_SLIP_MAX);
 }
 
 /**

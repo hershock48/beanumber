@@ -3,6 +3,7 @@ import { pieceName, shippedEmail } from '../src/lib/printful/shipped-email';
 import {
   GIFT_NOTE_MAX,
   MONTHLY_NOTE,
+  PACKING_SLIP_MAX,
   PACKING_SLIP_MESSAGE,
   REORDER_NOTE,
   cleanGiftNote,
@@ -66,7 +67,38 @@ assert.match(packingSlipMessage('long sleeve'), /Your long sleeve comes with one
 assert.match(PACKING_SLIP_MESSAGE, /\$25 a month is how you stay/);
 assert.doesNotMatch(PACKING_SLIP_MESSAGE, /<|&[a-z]+;/); // plain text only
 assert.doesNotMatch(PACKING_SLIP_MESSAGE, EM_DASH);
-assert.ok(PACKING_SLIP_MESSAGE.length < 450, `slip message is ${PACKING_SLIP_MESSAGE.length} chars`);
+assert.ok(PACKING_SLIP_MESSAGE.length <= PACKING_SLIP_MAX, `slip message is ${PACKING_SLIP_MESSAGE.length} chars`);
+
+// Printful refuses the whole order when the slip message is over 300
+// characters (the first test order, 2026-12-16, bounced on exactly this).
+// Every piece, every kind of slip, with and without the longest gift note.
+{
+  const pieces: Array<[string, string]> = [
+    ['shirt', 'on the back'], ['long sleeve', 'on the back'], ['hoodie', 'on the back'],
+    ['crewneck', 'on the back'], ['one-piece', 'on the back'], ['tote', 'on the back'],
+    ['ornament', 'on the back'], ['mug', 'on the side'], ['sticker', 'on it'],
+  ];
+  const kinds = [{}, { sponsoring: true }, { reorder: true }, { sameNumberAs: 'long sleeve' }, { sameNumberAs: 'long sleeve', sponsoring: true }];
+  const gifts = [{}, { giftNote: 'x'.repeat(400), giftFrom: 'Bartholomew Smith' }, { giftNote: 'Merry Christmas!', giftFrom: 'Maximiliana-Constantina Featherstonehaugh' }];
+  for (const [piece, where] of pieces) {
+    for (const kind of kinds) {
+      for (const gift of gifts) {
+        const slip = packingSlipMessage(piece, { where, ...kind, ...gift });
+        assert.ok(slip.length <= PACKING_SLIP_MAX, `${piece} ${JSON.stringify(kind)} ${Object.keys(gift).length ? 'gift' : ''}: ${slip.length} chars`);
+        assert.doesNotMatch(slip, EM_DASH);
+        // Whoever opens the box can always find the kid, or (reorder) knows it is the same one.
+        assert.match(slip, 'reorder' in kind ? /Same Number\. Same kid\./ : /beanumber\.org/);
+      }
+      // With no gift note nothing is dropped: the full slip fits.
+      const full = packingSlipMessage(piece, { where, ...kind });
+      if (!('reorder' in kind) && !('sponsoring' in kind)) assert.match(full, /\$25 a month is how you stay\./, `${piece} keeps the ask`);
+      if ('sponsoring' in kind) assert.match(full, /they write back by hand/, `${piece} keeps the thanks`);
+    }
+  }
+  // A long gift note is kept whole; our extra lines make the room.
+  const noteKept = packingSlipMessage('long sleeve', { giftNote: 'y'.repeat(150), giftFrom: 'Bartholomew Smith' });
+  assert.match(noteKept, /^y{150}\nFrom Bartholomew\n/);
+}
 
 // Sponsor slip: thanks them for the $25 a month instead of asking for it.
 for (const piece of ['shirt', 'long sleeve', 'hoodie']) {
@@ -77,7 +109,7 @@ for (const piece of ['shirt', 'long sleeve', 'hoodie']) {
   assert.doesNotMatch(slip, /how you stay|one letter back/);
   assert.doesNotMatch(slip, /<|&[a-z]+;/);
   assert.doesNotMatch(slip, EM_DASH);
-  assert.ok(slip.length < 450);
+  assert.ok(slip.length <= PACKING_SLIP_MAX);
   // Shirt-only names the garment.
   assert.match(packingSlipMessage(piece), new RegExp(`Your ${piece} comes with one letter`));
 }
@@ -113,7 +145,7 @@ assert.equal(notesSayMonthly(`[Market] Printful dropship ${MONTHLY_NOTE}\nCustom
 assert.match(packingSlipMessage('shirt', { giftNote: 'Love you!' }), /^Love you!\n\n/);
 // The longest note on the longest slip.
 const longest = packingSlipMessage('long sleeve', { giftNote: 'x'.repeat(400), giftFrom: 'Bartholomew Smith' });
-assert.ok(longest.length < 650, `gift slip is ${longest.length} chars`);
+assert.ok(longest.length <= PACKING_SLIP_MAX, `gift slip is ${longest.length} chars`);
 assert.doesNotMatch(longest, EM_DASH);
 // No note: the slip is unchanged.
 assert.equal(packingSlipMessage('shirt', { giftNote: '  ' }), PACKING_SLIP_MESSAGE);
@@ -180,7 +212,7 @@ assert.equal(sameNumberAsFromNotes(null), null);
 assert.ok(notesSayMonthly(`Printful dropship ${MONTHLY_NOTE} +same number as the hoodie`));
 // Its slip says it is the same kid and promises the order's one letter, not a second.
 const sharedSlip = packingSlipMessage('sticker', { where: 'on it', sameNumberAs: 'hoodie' });
-assert.match(sharedSlip, /Your sticker carries the same number as your hoodie, so it is the same kid\. Your order comes with one letter to them and one letter back\./);
+assert.match(sharedSlip, /Same kid as your hoodie\. Your order comes with one letter to them and one back\./);
 assert.doesNotMatch(sharedSlip, /Your sticker comes with one letter/);
 assert.match(sharedSlip, /\$25 a month is how you stay\./);
 assert.doesNotMatch(sharedSlip, EM_DASH);
@@ -220,7 +252,7 @@ assert.doesNotMatch(noStyles(sharedMail), EM_DASH);
   assert.doesNotMatch(slip, /\$25/);
   assert.doesNotMatch(slip, /waiting to meet you/);
   assert.doesNotMatch(slip, EM_DASH);
-  assert.ok(slip.length < 500, 'the reorder slip fits the box');
+  assert.ok(slip.length <= PACKING_SLIP_MAX, 'the reorder slip fits Printful');
 
   const r = shippedEmail({ name: 'Ronna Smith', productId: 'onyx', size: 'M', trackingUrl: 'https://t.example/2', carrier: 'USPS', reorder: true });
   assert.equal(r.subject, 'Your shirt shipped.');
