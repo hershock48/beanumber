@@ -123,6 +123,17 @@ assert.equal(cleanGiftNote('  Merry   Christmas!\n<b>Love</b> '), 'Merry Christm
 assert.equal(cleanGiftNote('   '), null);
 assert.equal(cleanGiftNote(null), null);
 assert.equal(cleanGiftNote('x'.repeat(400))?.length, GIFT_NOTE_MAX);
+// An emoji on the cutoff is dropped whole, never cut in half.
+const HALF_EMOJI = /[\ud800-\udbff](?![\udc00-\udfff])/;
+assert.equal(cleanGiftNote(`${'x'.repeat(GIFT_NOTE_MAX - 1)}🎄`), 'x'.repeat(GIFT_NOTE_MAX - 1));
+assert.equal(cleanGiftNote('Merry Christmas 🎄'), 'Merry Christmas 🎄');
+for (let pad = 0; pad < 4; pad++) {
+  for (const giftFrom of ['Jo', 'N'.repeat(70), 'N'.repeat(71)]) {
+    const slip = packingSlipMessage('shirt', { giftNote: 'x'.repeat(pad) + '🎄'.repeat(80), giftFrom });
+    assert.doesNotMatch(slip, HALF_EMOJI);
+    assert.ok(slip.length <= PACKING_SLIP_MAX);
+  }
+}
 assert.equal(giftNoteNotesLine(''), '');
 const giftNotes = `Printful dropship ${MONTHLY_NOTE}${giftNoteNotesLine('Merry Christmas, Sam!')}`;
 assert.equal(giftNoteFromNotes(giftNotes), 'Merry Christmas, Sam!');
