@@ -7,16 +7,23 @@ import { ChristmasGiveBox } from './ChristmasGiveBox';
 import { ShareChristmas } from './ShareChristmas';
 import { CHRISTMAS, christmasClosesLabel, christmasIsOpen } from '@/lib/christmas';
 
+const SHARE = {
+  title: '$30 buys a kid new clothes and shoes for Christmas',
+  description:
+    'Most of the kids at Hope Bridge come from farming families who have to choose between food and clothes. This Christmas, every kid gets a present.',
+};
+
 export const metadata: Metadata = {
+  alternates: { canonical: '/christmas' },
   title: 'Christmas at the campus',
   description:
     'This Christmas, $30 buys a kid at Hope Bridge a set of clothes and a pair of shoes. Most of them come from farming families who have to choose between food and clothes.',
   openGraph: {
-    title: '$30 buys a kid new clothes and shoes for Christmas',
-    description:
-      'Most of the kids at Hope Bridge come from farming families who have to choose between food and clothes. This Christmas, every kid gets a present.',
+    ...SHARE,
     images: [{ url: '/images/story/kids-hugging.jpg', width: 2400, height: 1800 }],
   },
+  // Without its own, X and other apps show the home page's words and photo.
+  twitter: { card: 'summary_large_image', ...SHARE, images: ['/images/story/kids-hugging.jpg'] },
 };
 
 // Rendered per request so the page flips to "closed" on the close date.

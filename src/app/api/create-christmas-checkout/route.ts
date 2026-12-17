@@ -15,7 +15,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { z } from 'zod';
-import { CHRISTMAS, christmasIsOpen, isAllowedChristmasAmount, kidsForAmount } from '@/lib/christmas';
+import { CHRISTMAS, christmasCancelPath, christmasIsOpen, isAllowedChristmasAmount, kidsForAmount } from '@/lib/christmas';
 
 async function getStripe() {
   const StripeModule = (await import('stripe')).default;
@@ -71,8 +71,6 @@ export async function POST(request: NextRequest) {
       kids_covered: kids > 0 ? String(kids) : '',
     };
 
-    const cancelPath = shirtNumber ? `/children/${shirtNumber}` : '/donate';
-
     const session: Stripe.Checkout.Session = await stripe.checkout.sessions.create({
       payment_method_types: ['card', 'link'],
       line_items: [
@@ -97,7 +95,7 @@ export async function POST(request: NextRequest) {
         metadata,
       },
       success_url: `${origin}/christmas/success?session_id={CHECKOUT_SESSION_ID}${shirtNumber ? `&n=${shirtNumber}` : ''}${shirtNumber && childFirstName ? `&k=${encodeURIComponent(childFirstName)}` : ''}`,
-      cancel_url: `${origin}${cancelPath}`,
+      cancel_url: `${origin}${christmasCancelPath(shirtNumber)}`,
       billing_address_collection: 'required',
       custom_fields: [
         {

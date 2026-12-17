@@ -8,6 +8,7 @@ import { BANNavigationClient as BANNavigation } from '@/components/BANNavigation
 import { BANFooter } from '@/components/BANFooter';
 import { Logo } from '@/components/Logo';
 import { ArriveBy } from '@/components/ArriveBy';
+import { ChristmasStrip } from '@/components/ChristmasStrip';
 import { track } from '@/lib/track';
 import { numberLabel, useNextUp } from '@/components/useNextUp';
 import { homeTiles } from '@/lib/home-tiles';
@@ -449,6 +450,9 @@ function HomePageInner({ initialChildren, nextNumber }: { initialChildren: Child
           </div>
         </div>
       </section>
+
+      {/* Under the hero, so both doors keep the first screen. */}
+      <ChristmasStrip />
 
       {/* ========== TRUST BAR ========== */}
       <section className="bg-white border-b border-[#e8e0d4] py-5">
