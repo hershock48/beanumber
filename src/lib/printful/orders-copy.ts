@@ -87,8 +87,8 @@ function fitSlip(
   }
   const last = versions[versions.length - 1];
   const room = PACKING_SLIP_MAX - build(giftNoteLines('x', opts.giftFrom), last).length + 1;
-  const note = cleanGiftNote(opts.giftNote)?.slice(0, Math.max(0, room)).trim();
-  return build(note ? giftNoteLines(note, opts.giftFrom) : [], last).slice(0, PACKING_SLIP_MAX);
+  const note = cutText(cleanGiftNote(opts.giftNote) ?? '', Math.max(0, room)).trim();
+  return cutText(build(note ? giftNoteLines(note, opts.giftFrom) : [], last), PACKING_SLIP_MAX);
 }
 
 /**
@@ -152,16 +152,23 @@ export const GIFT_NOTE_FIELD = 'gift_note';
 export const GIFT_NOTE_MAX = 150;
 const GIFT_NOTE_PREFIX = 'Gift note: ';
 
+/**
+ * The first `max` characters, never half an emoji. An emoji is two
+ * units in a JavaScript string, and one cut down the middle is invalid
+ * text that can make the whole order request unreadable.
+ */
+function cutText(text: string, max: number): string {
+  return text.slice(0, max).replace(/[\ud800-\udbff]$/, '');
+}
+
 /** One line, no control characters, no markup, capped. Empty is null. */
 export function cleanGiftNote(raw: string | null | undefined): string | null {
   const text = String(raw ?? '')
     .replace(/[<>]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, GIFT_NOTE_MAX)
     .trim();
-  return text || null;
+  return cutText(text, GIFT_NOTE_MAX).trim() || null;
 }
 
 /** The notes line the webhook writes. Empty string when there is no note. */
