@@ -644,7 +644,8 @@ export function renderChristmasEmail(
         ? `Send ${esc(kidName(one))} a Christmas card`
         : `Go to ${possessive(esc(kidName(one)))} page`
     );
-  } else if (kids.length === 0 && !r.gave) {
+  } else if (!r.gave) {
+    // Several kids, or none on file: straight to the fund.
     headerButton = button(`${SITE_URL}/christmas`, 'Give a Christmas present');
   }
 

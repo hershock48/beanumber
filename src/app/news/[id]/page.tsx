@@ -23,17 +23,10 @@ import { notFound } from 'next/navigation';
 import { BANNavigation } from '@/components/BANNavigation';
 import { BANFooter } from '@/components/BANFooter';
 import { getNewsletterById } from '@/lib/db/queries';
+import { stripHtml } from '@/lib/strip-html';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
-
-function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&[a-z]+;/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 function formatDate(iso?: string): string {
   if (!iso) return '';
