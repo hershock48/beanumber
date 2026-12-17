@@ -29,6 +29,7 @@ import {
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { kidNeedsReview } from '@/lib/admin/needs-review';
 import type { RosterKid } from '@/lib/admin/queries';
 import { AddKidButton } from './AddKidButton';
 
@@ -281,7 +282,7 @@ function RosterCard({
     ? 'border-[#aaa] opacity-60 grayscale-[40%]'
     : hasDepartureRequest
       ? 'border-amber-400 ring-2 ring-amber-100'
-      : role === 'admin' && (kid.hasPendingIntake || !!kid.lastEditedBySimon)
+      : role === 'admin' && kidNeedsReview(kid)
         ? 'border-red-400 ring-2 ring-red-100'
         : 'border-[#e8e0d4]';
 
@@ -303,7 +304,7 @@ function RosterCard({
             <p className="text-3xl opacity-30">👤</p>
           </div>
         )}
-        {role === 'admin' && (kid.hasPendingIntake || !!kid.lastEditedBySimon) && (
+        {role === 'admin' && kidNeedsReview(kid) && (
           <div
             className="absolute top-2 left-2 w-3 h-3 rounded-full bg-red-500 ring-2 ring-white"
             title="Simon edited this kid — review and polish"

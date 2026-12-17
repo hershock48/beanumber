@@ -14,7 +14,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AdminShell } from '../_components/AdminShell';
-import { getRoster, type RosterKid } from '@/lib/admin/queries';
+import { kidNeedsReview } from '@/lib/admin/needs-review';
+import { getRoster } from '@/lib/admin/queries';
 import { getAdminRole } from '@/lib/admin-session';
 import { ReviewCard } from './ReviewCard';
 
@@ -26,7 +27,11 @@ const FIELD_LABELS: Record<string, string> = {
   familyContext: 'Family',
   loves: 'Loves',
   childQuote: 'Child quote',
-  notes: 'Notes',
+  notes: 'Bio',
+  homeVillage: 'Home village',
+  teacherName: 'Teacher’s name',
+  teacherQuote: 'Teacher’s quote',
+  profilePhotoUrl: 'New photo',
 };
 
 export default async function AdminReviewPage() {
@@ -39,7 +44,7 @@ export default async function AdminReviewPage() {
 
   const kids = await getRoster();
   const queue = kids
-    .filter(k => hasAnyPending(k))
+    .filter(kidNeedsReview)
     .sort((a, b) => {
       // Show the freshest Simon edits first &mdash; what he just touched is
       // probably what he wants Kevin&rsquo;s eyes on.
@@ -66,7 +71,7 @@ export default async function AdminReviewPage() {
           <p className="text-[#666]">
             {queue.length === 0
               ? 'Nothing pending from Simon right now. New edits show up here as soon as he saves.'
-              : 'Simon proposed changes to these kids. Accept what you like, dismiss what you don&rsquo;t. Sponsors don&rsquo;t see any of this until you approve.'}
+              : 'Simon sent changes or notes about these kids. Sponsors don’t see any of it until you approve.'}
           </p>
         </div>
 
@@ -92,11 +97,4 @@ export default async function AdminReviewPage() {
       </div>
     </AdminShell>
   );
-}
-
-function hasAnyPending(k: RosterKid): boolean {
-  if (k.pendingFields && k.pendingFields.length > 0) return true;
-  if (k.pendingDraft && Object.keys(k.pendingDraft).length > 0) return true;
-  if (k.lastEditedBySimon) return true;
-  return false;
 }

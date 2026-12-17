@@ -26,6 +26,7 @@ import {
   fulfillments,
   sponsorships,
 } from '@/lib/db/schema';
+import { donorTotals, type GiftRow } from './donor-totals';
 
 // ─── Public types ───────────────────────────────────────────────
 
@@ -96,11 +97,6 @@ function formatMoney(dollars: number): string {
     minimumFractionDigits: dollars % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   })}`;
-}
-
-function asIsoOrNull(d: Date | string | null | undefined): string | null {
-  if (!d) return null;
-  return typeof d === 'string' ? d : d.toISOString();
 }
 
 // ─── Main fetch ──────────────────────────────────────────────────
@@ -292,6 +288,19 @@ export async function getDonorById(donorRecordId: string): Promise<DonorProfile 
     }
   }
 
+  const totals = donorTotals(
+    {
+      total: donor.totalLifetimeGiving,
+      firstGift: donor.firstDonationDate,
+      lastGift: donor.mostRecentDonation,
+    },
+    donationRows.map(d => ({
+      date: d.donationDate,
+      amount: d.donationAmount,
+      status: d.paymentStatus,
+    }))
+  );
+
   // Sort timeline desc.
   timeline.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
@@ -304,9 +313,9 @@ export async function getDonorById(donorRecordId: string): Promise<DonorProfile 
     address: donor.mailingAddress?.trim() || null,
     status: donor.donorStatus ?? null,
     recurringSupporter: !!donor.recurringSupporter,
-    donorSince: donor.firstDonationDate ?? null,
-    mostRecentDonation: donor.mostRecentDonation ?? null,
-    lifetimeGiving: Number(donor.totalLifetimeGiving ?? 0),
+    donorSince: totals.firstGift,
+    mostRecentDonation: totals.lastGift,
+    lifetimeGiving: totals.lifetimeGiving,
     notes: donor.notes?.trim() || '',
 
     dripPipeline: donor.dripPipeline ?? null,
@@ -361,7 +370,17 @@ export async function listDonors(): Promise<DonorListEntry[]> {
     .groupBy(sql`lower(${sponsorships.sponsorEmail})`)
     .as('sc');
 
-  const rows = await db
+  const giftsQuery = db
+    .select({
+      donorId: donations.donorId,
+      date: donations.donationDate,
+      amount: donations.donationAmount,
+      status: donations.paymentStatus,
+    })
+    .from(donations)
+    .where(sql`${donations.donorId} IS NOT NULL`);
+
+  const donorsQuery = db
     .select({
       id: donors.id,
       name: donors.name,
@@ -379,19 +398,32 @@ export async function listDonors(): Promise<DonorListEntry[]> {
       sql`${sponsorshipCountByEmail.sponsorEmailLower} = lower(${donors.email})`
     );
 
-  const out: DonorListEntry[] = rows.map(r => ({
-    recordId: r.id,
-    name: r.name?.trim() || 'Unknown',
-    email: r.email?.trim() || null,
-    lifetimeGiving: Number(r.lifetimeGiving ?? 0),
-    recurringSupporter: !!r.recurring,
-    status: r.status ?? null,
-    sponsorshipCount: Number(r.sponsorshipCount ?? 0),
-    donorSince: r.donorSince ? asIsoOrNull(r.donorSince) : null,
-    mostRecentDonation: r.mostRecentDonation
-      ? asIsoOrNull(r.mostRecentDonation)
-      : null,
-  }));
+  const [rows, gifts] = await Promise.all([donorsQuery, giftsQuery]);
+  const giftsByDonor = new Map<string, GiftRow[]>();
+  for (const { donorId, ...gift } of gifts) {
+    if (!donorId) continue;
+    const list = giftsByDonor.get(donorId);
+    if (list) list.push(gift);
+    else giftsByDonor.set(donorId, [gift]);
+  }
+
+  const out: DonorListEntry[] = rows.map(r => {
+    const totals = donorTotals(
+      { total: r.lifetimeGiving, firstGift: r.donorSince, lastGift: r.mostRecentDonation },
+      giftsByDonor.get(r.id) ?? []
+    );
+    return {
+      recordId: r.id,
+      name: r.name?.trim() || 'Unknown',
+      email: r.email?.trim() || null,
+      lifetimeGiving: totals.lifetimeGiving,
+      recurringSupporter: !!r.recurring,
+      status: r.status ?? null,
+      sponsorshipCount: Number(r.sponsorshipCount ?? 0),
+      donorSince: totals.firstGift,
+      mostRecentDonation: totals.lastGift,
+    };
+  });
   // Most recent activity first.
   out.sort((a, b) => {
     const ad = a.mostRecentDonation || a.donorSince || '';

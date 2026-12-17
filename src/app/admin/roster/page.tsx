@@ -14,6 +14,7 @@
 
 import Link from 'next/link';
 import { AdminShell } from '../_components/AdminShell';
+import { kidNeedsReview } from '@/lib/admin/needs-review';
 import { getRoster } from '@/lib/admin/queries';
 import { getAdminRole } from '@/lib/admin-session';
 import { DeadlinesBanner } from './DeadlinesBanner';
@@ -53,12 +54,7 @@ export default async function AdminRosterPage({
     k.has.childQuote &&
     k.has.gradeClass
   ).length;
-  // A kid needs Kevin's review when Simon has touched the structured
-  // fields recently, OR there's raw intake text sitting in the
-  // dedicated notes field. Either way Kevin gets the red dot.
-  const pendingReview = kids.filter(
-    k => k.hasPendingIntake || !!k.lastEditedBySimon
-  ).length;
+  const pendingReview = kids.filter(kidNeedsReview).length;
   // Counts that drive the top-of-page deadlines banner.
   // Departed kids are excluded: no new report card or letter is coming
   // for a kid who has left the campus, so counting them would nag Simon

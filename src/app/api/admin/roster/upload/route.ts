@@ -29,6 +29,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminToken } from '@/lib/auth';
 import { getAdminRole } from '@/lib/admin-session';
+import { FIELD_TO_PENDING_OPTION } from '@/lib/admin/pending-draft';
 import { sendEmail } from '@/lib/email';
 import { db } from '@/lib/db/client';
 import { children, sponsorships } from '@/lib/db/schema';
@@ -153,7 +154,7 @@ export async function POST(request: NextRequest) {
       //   role=simon: park in pendingDraft.profilePhotoUrl. Kevin
       //     promotes via the review queue. Photos never go live
       //     under Simon&rsquo;s session — same gate as text fields. The
-      //     `pendingFields` array gets `profilePhotoUrl` added so
+      //     `pendingFields` array gets `ProfilePhoto` added so
       //     the review page surfaces the change.
       if (isSimon) {
         const draft = (kid.pendingDraft || {}) as Record<string, unknown>;
@@ -162,9 +163,10 @@ export async function POST(request: NextRequest) {
           ...draft,
           profilePhotoUrl: uploadResult.publicUrl,
         };
-        patch.pendingFields = existingFields.includes('profilePhotoUrl')
+        const option = FIELD_TO_PENDING_OPTION.profilePhotoUrl;
+        patch.pendingFields = existingFields.includes(option)
           ? existingFields
-          : [...existingFields, 'profilePhotoUrl'];
+          : [...existingFields, option];
         patch.lastEditedBySimon = new Date();
       } else {
         const existing = (kid.photoUrls || []) as string[];

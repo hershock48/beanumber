@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
       patch.pendingDraft = null;
       patch.pendingFields = [];
       patch.lastEditedBySimon = null;
-      if (promoted === 0 && currentPending.length === 0) {
+      if (promoted === 0 && currentPending.length === 0 && !kid.lastEditedBySimon) {
         return NextResponse.json({ ok: true, note: 'Nothing pending' });
       }
     } else if (
@@ -153,6 +153,9 @@ export async function POST(request: NextRequest) {
       }
       delete (draft as Record<string, unknown>)[fieldKey];
       nextPending.delete(KEY_TO_PENDING_OPTION[fieldKey]);
+      // Photos uploaded before 2026-12-17 were listed under the key
+      // itself, which kept the kid in the queue after the decision.
+      nextPending.delete(fieldKey);
 
       patch.pendingDraft = Object.keys(draft).length > 0 ? draft : null;
       patch.pendingFields = Array.from(nextPending);
@@ -164,6 +167,14 @@ export async function POST(request: NextRequest) {
         { error: 'action must be "approveAll" or { field, decision }' },
         { status: 400 }
       );
+    }
+
+    // A new main photo replaces the old one. Keep the old one with the
+    // kid's other photos, so approving never loses a picture.
+    const oldPhoto = kid.profilePhotoUrl;
+    if (patch.profilePhotoUrl && oldPhoto && patch.profilePhotoUrl !== oldPhoto) {
+      const others = (kid.photoUrls || []) as string[];
+      if (!others.includes(oldPhoto)) patch.photoUrls = [...others, oldPhoto];
     }
 
     patch.updatedAt = new Date();

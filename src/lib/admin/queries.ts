@@ -27,7 +27,8 @@ import {
   newsletters,
   sponsorships,
 } from '@/lib/db/schema';
-import { parsePendingDraft } from './pending-draft';
+import { countOrders, type OrderCounts } from './order-counts';
+import { parsePendingDraft, type PendingDraft } from './pending-draft';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 
 // ────────────────────────────────────────────────────────────────────────
@@ -101,9 +102,8 @@ export async function getPendingUpdatesCard(): Promise<PendingUpdatesCard> {
 // Card: Shirts to ship
 // ────────────────────────────────────────────────────────────────────────
 
-export interface ShirtsToShipCard {
+export interface ShirtsToShipCard extends OrderCounts {
   ok: boolean;
-  count: number;
   error?: string;
 }
 
@@ -116,16 +116,21 @@ export async function getShirtsToShipCard(): Promise<ShirtsToShipCard> {
     // tracking number because the buyer walked away with the shirt,
     // and the dashboard said "11 to ship" while the queue correctly
     // showed 2. One rule, one truth.
+    // Since every order prints at Printful, most of these are not
+    // Kevin's to pack. `countOrders` says whose move it is.
     const rows = await db
-      .select({ id: fulfillments.id })
+      .select({
+        source: fulfillments.fulfillmentSource,
+        printfulStatus: fulfillments.printfulStatus,
+      })
       .from(fulfillments)
       .where(eq(fulfillments.shipping, 'Not Shipped'))
       .limit(500);
-    return { ok: true, count: rows.length };
+    return { ok: true, ...countOrders(rows) };
   } catch (err) {
     return {
       ok: false,
-      count: 0,
+      ...countOrders([]),
       error: err instanceof Error ? err.message : String(err),
     };
   }
@@ -601,13 +606,7 @@ export interface RosterKid {
   // live public value still lives on the kid's regular field until
   // Kevin approves. Empty object when nothing's pending. Drives the
   // /admin/review queue cards and the per-field approval UI.
-  pendingDraft: {
-    nameMeaning?: string;
-    familyContext?: string;
-    loves?: string;
-    childQuote?: string;
-    notes?: string;
-  };
+  pendingDraft: PendingDraft;
   // Public field values, kept alongside pendingDraft so /admin/review
   // can render the diff (current → proposed) without re-fetching.
   publicValues: {
@@ -616,7 +615,12 @@ export interface RosterKid {
     loves: string;
     childQuote: string;
     notes: string;
+    homeVillage: string;
+    teacherName: string;
+    teacherQuote: string;
   };
+  // The note the campus left about this kid, for Kevin only.
+  intakeNote: string;
   // True when ReportCards attachment field has at least one file.
   // Used by the deadlines banner on /admin/roster to count kids
   // missing this quarter's report card.
@@ -735,7 +739,11 @@ function rowToRosterKid(row: typeof children.$inferSelect): RosterKid {
       loves: row.loves || '',
       childQuote: row.childQuote || '',
       notes: row.notes || '',
+      homeVillage: row.homeVillage || '',
+      teacherName: row.teacherName || '',
+      teacherQuote: row.teacherQuote || '',
     },
+    intakeNote: row.intakeFromCampus || '',
     hasReportCards:
       Array.isArray(row.reportCardUrls) && (row.reportCardUrls as unknown[]).length > 0,
     hasLetters:
@@ -979,6 +987,6 @@ async function _fetchAdminHomeData(): Promise<AdminHomeData> {
  */
 export const getAdminHomeData = unstable_cache(
   _fetchAdminHomeData,
-  ['admin-home-data-v1'],
+  ['admin-home-data-v2'],
   { revalidate: 30, tags: ['admin-home'] }
 );

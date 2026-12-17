@@ -258,7 +258,7 @@ Every screen is built for 375px wide first, then scaled up.
 - `/admin/settings` — logout, rotate password, manage integrations
 
 ### Middleware
-- `middleware.ts` at the repo root checks the admin session cookie for
+- `src/middleware.ts` checks the admin session cookie for
   any `/admin/*` route and redirects to `/admin/login` if missing or
   expired. Single source of truth for admin auth.
 
