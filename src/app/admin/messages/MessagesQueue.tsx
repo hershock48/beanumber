@@ -19,6 +19,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { attachmentKind, attachmentTypeLabel } from '@/lib/attachments';
+import { compressImageIfNeeded } from '@/lib/client/compress-image';
+import { KidPictures } from './KidPictures';
 
 interface MessageRow {
   id: string;
@@ -75,6 +77,8 @@ interface MessageRow {
     /** Scanned handwritten reply photo URL (2026-07-08 workflow).
      *  Null on legacy typed-only replies. */
     imageUrl: string | null;
+    /** Pictures of the kid that go with the letter (2026-12-17). */
+    pictures: string[];
     deliveredAt: string | null;
     createdAt: string | null;
     /** Non-null = the sponsor-notification email actually dispatched
@@ -852,6 +856,9 @@ function ReplySection({
   // the public URL in state and submit it with the reply POST.
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [pictures, setPictures] = useState<string[]>([]);
+  const [pictureBusy, setPictureBusy] = useState(false);
+  const kidName = message.kid.firstName ?? 'the kid';
   // "Kid wrote in English — no translation needed." When true, the
   // translation textarea is hidden and the Save button re-labels to
   // "Approve English letter." Preserves the underlying skippable-
@@ -864,13 +871,15 @@ function ReplySection({
   // cleared or a new one arrives.
   const uploadedKind = attachmentKind(uploadedImageUrl);
 
-  async function handlePhotoPick(file: File) {
+  async function handlePhotoPick(picked: File) {
     // Accept images / PDFs / Word docs. Server-side whitelist enforces
     // the actual allowed types; the browser input just widens the
     // picker. Read as base64.
     setError(null);
     setUploadingPhoto(true);
     try {
+      // A full-size phone photo is over the site's upload limit.
+      const file = await compressImageIfNeeded(picked);
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
@@ -914,6 +923,7 @@ function ReplySection({
   }
 
   if (message.reply) {
+    const reply = message.reply;
     return (
       <div className="mt-4 pt-4 border-t border-[#e8e0d4]">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mb-2">
@@ -1002,6 +1012,32 @@ function ReplySection({
             </p>
           </details>
         )}
+        <div className="mt-4">
+          <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#0d0d0d] mb-2">
+            Pictures of {kidName}
+          </p>
+          <KidPictures
+            messageId={message.id}
+            firstName={kidName}
+            pictures={reply.pictures}
+            confirmRemove
+            onChange={async next => {
+              const res = await fetch(`/api/admin/messages/${reply.id}/pictures`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ pictures: next }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) return data.error || 'That did not save. Try again.';
+              onLocalUpdate(message.id, { reply: { ...reply, pictures: next } });
+              return null;
+            }}
+          />
+          <p className="text-xs text-[#666] mt-2">
+            The sponsor sees these under the letter. Adding one here doesn&rsquo;t send a new email.
+          </p>
+        </div>
         {message.reply.deliveredAt && (
           <p className="text-xs text-[#888] italic mt-2">
             Recorded{' '}
@@ -1059,6 +1095,7 @@ function ReplySection({
           bodyEn: trimmed,
           bodyOriginal: replyOriginal.trim() || undefined,
           imageUrl: uploadedImageUrl,
+          pictures,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1075,14 +1112,12 @@ function ReplySection({
           bodyEn: trimmed,
           bodyOriginal: replyOriginal.trim() || null,
           imageUrl: uploadedImageUrl,
+          pictures,
           deliveredAt: new Date().toISOString(),
           createdAt: new Date().toISOString(),
-          // Server stamps sponsorNotifiedAt inside the reply POST on
-          // successful sendEmail. We don't know client-side whether
-          // it succeeded — safest to leave null and let the row re-
-          // fetch on next page load resolve it. If Kevin never gets
-          // a stamp, the queue will show the resend button.
-          sponsorNotifiedAt: null,
+          // When the sponsor's email went out, or null if it didn't.
+          // Null shows the resend button.
+          sponsorNotifiedAt: data.notifiedAt ?? null,
         },
       });
       setSaving(false);
@@ -1090,6 +1125,7 @@ function ReplySection({
       setReplyBody('');
       setReplyOriginal('');
       setUploadedImageUrl(null);
+      setPictures([]);
     } catch {
       setError('Network hiccup. Try again.');
       setSaving(false);
@@ -1205,6 +1241,27 @@ function ReplySection({
             )}
           </div>
 
+          <div className="mb-4 bg-[#FFF8F0] border border-[#e8e0d4] p-3">
+            <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#0d0d0d] mb-2">
+              2 &middot; Picture of {kidName}{' '}
+              <span className="font-normal normal-case tracking-normal text-[#666]">(optional)</span>
+            </p>
+            <KidPictures
+              messageId={message.id}
+              firstName={kidName}
+              pictures={pictures}
+              disabled={saving}
+              onBusy={setPictureBusy}
+              onChange={async next => {
+                setPictures(next);
+                return null;
+              }}
+            />
+            <p className="text-xs text-[#666] leading-relaxed mt-2">
+              The sponsor sees it under the letter. You can also add one after you save.
+            </p>
+          </div>
+
           {/* English-letter shortcut. When the kid already wrote in
               English, there's no translation to do — Simon just needs
               to approve the scan and notify the sponsor. Toggling this
@@ -1239,7 +1296,7 @@ function ReplySection({
                 htmlFor={`reply-en-${message.id}`}
                 className="block text-xs font-bold uppercase tracking-[0.15em] text-[#0d0d0d] mb-1"
               >
-                2 · English translation
+                3 · English translation
               </label>
               <textarea
                 id={`reply-en-${message.id}`}
@@ -1258,7 +1315,7 @@ function ReplySection({
                 htmlFor={`reply-orig-${message.id}`}
                 className="block text-xs font-bold uppercase tracking-[0.15em] text-[#0d0d0d] mb-1 mt-4"
               >
-                3 · Original transcription <span className="font-normal normal-case tracking-normal text-[#888]">(optional — Acholi, Luo, etc.)</span>
+                4 · Original transcription <span className="font-normal normal-case tracking-normal text-[#888]">(optional — Acholi, Luo, etc.)</span>
               </label>
               <textarea
                 id={`reply-orig-${message.id}`}
@@ -1284,6 +1341,7 @@ function ReplySection({
               disabled={
                 saving ||
                 uploadingPhoto ||
+                pictureBusy ||
                 !uploadedImageUrl ||
                 // Translation is optional, but if there IS text it
                 // must be at least 3 chars (accidental "ok" submits
@@ -1308,10 +1366,11 @@ function ReplySection({
                 setReplyBody('');
                 setReplyOriginal('');
                 setUploadedImageUrl(null);
+                setPictures([]);
                 setEnglishLetter(false);
                 setError(null);
               }}
-              disabled={saving}
+              disabled={saving || pictureBusy}
               className="text-xs font-bold uppercase tracking-[0.15em] text-[#888] hover:text-[#0d0d0d] px-4 py-2 transition-colors"
             >
               Cancel

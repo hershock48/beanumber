@@ -1082,9 +1082,9 @@ export interface NoteThreadEntry {
    */
   replyImageUrl: string | null;
   /**
-   * Sponsor-attached photos (2026-07-08). Only populated on
-   * sponsor_to_kid rows; null on kid_to_sponsor rows and on
-   * pre-migration sponsor notes. Array of public URLs, order-
+   * On a sponsor's note: the photos they attached (2026-07-08). On a
+   * kid's reply: pictures of the kid the campus added (2026-12-17).
+   * Null when there are none. Array of public URLs, order-
    * preserved as the sponsor added them. Rendered on the kid page
    * thread as a small strip beneath the sponsor's italic text.
    */
@@ -1149,7 +1149,7 @@ export interface KidCardNotePreview {
    * attached photos, this is the count (0-2). The /me KidCard uses it
    * to render a small "+ N photos" indicator so the sponsor sees at a
    * glance which of their notes carried photos. 0 for text-only
-   * outgoing notes and for reply rows (replies use replyImageUrl).
+   * outgoing notes. On a reply, the number of pictures of the kid.
    */
   latestAttachmentCount: number;
 }
@@ -1249,12 +1249,11 @@ export async function getNoteThreadPreviewsForSponsor(args: {
             break;
         }
       }
-      // Attachment count only for latest=sent rows (the sponsor's
-      // own outgoing note carrying photos). Replies use
-      // replyImageUrl instead. Normalize the jsonb into a length
-      // so the preview component doesn't need to parse the shape.
+      // Photos on the newest entry: the sponsor's own on a note they
+      // sent, pictures of the kid on a reply. Normalize the jsonb into
+      // a length so the preview component doesn't parse the shape.
       let latestAttachmentCount = 0;
-      if (!isReply) {
+      {
         const raw = b.newest.attachments as unknown;
         const arr =
           typeof raw === 'string'

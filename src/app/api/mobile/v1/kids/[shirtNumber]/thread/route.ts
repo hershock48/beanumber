@@ -69,8 +69,9 @@ export interface MobileThreadMessage {
    */
   imageUrl: string | null;
   /**
-   * Sponsor-attached photos (2026-07-08). Only populated on
-   * sponsorToKid rows. Array of public URLs, order-preserved. Mobile
+   * On sponsorToKid rows, the photos the sponsor attached
+   * (2026-07-08). On kidToSponsor rows, pictures of the kid the campus
+   * added to the reply (2026-12-17). Array of public URLs, order-preserved. Mobile
    * clients render these below the sponsor's own text so the user
    * sees which photos they attached to that specific note.
    */
