@@ -45,7 +45,11 @@ export default async function DonorsDirectoryPage() {
             {donors.length} donor{donors.length === 1 ? '' : 's'} on file
           </h1>
           <p className="text-[#666] text-sm">
-            Click a row to open their profile. Sorted by most recent activity.
+            Click a row to open their profile. Sorted by most recent gift.
+          </p>
+          <p className="text-[#888] text-sm mt-1">
+            Most monthly payments before December 9, 2026 went through but
+            weren&rsquo;t recorded here, so monthly donors&rsquo; totals run low.
           </p>
         </div>
         <DonorSearchClient donors={donors} />

@@ -67,7 +67,7 @@ The code-keyed portal (`/sponsor/login`, `/sponsor/[code]`, `/api/sponsor/verify
 ### Admin
 
 - `/admin` is the home (the Today view). Tabs in `src/app/admin/_components/AdminShell.tsx`: roster, review queue, messages, fulfillment, newsletter (`/admin/campus-update`), donors, batches, settings. `/admin/dashboard`, `/admin/updates/submit`, `/admin/retention` and `/admin/sponsors` exist but are not in the nav (see the audit, "verify with Kevin").
-- Gating: `middleware.ts` checks the HMAC-signed `ban_admin_session` cookie (`src/lib/admin-session-edge.ts`) for every `/admin/*` page. `/api/admin/*` handlers call `requireAdminAuth` from `src/lib/auth.ts`, which accepts that cookie or an `X-Admin-Token` header.
+- Gating: `src/middleware.ts` (it must stay in `src/`; the webpack build ignores one at the repo root) checks the HMAC-signed `ban_admin_session` cookie (`src/lib/admin-session-edge.ts`) for every `/admin/*` page. `/api/admin/*` handlers call `requireAdminAuth` from `src/lib/auth.ts`, which accepts that cookie or an `X-Admin-Token` header. The campus login (`role: simon`) opens only what `src/lib/admin-access.ts` lists, pages and endpoints both; a new admin page is Kevin-only until it is added there.
 
 ### API routes (all under `/api`)
 
@@ -103,7 +103,7 @@ All four take `CRON_SECRET` as a bearer token or `?secret=`.
 - `/api/sponsor/recover/send-link`, `/callback`, `/confirm-claim`: sign-in and claim.
 - `/api/sponsor/claim-match`, `/reveal`, `/notes`, `/notes/photo`, `/portal-purchase`, `/logout`.
 
-**Mobile:** `/api/mobile/v1/*` (auth, kids, claim, campus feed, newsletter, push, deferred links, account linking). Bearer-token auth, CORS opened in `middleware.ts`.
+**Mobile:** `/api/mobile/v1/*` (auth, kids, claim, campus feed, newsletter, push, deferred links, account linking). Bearer-token auth, CORS opened in `src/middleware.ts`.
 
 **Other:** `/api/unsubscribe` (signed token from `src/lib/unsubscribe-token.ts`), `/api/session/status`, `/api/buyer-session`, `/api/shirts/order-status`, `/api/health/links` (link checker, not scheduled), `/api/rep/*` (cohort), `/api/news/*`, `/api/me/*`.
 

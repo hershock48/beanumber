@@ -138,7 +138,15 @@ export default async function DonorProfilePage({ params }: Props) {
 
         {/* Stats strip */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-8 border border-[#e8e0d4] bg-white">
-          <Stat label="Lifetime giving" value={fmtMoney(donor.lifetimeGiving)} />
+          <Stat
+            label="Lifetime giving"
+            value={fmtMoney(donor.lifetimeGiving)}
+            sub={
+              donor.monthlySponsorshipTotal > 0
+                ? 'Missing most monthly payments before Dec 9, 2026'
+                : undefined
+            }
+          />
           <Stat
             label="Active sponsorships"
             value={String(donor.activeSponsorshipCount)}

@@ -53,6 +53,7 @@ export function AdminShell({
 }) {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const tabs = ALL_TABS.filter(t => t.visibleTo.includes(role));
 
   // Pending sponsor notes count for the red-dot indicator on the
@@ -98,30 +99,40 @@ export function AdminShell({
     router.refresh();
   }
 
+  // Count of penpal notes still waiting, on the Penpal tab and on the
+  // closed Menu button.
+  const notesBadge =
+    pendingNotes != null && pendingNotes > 0 ? (
+      <span
+        className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[#c0392b] text-white text-[11px] font-bold"
+        aria-label={`${pendingNotes} penpal note${pendingNotes === 1 ? '' : 's'} waiting`}
+      >
+        {pendingNotes}
+      </span>
+    ) : null;
+
+  // The desktop logo says "Admin" and goes home; the list spells it out.
+  const menuItems: Array<{ id: AdminTab; label: string; href: string }> =
+    role === 'admin' ? [{ id: 'home', label: 'Home', href: '/admin' }, ...tabs] : tabs;
+
   return (
     <div className="min-h-screen bg-[#FFF8F0]">
       <header className="bg-white border-b border-[#e8e0d4] sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-5 py-3 flex items-center justify-between gap-4">
           {/* Logo → admin home (or roster for Simon) */}
           <Link href={role === 'simon' ? '/admin/roster' : '/admin'} className="flex items-center gap-3 shrink-0">
-            <Logo />
-            <span className="hidden sm:inline text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843]">
+            <Logo className="w-8 h-8 shrink-0" />
+            <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843]">
               {role === 'simon' ? 'Campus intake' : 'Admin'}
             </span>
           </Link>
 
-          {/* Tab nav — horizontally scrollable on small screens */}
-          <nav className="flex-1 overflow-x-auto">
-            <ul className="flex items-center gap-1 md:gap-2 justify-end md:justify-center">
+          {/* Tab row, wide screens only. Below 1024px the six tabs don't
+              fit: they ran off the left edge and couldn't be scrolled
+              back, so smaller screens get the Menu button instead. */}
+          <nav className="hidden lg:block flex-1" aria-label="Admin">
+            <ul className="flex items-center gap-2 justify-center">
               {tabs.map(tab => {
-                // Red dot on the "Penpal" tab when there are
-                // pending or translated outbound notes waiting on
-                // admin action. Positioned as an inline sup pill so
-                // the tab layout doesn't jitter when the count flips.
-                const showDot =
-                  tab.id === 'messages' &&
-                  pendingNotes != null &&
-                  pendingNotes > 0;
                 return (
                   <li key={tab.id}>
                     <Link
@@ -133,16 +144,7 @@ export function AdminShell({
                       }`}
                     >
                       <span>{tab.label}</span>
-                      {showDot && (
-                        <span
-                          className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#c0392b] text-white text-[10px] font-bold"
-                          aria-label={`${pendingNotes} note${
-                            pendingNotes === 1 ? '' : 's'
-                          } waiting`}
-                        >
-                          {pendingNotes}
-                        </span>
-                      )}
+                      {tab.id === 'messages' && notesBadge}
                     </Link>
                   </li>
                 );
@@ -155,11 +157,64 @@ export function AdminShell({
             type="button"
             onClick={signOut}
             disabled={signingOut}
-            className="text-xs uppercase tracking-wider text-[#888] hover:text-[#0d0d0d] transition-colors disabled:opacity-50 shrink-0"
+            className="hidden lg:block text-xs uppercase tracking-wider text-[#888] hover:text-[#0d0d0d] transition-colors disabled:opacity-50 shrink-0"
           >
             {signingOut ? '…' : 'Sign out'}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen(open => !open)}
+            aria-expanded={menuOpen}
+            aria-controls="admin-menu"
+            className="lg:hidden inline-flex items-center gap-2 min-h-11 px-4 border border-[#0d0d0d] text-sm font-bold text-[#0d0d0d]"
+          >
+            {menuOpen ? 'Close' : 'Menu'}
+            {!menuOpen && notesBadge}
+          </button>
         </div>
+
+        {menuOpen && (
+          <nav
+            id="admin-menu"
+            aria-label="Admin"
+            className="lg:hidden border-t border-[#e8e0d4] bg-white max-h-[calc(100dvh-4.5rem)] overflow-y-auto"
+          >
+            <ul className="max-w-6xl mx-auto px-5 py-2">
+              {menuItems.map(item => (
+                <li key={item.id} className="border-b border-[#f0eadf]">
+                  <Link
+                    href={item.href}
+                    onClick={() => setMenuOpen(false)}
+                    aria-current={activeTab === item.id ? 'page' : undefined}
+                    className={`flex items-center justify-between min-h-12 text-base text-[#0d0d0d] ${
+                      activeTab === item.id ? 'font-bold' : ''
+                    }`}
+                  >
+                    <span
+                      className={
+                        activeTab === item.id ? 'border-b-2 border-[#D4A843]' : ''
+                      }
+                    >
+                      {item.label}
+                    </span>
+                    {item.id === 'messages' && notesBadge}
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <button
+                  type="button"
+                  onClick={signOut}
+                  disabled={signingOut}
+                  className="w-full min-h-12 text-left text-base text-[#666] disabled:opacity-50"
+                >
+                  {signingOut ? 'Signing out…' : 'Sign out'}
+                </button>
+              </li>
+            </ul>
+          </nav>
+        )}
       </header>
 
       {children}
