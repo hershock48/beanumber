@@ -25,6 +25,7 @@ import { verifyAdminToken } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { communications, donors } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
+import { todayInMichigan } from '@/lib/admin/format-day';
 
 const ALLOWED_DIRECTIONS = new Set(['outbound', 'inbound']);
 const ALLOWED_CHANNELS = new Set(['email', 'phone', 'text', 'event', 'other']);
@@ -98,7 +99,8 @@ export async function POST(
         subject: fullSubject,
         emailType: `Interaction · ${channel}`,
         status: 'Logged',
-        sendDate: at.toISOString().slice(0, 10),
+        // A bare day is kept as given; a moment in time becomes the Michigan day.
+        sendDate: /^\d{4}-\d{2}-\d{2}$/.test(body.at ?? '') ? body.at : todayInMichigan(at),
         recipientEmail: donor.email,
         relatedDonorId: donor.id,
       })

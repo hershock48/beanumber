@@ -12,6 +12,7 @@ import { createHmac } from 'node:crypto';
 import { donorTotals } from '../src/lib/admin/donor-totals';
 import { countOrders, orderCardCopy } from '../src/lib/admin/order-counts';
 import { kidNeedsReview } from '../src/lib/admin/needs-review';
+import { formatDay } from '../src/lib/admin/format-day';
 import { campusMayOpen } from '../src/lib/admin-access';
 import { readSessionRoleEdge } from '../src/lib/admin-session-edge';
 
@@ -145,4 +146,14 @@ test('session role on the Edge: campus, Kevin, an old cookie with no role, and a
 test('the login gate sits beside app/, where every Next build finds it', () => {
   assert.ok(fs.existsSync(path.join(ROOT, 'src/middleware.ts')));
   assert.equal(fs.existsSync(path.join(ROOT, 'middleware.ts')), false);
+});
+
+test('admin dates: a bare day is shown as that day, a timestamp in Michigan time', () => {
+  assert.equal(formatDay('2025-12-17'), 'Dec 17, 2025');
+  assert.equal(formatDay('2025-01-01T00:00:00.000Z'), 'Jan 1, 2025');
+  assert.equal(formatDay('2025-12-17T02:30:00.000Z'), 'Dec 16, 2025');
+  assert.equal(formatDay(null), '—');
+  const thisYear = new Date().toLocaleDateString('en-US', { year: 'numeric', timeZone: 'America/Detroit' });
+  assert.equal(formatDay(`${thisYear}-06-15`), 'Jun 15');
+  assert.equal(formatDay(`${thisYear}-06-15`, { year: 'always' }), `Jun 15, ${thisYear}`);
 });

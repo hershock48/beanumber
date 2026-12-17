@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from 'react';
 import { AdminShell } from '../_components/AdminShell';
+import { formatDay } from '@/lib/admin/format-day';
 
 interface SponsorSummary {
   id: string;
@@ -62,14 +63,7 @@ export default function AdminSponsorsPage() {
     loadData();
   }, []);
 
-  const formatDate = (iso?: string) => {
-    if (!iso) return '—';
-    return new Date(iso).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
+  const formatDate = (iso?: string) => formatDay(iso, { year: 'always' });
 
   const totals = data?.totals ?? { revealed: 0, waiting: 0, all: 0 };
 
