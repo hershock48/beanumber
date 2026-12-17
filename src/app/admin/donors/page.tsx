@@ -51,6 +51,12 @@ export default async function DonorsDirectoryPage() {
             Most monthly payments before December 9, 2026 went through but
             weren&rsquo;t recorded here, so monthly donors&rsquo; totals run low.
           </p>
+          <Link
+            href="/admin/donors/past"
+            className="inline-flex items-center min-h-11 mt-2 text-sm font-semibold text-[#0d0d0d] underline underline-offset-2"
+          >
+            See who has stopped giving
+          </Link>
         </div>
         <DonorSearchClient donors={donors} />
       </div>

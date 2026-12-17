@@ -227,6 +227,7 @@ export default async function AdminHomePage() {
             </p>
             <Actions>
               <PrimaryLink href="/admin/donors">Open directory</PrimaryLink>
+              <SecondaryLink href="/admin/donors/past">Who has stopped giving</SecondaryLink>
             </Actions>
           </Card>
 

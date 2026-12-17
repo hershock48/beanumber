@@ -22,3 +22,8 @@ export function formatDay(iso: string | null | undefined, opts: { year?: 'auto' 
     timeZone,
   });
 }
+
+/** Today's date in Michigan as YYYY-MM-DD. The server's own clock is on London time. */
+export function todayInMichigan(now: Date = new Date()): string {
+  return now.toLocaleDateString('en-CA', { timeZone: 'America/Detroit' });
+}

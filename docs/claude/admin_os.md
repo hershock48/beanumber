@@ -359,3 +359,7 @@ per month:
 5. Glance at this month's MRR and net new sponsors.
 
 That's the bar. Until the v1 ships and Kevin can do that, no v2 work.
+
+## Past donors (`/admin/donors/past`, 2026-12-17)
+
+Who used to give and has stopped, and when Kevin last reached out. Rules live in `src/lib/admin/past-donors.ts` (pure, tested); `past-donors-data.ts` reads the rows. One person under two emails is judged once. "I reached out" writes to `communications` through the existing donor interaction endpoint. "Take off this list" sets `donors.donor_status` to `Gives monthly elsewhere` or `Not reaching out`, and both can be undone at the bottom of the page. Donorbox still charges some monthly donors, which Kevin wants; those gifts never reach this database, so those people are marked by hand. Kevin only, the campus login can't open it.
