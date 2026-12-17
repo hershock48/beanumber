@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCart } from '@/components/CartContext';
 import { PRODUCTS, numberPlaceOf, type Product } from '@/lib/products';
+import { pickFromCatalogId } from '@/lib/social-catalog';
 import { mockupDetail, mockupLabels, mockupPanel, mockupPhoto } from '@/lib/mockups';
 import Image from 'next/image';
 import { BuyButtons, ShippingNote } from './BuyButtons';
@@ -39,10 +40,18 @@ function noChoice(product: Product) {
 
 /** The piece in full: photos, pickers and buy buttons. Shown in the dialog. */
 function PieceDetail({ product, onAdded }: { product: Product; onAdded: () => void }) {
-  const [color, setColor] = useState(product.colors[0]);
+  // A link from the Facebook or Instagram shop names the color and size
+  // it showed (/shirts?item=hoodie_navy_l#hoodie). Only for that piece:
+  // the address keeps the name while the shopper opens others. This
+  // renders only once a piece is open, so the address is there to read.
+  const [linked] = useState(() => {
+    const pick = pickFromCatalogId(new URLSearchParams(window.location.search).get('item'));
+    return pick?.product.id === product.id ? pick : null;
+  });
+  const [color, setColor] = useState(linked?.color ?? product.colors[0]);
   // One-size pieces (the tote, mug, ornament, sticker) need no pick.
   const oneSize = product.sizes.length === 1;
-  const [size, setSize] = useState<string | null>(oneSize ? product.sizes[0] : null);
+  const [size, setSize] = useState<string | null>(oneSize ? product.sizes[0] : linked?.size ?? null);
   const [error, setError] = useState<string | null>(null);
   const { addItem } = useCart();
 
