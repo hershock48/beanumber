@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
       cancel_url: `${origin}/#donate`,
       customer_email: email || undefined,
       metadata: {
-        donor_name: name || 'Anonymous',
+        donor_name: name || '',
         donation_type: donationType,
       },
       // Branding customization
@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
       sessionConfig.payment_intent_data = {
         setup_future_usage: 'off_session',
         metadata: {
-          donor_name: name || 'Anonymous',
+          donor_name: name || '',
           donation_type: 'one-time',
         },
       };

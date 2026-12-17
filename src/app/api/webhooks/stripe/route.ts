@@ -54,6 +54,7 @@ import { getEmailConfig } from '@/lib/env';
 import { CHRISTMAS } from '@/lib/christmas';
 import { christmasRaised } from '@/lib/christmas-progress';
 import { isShippable, shippingFromSessionOrStripe } from '@/lib/stripe-shipping';
+import { heyName, isPlaceholderName, resolveBuyerName } from '@/lib/greeting-name';
 import { handleCheckoutSessionExpired } from '@/lib/abandoned-checkout';
 import { signedKidPageUrl } from '@/lib/recovery-tokens';
 
@@ -531,7 +532,7 @@ async function sendThankYouEmail(donationData: {
   }
 
   const fromEmail = getEmailConfig().fromEmail;
-  const firstName = donationData.name.split(' ')[0];
+  const firstName = heyName(donationData.name);
   const amountStr = `$${donationData.amount.toFixed(2)}`;
   const dateStr = new Date(donationData.donationDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -740,7 +741,7 @@ async function sendMerchConfirmationEmail(orderData: {
     return;
   }
   const fromEmail = getEmailConfig().fromEmail;
-  const firstName = orderData.name.split(' ')[0] || 'Friend';
+  const firstName = heyName(orderData.name);
   const childLine = orderData.childDisplayName
     ? ` Same number as ${orderData.childDisplayName}'s shirt.`
     : '';
@@ -807,7 +808,7 @@ async function sendChristmasGiftEmail(data: {
     return;
   }
   const fromEmail = getEmailConfig().fromEmail;
-  const firstName = data.name.split(' ')[0] || 'Friend';
+  const firstName = heyName(data.name);
   // kids_covered is empty for a custom gift under one $30 present.
   const kidsLine = data.pastGoal
     ? 'Every kid at Hope Bridge already has their Christmas present, so your gift goes where the campus needs it most.'
@@ -1003,7 +1004,7 @@ async function sendGifterConfirmationEmail(data: {
   amount: number;
 }): Promise<void> {
   const fromEmail = getEmailConfig().fromEmail;
-  const firstName = (data.gifterName || 'friend').trim().split(/\s+/)[0] || 'friend';
+  const firstName = heyName(data.gifterName);
   const subject = `Your gift is on its way to ${data.recipientName}.`;
 
   const html = `
@@ -1204,7 +1205,7 @@ async function sendSponsorWelcomeEmail(data: {
   }
 
   const fromEmail = getEmailConfig().fromEmail;
-  const firstName = data.name.split(' ')[0] || 'Friend';
+  const firstName = heyName(data.name);
   // The kid is referred to by first name in the Surface 13 paragraph below;
   // "Aaron Ouma Joseph's classroom" reads stiff, "Aaron's classroom" reads
   // human. Display name stays for the formal references elsewhere.
@@ -1727,29 +1728,28 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
 
 
     const email = session.customer_email || session.customer_details?.email || '';
-    // Name resolution — three-way fallback (2026-07-10 middle-path fix).
-    // 1. The name the buyer typed on our own cart form
-    //    (metadata.customer_name from create-cart-checkout, or
-    //     metadata.customer_name from portal-purchase — same key).
-    // 2. Stripe's cardholder name (customer_details.name) collected
-    //    at Stripe's hosted checkout page. This is the authoritative
-    //    name on the payment method.
-    // 3. Legacy metadata.donor_name (never actually written by the
-    //    current cart, kept for old Donorbox migrations).
-    // 4. 'Anonymous' fallback so downstream inserts never crash on
-    //    NULL, but this now really means "we couldn't get a name
-    //    from ANY source" — a rare case worth flagging in logs.
-    //
-    // Old order was Stripe-first, which meant buyers who typed a
-    // name on our form but had a blank cardholder name on Stripe
-    // still got recorded as whatever Stripe returned (often empty
-    // → 'Anonymous'). The site form is the buyer's actual choice
-    // and should win when present.
-    const siteFormName =
-      (session.metadata?.customer_name || '').trim() ||
-      (session.metadata?.donor_name || '').trim();
-    const stripeCardholderName = (session.customer_details?.name || '').trim();
-    const name = siteFormName || stripeCardholderName || 'Anonymous';
+    // Prefer shipping address (collected at checkout for shirt/cart orders)
+    // over billing address (customer_details.address), which often only has
+    // a postal code. Since the API upgrade Stripe keeps the shipping address
+    // under collected_information, not shipping_details: see
+    // src/lib/stripe-shipping.ts.
+    const shipping = await shippingFromSessionOrStripe(stripeClient, session);
+
+    // Who paid: our own form, then the cardholder name, then the name
+    // on the shipping form (src/lib/greeting-name.ts). metadata.donor_name
+    // is the donate page's, which used to say "Anonymous" for everyone and
+    // beat the real name typed at Stripe; resolveBuyerName skips that word.
+    const name = resolveBuyerName({
+      typed: (session.metadata?.customer_name || '').trim() || session.metadata?.donor_name,
+      cardholder: session.customer_details?.name,
+      shipping: shipping.name,
+      shipsToSomeoneElse:
+        session.metadata?.order_type === 'portal_repeat' ||
+        !!giftNoteNotesLine(session.custom_fields?.find(f => f.key === GIFT_NOTE_FIELD)?.text?.value),
+    });
+    // For Kevin's order email: a gift whose buyer left every name blank.
+    const adminName =
+      name === 'Anonymous' && shipping.name ? `No name given (ships to ${shipping.name})` : name;
     if (name === 'Anonymous') {
       console.log(
         `[WH] No name resolved from any source for session ${session.id}; recorded as Anonymous.`
@@ -1768,12 +1768,6 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
     const organization = session.custom_fields?.find(f => f.key === 'organization')?.text?.value || '';
     const referralRaw = session.custom_fields?.find(f => f.key === 'referral')?.text?.value || '';
     const phone = session.customer_details?.phone || '';
-    // Prefer shipping address (collected at checkout for shirt/cart orders)
-    // over billing address (customer_details.address), which often only has
-    // a postal code. Since the API upgrade Stripe keeps the shipping address
-    // under collected_information, not shipping_details: see
-    // src/lib/stripe-shipping.ts.
-    const shipping = await shippingFromSessionOrStripe(stripeClient, session);
     const address = shipping.address;
     if (session.shipping_address_collection && !isShippable(address)) {
       console.error(
@@ -2164,7 +2158,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       try {
         await sendAdminOrderNotification({
           kind: monthlyOptIns.length > 0 ? 'Shirt + Monthly' : 'Shirt',
-          customerName: name,
+          customerName: adminName,
           customerEmail: email,
           amount,
           isRecurring: monthlyOptIns.length > 0,
@@ -3127,7 +3121,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       //    /[number] and using the SponsorButton from there.
       const recipientName = (session.metadata?.recipient_name || '').trim();
       const recipientEmail = (session.metadata?.recipient_email || '').trim().toLowerCase();
-      const gifterName = (session.metadata?.gifter_name || '').trim() || name;
+      const gifterName = (session.metadata?.gifter_name || '').trim() || (isPlaceholderName(name) ? '' : name);
       const giftMessage = session.metadata?.gift_message || '';
 
       console.log(
@@ -3252,7 +3246,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       try {
         await sendAdminOrderNotification({
           kind: 'Sponsorship',
-          customerName: gifterName + ' (gift to ' + recipientName + ')',
+          customerName: (gifterName || 'Anonymous') + ' (gift to ' + recipientName + ')',
           customerEmail: email,
           amount,
           isRecurring: false,

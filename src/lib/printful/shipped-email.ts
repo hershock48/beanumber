@@ -24,6 +24,7 @@
  */
 
 import { getProduct, numberPlaceOf } from '../products';
+import { heyName } from '../greeting-name';
 
 const SITE = 'https://www.beanumber.org';
 const GOLD = '#D4A843';
@@ -99,7 +100,7 @@ export function shippedEmail(opts: {
   /** Another shirt with a number the buyer already holds: no reveal steps. */
   reorder?: boolean;
 }): { subject: string; html: string } {
-  const first = (opts.name || 'there').trim().split(/\s+/)[0] || 'there';
+  const first = heyName(opts.name);
   const piece = pieceName(opts.productId);
   const where = numberPlace(opts.productId);
   const sponsoring = !!opts.sponsoring;

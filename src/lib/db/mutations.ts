@@ -19,6 +19,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from './client';
 import { generateUniqueSponsorCode } from '../sponsor-codes';
+import { isPlaceholderName } from '../greeting-name';
 import {
   auditLog,
   children,
@@ -149,7 +150,9 @@ export async function upsertDonorByEmail(input: UpsertDonorInput) {
     const updated = await db
       .update(donors)
       .set({
-        name: input.name ?? before.name,
+        // "Anonymous" means this payment came with no name. It never
+        // replaces a name we already have.
+        name: isPlaceholderName(input.name) ? before.name ?? input.name ?? null : input.name,
         organizationName: input.organizationName ?? before.organizationName,
         phoneNumber: input.phoneNumber ?? before.phoneNumber,
         mailingAddress: input.mailingAddress ?? before.mailingAddress,
