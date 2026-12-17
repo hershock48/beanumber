@@ -8,6 +8,7 @@
  * - Logs all operations
  */
 
+import { stripHtml } from './strip-html';
 import { logger } from './logger';
 import { getEmailConfig } from './env';
 import { sendEmailViaGmail, isGmailConfigured, GmailSendResult } from './gmail';
@@ -1141,14 +1142,5 @@ function escapeHtmlLocal(input: string | null | undefined): string {
     .replace(/'/g, '&#39;');
 }
 
-/**
- * Helper function to strip HTML tags for plain text fallback
- */
-export function stripHtml(html: string): string {
-  return html
-    .replace(/<style[^>]*>.*?<\/style>/gi, '')
-    .replace(/<script[^>]*>.*?<\/script>/gi, '')
-    .replace(/<[^>]+>/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+// Re-exported: the drip cron imports it from here.
+export { stripHtml };
