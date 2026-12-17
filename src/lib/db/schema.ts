@@ -1272,8 +1272,9 @@ export const kidMessages = pgTable(
       withTimezone: true,
     }),
     // ── Sponsor-attached photos (2026-07-08) ────────────────────────
-    // Only populated on direction='sponsor_to_kid' rows. jsonb array
-    // of {url, uploadedAt} objects, hard-capped at 2 entries by the
+    // On a kid's reply: up to 3 pictures of the kid the campus added
+    // (2026-12-17, see lib/kid-pictures.ts). On a sponsor's note: jsonb
+    // array of {url, uploadedAt} objects, hard-capped at 2 entries by the
     // write path (see /api/sponsor/notes). Simon prints these in-
     // country and hands them to the kid with the delivered letter.
     // The sponsor also sees them in their own thread history so the

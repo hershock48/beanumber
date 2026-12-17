@@ -108,6 +108,7 @@ export default async function AdminMessagesPage() {
         deliveredAt: kidMessages.deliveredAt,
         createdAt: kidMessages.createdAt,
         replyImageUrl: kidMessages.replyImageUrl,
+        attachments: kidMessages.attachments,
         sponsorNotifiedAt: kidMessages.sponsorNotifiedAt,
       })
       .from(kidMessages)
@@ -126,6 +127,7 @@ export default async function AdminMessagesPage() {
       bodyEn: string;
       bodyOriginal: string | null;
       imageUrl: string | null;
+      pictures: string[];
       deliveredAt: string | null;
       createdAt: string | null;
       sponsorNotifiedAt: string | null;
@@ -142,6 +144,7 @@ export default async function AdminMessagesPage() {
       // facing text.
       bodyOriginal: r.bodyTranslated,
       imageUrl: r.replyImageUrl,
+      pictures: normalizeAttachments(r.attachments),
       deliveredAt: r.deliveredAt ? new Date(r.deliveredAt).toISOString() : null,
       createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
       sponsorNotifiedAt: r.sponsorNotifiedAt
@@ -150,7 +153,8 @@ export default async function AdminMessagesPage() {
     });
   }
 
-  // Normalize sponsor attachments from jsonb into a plain string[] of
+  // Normalize attachments (a sponsor's photos on a note, or the
+  // campus's pictures of the kid on a reply) from jsonb into a plain string[] of
   // URLs so the client doesn't have to know about the object shape.
   // Same shape/behavior as the NoteThreadEntry mapping in queries.ts.
   function normalizeAttachments(raw: unknown): string[] {
@@ -231,7 +235,7 @@ export default async function AdminMessagesPage() {
           </h1>
           <p className="text-[#666] leading-relaxed max-w-2xl">
             {role === 'simon'
-              ? "Sponsors write short penpal notes to their kids from the site. Print each note, take it to the kid at the campus, and hit Reply to upload their handwritten response."
+              ? "Sponsors write short penpal notes to their kids from the site. Print each note, take it to the kid at the campus, and hit Record their reply to upload the letter they wrote and a picture of them."
               : "Every penpal note between sponsors and kids. Simon prints, delivers, and uploads the kid's scanned reply; you can eyeball any of them before or after."}
           </p>
 

@@ -25,6 +25,8 @@
  *                                 // for new replies; kept optional at
  *                                 // the API layer so legacy typed-only
  *                                 // replies can still be recorded.
+ *     pictures?: string[],        // OPTIONAL: up to 3 pictures of the kid,
+ *                                 // uploaded via .../kid-picture first.
  *     notifySponsor?: boolean,    // default true
  *   }
  *
@@ -40,7 +42,7 @@
  * Auth: admin cookie required (Simon or Kevin).
  *
  * Response:
- *   200 { ok: true, id, parentId }
+ *   200 { ok: true, id, parentId, notifiedAt }
  *   400 { error }
  *   401 { error }
  *   404 { error: 'Original message not found.' }
@@ -57,6 +59,7 @@ import { sendEmail, sendKevinReplyAlert } from '@/lib/email';
 import { sendPush, resolveMobileUserIdForEmail } from '@/lib/push/send';
 import { stampHolderFirstLetterCycle } from '@/lib/penpal-cycle';
 import { getEmailConfig } from '@/lib/env';
+import { cleanKidPictures } from '@/lib/kid-pictures';
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
@@ -97,12 +100,18 @@ export async function POST(
     bodyEn?: string;
     bodyOriginal?: string;
     imageUrl?: string;
+    pictures?: unknown;
     notifySponsor?: boolean;
   };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const pictures = cleanKidPictures(body.pictures);
+  if (!pictures.ok) {
+    return NextResponse.json({ error: pictures.error }, { status: 400 });
   }
 
   const bodyEn = (body.bodyEn ?? '').trim();
@@ -309,6 +318,11 @@ export async function POST(
         // Null on typed-only replies.
         replyImageUrl: imageUrl,
         replyImageUploadedAt: imageUrl ? now : null,
+        // Pictures of the kid that go with the letter (2026-12-17).
+        attachments:
+          pictures.pictures.length > 0
+            ? pictures.pictures.map(url => ({ url, uploadedAt: now.toISOString() }))
+            : null,
       })
       .returning({ id: kidMessages.id });
 
@@ -419,6 +433,7 @@ export async function POST(
   }
 
   const shouldNotify = body.notifySponsor !== false;
+  let notifiedAt: Date | null = null;
   if (shouldNotify) {
     try {
       const firstNamePlain = parent.firstName || 'your kid';
@@ -478,7 +493,7 @@ export async function POST(
       // emotional pull ("[Kid] wrote you back") without giving away
       // the moment in Gmail, and gets them back to /children/[N]
       // where the whole thread + kid page context sits.
-      await sendEmail({
+      const sent = await sendEmail({
         to: { email: parent.sponsorEmail },
         from: { email: FROM_EMAIL, name: 'Kevin at Be A Number' },
         subject: `A penpal letter from ${firstNamePlain}.`,
@@ -494,14 +509,17 @@ export async function POST(
           <p>Kevin</p>
         `),
       });
+      // sendEmail reports a failed send instead of throwing.
+      if (!sent.success) throw new Error(sent.error || 'send failed');
       // Stamp the reply row so the admin queue knows the notification
       // actually went out. Non-fatal on failure — we already sent the
       // email, we just couldn't record the timestamp. Queue will show
       // "Email pending — resend?" until this gets set.
+      notifiedAt = new Date();
       try {
         await db
           .update(kidMessages)
-          .set({ sponsorNotifiedAt: new Date() })
+          .set({ sponsorNotifiedAt: notifiedAt })
           .where(eq(kidMessages.id, inserted[0].id));
       } catch (stampErr) {
         console.warn(
@@ -613,6 +631,8 @@ export async function POST(
     ok: true,
     id: inserted[0].id,
     parentId: parent.id,
+    // So the queue says "emailed" right away and nobody sends it twice.
+    notifiedAt: notifiedAt?.toISOString() ?? null,
   });
 }
 

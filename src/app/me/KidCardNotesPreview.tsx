@@ -187,13 +187,13 @@ export function KidCardNotesPreview({
         </p>
       ) : null}
       {/* Small "+ N photos" tag when the latest event is the sponsor's
-          own outgoing note with attachments. Reply-with-photo state
-          already shows a thumbnail above, so this branch only lights
-          up on the sent side. */}
-      {!isReply && preview.latestAttachmentCount > 0 && (
+          own outgoing note with attachments, or a reply that came with
+          pictures of the kid. */}
+      {preview.latestAttachmentCount > 0 && (
         <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.15em] text-[#D4A843]">
           + {preview.latestAttachmentCount}{' '}
-          {preview.latestAttachmentCount === 1 ? 'photo' : 'photos'} attached
+          {preview.latestAttachmentCount === 1 ? 'photo' : 'photos'}{' '}
+          {isReply ? `of ${firstName}` : 'attached'}
         </p>
       )}
       {showSeeAll && (
