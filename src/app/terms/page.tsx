@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   },
 };
 
-const EFFECTIVE_DATE = 'April 15, 2026';
+const EFFECTIVE_DATE = 'December 17, 2026';
 
 export default function TermsPage() {
   return (
@@ -169,10 +169,13 @@ export default function TermsPage() {
                 <a href="mailto:kevin@beanumber.org" className="text-[#D4A843] underline">
                   kevin@beanumber.org
                 </a>{' '}
-                within 30 days and we&rsquo;ll make it right. Because each order&rsquo;s
-                proceeds are deployed to the campus immediately, we generally don&rsquo;t accept
-                returns for buyer&rsquo;s remorse, but we&rsquo;ll work with you on
-                anything reasonable.
+                within 30 days and we&rsquo;ll make it right.
+              </p>
+              <p className="text-[#555] leading-relaxed text-lg mt-3">
+                If you change your mind, you can return anything unworn and unused
+                within 30 days of delivery. Email us first and we&rsquo;ll tell you
+                where to send it. You pay the return postage, and we refund the price
+                of the item once it arrives.
               </p>
             </section>
 
