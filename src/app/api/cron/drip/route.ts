@@ -29,6 +29,7 @@ import { TEES_VIA_PRINTFUL } from '@/lib/products';
 import { isWorn, numberPlace, pieceName } from '@/lib/printful/shipped-email';
 import { notesSayReorder } from '@/lib/printful/orders-copy';
 import { dripPiece, swapPieceWords } from '@/lib/drip-pieces';
+import { heyName } from '@/lib/greeting-name';
 import { buildUnsubscribeUrl } from '@/lib/unsubscribe-token';
 import { emailsThatUnsubscribed } from '@/lib/unsubscribes';
 import { UNSUBSCRIBE_SLOT, afterSend, splitUnsubscribed, unsubscribeHeaders, withUnsubscribeLink } from '@/lib/drip-unsubscribe';
@@ -593,7 +594,7 @@ async function getDripDonorsDue(): Promise<DripDonor[]> {
     .map(r => ({
       donorId: r.id,
       email: r.email,
-      firstName: (r.name || '').split(' ')[0] || 'there',
+      firstName: heyName(r.name),
       pipeline: r.pipeline as string,
       dripStage: r.dripStage ?? 0,
       childName: r.dripChildName || '',

@@ -95,6 +95,7 @@ export async function sendEmail(options: EmailOptions): Promise<EmailSendResult>
     const result = await sendEmailViaGmail({
       to: recipients.map(r => r.email),
       from: fromAddress,
+      fromName: options.from ? options.from.name : config.fromName,
       subject: options.subject,
       html: options.html,
       text: options.text || stripHtml(options.html),

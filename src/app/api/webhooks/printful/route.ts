@@ -220,15 +220,27 @@ async function emailBuyerShipped(
 ): Promise<void> {
   if (!email) return;
   const { subject, html } = shippedEmail({ name, productId, size, trackingUrl, carrier, sponsoring, sameNumberAs, reorder });
+  // sendEmail reports a failure instead of throwing. The order email
+  // promised this one, so Kevin hears about it and can send it himself.
+  let error = '';
   try {
-    await sendEmail({
+    const sent = await sendEmail({
       to: { email, name: name || email },
       from: { email: getEmailConfig().fromEmail, name: 'Kevin at Be A Number' },
       subject,
       html,
     });
+    if (!sent.success) error = sent.error || 'unknown error';
   } catch (e) {
-    console.warn('[printful-webhook] shipped email failed:', e instanceof Error ? e.message : e);
+    error = e instanceof Error ? e.message : String(e);
+  }
+  if (error) {
+    console.error('[printful-webhook] shipped email failed:', error);
+    await alertKevin(
+      '[BAN] A tracking email did not go out',
+      `<p>An order shipped, but the tracking email to ${esc(name)} &lt;${esc(email)}&gt; failed: ${esc(error)}</p>
+       ${trackingUrl ? `<p>Their tracking link: <a href="${esc(trackingUrl)}">${esc(trackingUrl)}</a></p>` : ''}`
+    );
   }
 }
 

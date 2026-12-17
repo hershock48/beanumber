@@ -10,6 +10,7 @@
 
 import { google } from 'googleapis';
 import { logger } from './logger';
+import { fromHeader } from './from-header';
 import { getEmailConfig, isGmailConfigured } from './env';
 
 // ============================================================================
@@ -19,6 +20,8 @@ import { getEmailConfig, isGmailConfigured } from './env';
 export interface GmailSendOptions {
   to: string | string[];
   from?: string;
+  /** The name shown next to the address in the inbox. */
+  fromName?: string;
   subject: string;
   html: string;
   text?: string;
@@ -240,7 +243,7 @@ export async function sendEmailViaGmail(options: GmailSendOptions): Promise<Gmai
     // Create the message
     const rawMessage = createMessage(
       options.to,
-      fromAddress,
+      fromHeader(fromAddress, options.fromName),
       options.subject,
       options.html,
       options.text,

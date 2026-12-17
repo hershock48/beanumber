@@ -15,6 +15,8 @@
  * Lives apart from orders.ts so tests can read it without the database.
  */
 
+import { isPlaceholderName } from '../greeting-name';
+
 /**
  * The slip for one order line. `piece` is "shirt", "long sleeve" or
  * "hoodie": what the buyer calls it. `sponsoring` is true when the
@@ -193,7 +195,8 @@ export function giftNoteFromNotes(notes: string | null | undefined): string | nu
 function giftNoteLines(raw: string | null | undefined, from: string | null | undefined): string[] {
   const note = cleanGiftNote(raw);
   if (!note) return [];
-  const first = String(from ?? '').trim().split(/\s+/)[0] || '';
+  // No name on file ("Anonymous") leaves the note unsigned.
+  const first = isPlaceholderName(from) ? '' : String(from).trim().split(/\s+/)[0];
   // Already signed when the name stands as its own word ("Love, Jo",
   // not the "jo" inside "Enjoy").
   const named = first && new RegExp(`(^|[^\\p{L}])${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu').test(note);

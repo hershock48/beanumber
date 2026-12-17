@@ -8,6 +8,8 @@
  * steps ride in the shipped email (src/lib/printful/shipped-email.ts).
  */
 
+import { heyName } from './greeting-name';
+
 export interface ShirtConfirmationData {
   email: string;
   name: string;
@@ -69,7 +71,7 @@ const founderLetter = (onItsWay: string) => `
               </div>`;
 
 export function shirtConfirmationEmail(orderData: ShirtConfirmationData, siteUrl: string): { subject: string; html: string } {
-  const firstName = orderData.name.split(' ')[0];
+  const firstName = heyName(orderData.name);
   const multi = (orderData.lines?.length ?? 0) > 1;
   const piece = orderData.piece || 'shirt';
   // "your order" for a cart of several pieces, else the piece itself.
