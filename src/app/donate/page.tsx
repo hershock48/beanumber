@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { BANNavigation } from '@/components/BANNavigation';
 import { BANFooter } from '@/components/BANFooter';
+import { ChristmasStrip } from '@/components/ChristmasStrip';
 import { DonationSection } from '@/components/DonationSection';
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export default function DonatePage() {
   return (
     <div className="min-h-screen bg-[#FFF8F0]">
       <BANNavigation currentPath="/donate" />
+      <ChristmasStrip />
 
       <main className="pt-16">
         <section className="pt-16 pb-8 px-6">

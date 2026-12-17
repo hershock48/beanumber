@@ -72,6 +72,11 @@ export function christmasIsOpen(now: Date = new Date()): boolean {
   return now <= closes;
 }
 
+// Where Stripe sends a giver who backs out: the page they gave from.
+export function christmasCancelPath(shirtNumber?: number): string {
+  return shirtNumber ? `/children/${shirtNumber}` : '/christmas';
+}
+
 // "December 31", for the card and the success page.
 export function christmasClosesLabel(): string {
   return new Date(`${CHRISTMAS.closesOn}T12:00:00Z`).toLocaleDateString('en-US', {
