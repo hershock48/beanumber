@@ -106,9 +106,18 @@ export function MessagesQueue({
   const doneCount = messages.filter(
     m => m.status === 'delivered' || m.status === 'declined'
   ).length;
+  // A note answered on this visit stays in view, so the campus can see
+  // the email went out and add a picture without digging for it.
+  const [answeredNow, setAnsweredNow] = useState<string[]>([]);
   const visibleMessages = hideDone
-    ? messages.filter(m => m.status !== 'delivered' && m.status !== 'declined')
+    ? messages.filter(
+        m =>
+          (m.status !== 'delivered' && m.status !== 'declined') ||
+          answeredNow.includes(m.id)
+      )
     : messages;
+  const waitingCount = messages.length - doneCount;
+  const hiddenCount = messages.length - visibleMessages.length;
 
   const patch = useCallback(
     async (
@@ -144,6 +153,9 @@ export function MessagesQueue({
   const mutateLocal = useCallback(
     (id: string, updates: Partial<MessageRow>) => {
       setMessages(prev => prev.map(m => (m.id === id ? { ...m, ...updates } : m)));
+      if (updates.reply) {
+        setAnsweredNow(prev => (prev.includes(id) ? prev : [...prev, id]));
+      }
     },
     []
   );
@@ -153,11 +165,11 @@ export function MessagesQueue({
       {doneCount > 0 && (
         <div className="mb-5 flex items-center justify-between gap-3 flex-wrap">
           <p className="text-xs text-[#888]">
-            {visibleMessages.length}{' '}
-            {visibleMessages.length === 1 ? 'note' : 'notes'} waiting on you
-            {hideDone && doneCount > 0 && (
+            {waitingCount}{' '}
+            {waitingCount === 1 ? 'note' : 'notes'} waiting on you
+            {hiddenCount > 0 && (
               <span className="ml-2 text-[#aaa]">
-                &middot; {doneCount} done, hidden
+                &middot; {hiddenCount} done, hidden
               </span>
             )}
           </p>
@@ -1105,8 +1117,12 @@ function ReplySection({
         return;
       }
       // Mirror the server-side insert into local state so the UI
-      // flips to the read-only reply view without a re-fetch.
+      // flips to the read-only reply view without a re-fetch. The
+      // server marks the note delivered too; without that here, the
+      // Mark delivered button stayed live and emailed the sponsor again.
       onLocalUpdate(message.id, {
+        status: 'delivered',
+        deliveredAt: message.deliveredAt ?? new Date().toISOString(),
         reply: {
           id: data.id,
           bodyEn: trimmed,
