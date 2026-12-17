@@ -20,6 +20,7 @@ import { sendEmailViaGmail } from '@/lib/gmail/send';
 import { db } from '@/lib/db/client';
 import { donors, communications } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
+import { todayInMichigan } from '@/lib/admin/format-day';
 
 export async function POST(
   request: NextRequest,
@@ -86,7 +87,7 @@ export async function POST(
         subject: `[outbound] ${subject} — ${preview}`,
         emailType: 'Interaction · email',
         status: 'Sent',
-        sendDate: new Date().toISOString().slice(0, 10),
+        sendDate: todayInMichigan(),
         recipientEmail: toEmail,
         relatedDonorId: donor.id,
       });

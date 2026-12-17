@@ -299,8 +299,8 @@ export function NotesThread({
                       below the sponsor's italic note as a small
                       thumbnail strip so the sponsor sees "I sent
                       Naume a photo of my dog on June 3" as part of
-                      the arc. Never rendered on kid_to_sponsor
-                      rows (queries.ts leaves this null there). */}
+                      the arc. A kid's reply uses the same field for
+                      pictures of the kid, rendered further down. */}
                   {isSponsorNote &&
                     entry.attachments &&
                     entry.attachments.length > 0 && (
@@ -325,6 +325,28 @@ export function NotesThread({
                       </div>
                     )}
                 </>
+              )}
+              {/* Pictures of the kid the campus added to this reply. */}
+              {!isSponsorNote && entry.attachments && entry.attachments.length > 0 && (
+                <div className="mt-5 md:mt-6 space-y-4">
+                  {entry.attachments.map((url, i) => (
+                    <a
+                      key={url}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open full size"
+                      className="block bg-white border border-[#e8e0d4] p-3 md:p-5 shadow-[0_6px_24px_rgba(184,150,66,0.15)]"
+                    >
+                      <img
+                        src={url}
+                        alt={i === 0 ? `Photo of ${firstName}` : `Photo of ${firstName}, ${i + 1}`}
+                        loading="lazy"
+                        className="block mx-auto max-w-full max-h-[70vh] w-auto h-auto"
+                      />
+                    </a>
+                  ))}
+                </div>
               )}
               {!isSponsorNote && !entry.replyImageUrl && entry.bodyOriginal && (
                 <details className="mt-3">

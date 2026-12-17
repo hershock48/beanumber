@@ -155,7 +155,9 @@ export async function POST(request: NextRequest) {
           patch.gradeClass = incoming[key] || null;
         }
       }
-      if (changedKeys.length > 0) {
+      // Only a change that waits on Kevin marks the kid for review. A
+      // grade saves straight through and leaves nothing to approve.
+      if (changedKeys.some(k => k !== 'gradeClass')) {
         patch.lastEditedBySimon = new Date();
       }
       patch.pendingDraft = Object.keys(nextDraft).length > 0 ? nextDraft : null;

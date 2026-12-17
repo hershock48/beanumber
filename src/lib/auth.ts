@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm';
 import { logger } from './logger';
 import { AuthenticationError } from './errors';
 import { SESSION } from './constants';
+import { campusMayOpen } from './admin-access';
 import { ADMIN_SESSION_COOKIE, decodeSessionCookie } from './admin-session';
 import { db } from './db/client';
 import { mobileTokenRevocations } from './db/schema';
@@ -25,7 +26,9 @@ import { hashToken, verifyMobileToken } from './mobile-auth';
 /**
  * Verify admin authentication. Accepts three credential sources, in order:
  *   1. The `ban_admin_session` cookie (HMAC-signed by `lib/admin-session.ts`)
- *      — the path Kevin's browser uses after logging in once.
+ *      — the path Kevin's browser uses after logging in once. The
+ *      campus login's cookie counts only on the endpoints its own
+ *      pages call (`lib/admin-access.ts`).
  *   2. The `X-Admin-Token` header equal to `ADMIN_API_TOKEN` — for
  *      programmatic scripts.
  *   3. The `X-Admin-Token` header equal to `ADMIN_PASSWORD` — legacy
@@ -35,9 +38,13 @@ import { hashToken, verifyMobileToken } from './mobile-auth';
 export function verifyAdminToken(request: NextRequest): boolean {
   // 1. Cookie path — preferred for browser-driven admin requests.
   const sessionCookie = request.cookies.get(ADMIN_SESSION_COOKIE);
-  if (sessionCookie?.value && decodeSessionCookie(sessionCookie.value)) {
-    logger.auth('admin_auth_cookie', true);
-    return true;
+  const session = decodeSessionCookie(sessionCookie?.value);
+  if (session) {
+    if (session.role !== 'simon' || campusMayOpen(new URL(request.url).pathname)) {
+      logger.auth('admin_auth_cookie', true);
+      return true;
+    }
+    logger.auth('admin_auth_campus_blocked', false);
   }
 
   // 2 & 3. Header path — scripts, cron, legacy pages.

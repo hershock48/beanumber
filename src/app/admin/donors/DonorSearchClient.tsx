@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import type { DonorListEntry } from '@/lib/admin/donor';
+import { formatDay } from '@/lib/admin/format-day';
 
 function fmtMoney(dollars: number): string {
   if (dollars === 0) return '$0';
@@ -14,17 +15,6 @@ function fmtMoney(dollars: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   })}`;
-}
-
-function fmtDate(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
-  });
 }
 
 export function DonorSearchClient({ donors }: { donors: DonorListEntry[] }) {
@@ -83,7 +73,7 @@ export function DonorSearchClient({ donors }: { donors: DonorListEntry[] }) {
                     {fmtMoney(d.lifetimeGiving)}
                   </p>
                   <p className="text-xs text-[#aaa]">
-                    {fmtDate(d.mostRecentDonation || d.donorSince)}
+                    {formatDay(d.mostRecentDonation || d.donorSince)}
                   </p>
                 </div>
               </Link>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { AdminShell } from '../_components/AdminShell';
 
 interface Order {
@@ -90,6 +90,8 @@ export default function FulfillmentDashboard() {
   const [successMessage, setSuccessMessage] = useState('');
 
   const [activeTab, setActiveTab] = useState<'queue' | 'printful' | 'shipped'>('queue');
+  // Open on the tab that has something in it, the first time only.
+  const openedOn = useRef(false);
   const [queueOrders, setQueueOrders] = useState<Order[]>([]);
   const [printfulOrders, setPrintfulOrders] = useState<Order[]>([]);
   const [shippedOrders, setShippedOrders] = useState<Order[]>([]);
@@ -122,6 +124,10 @@ export default function FulfillmentDashboard() {
       setQueueOrders(queue);
       setPrintfulOrders(printful);
       setShippedOrders(shipped);
+      if (!openedOn.current) {
+        openedOn.current = true;
+        if (queue.length === 0 && printful.length > 0) setActiveTab('printful');
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to load');
     } finally {
@@ -531,7 +537,7 @@ export default function FulfillmentDashboard() {
               <p className="text-sm mt-1">Seasonal orders show here from checkout until they ship.</p>
             </div>
           ) : (
-            <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+            <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
                   <tr>

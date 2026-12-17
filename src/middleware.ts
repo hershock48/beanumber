@@ -6,6 +6,13 @@
  * requests are redirected to `/admin/login`. The `/admin/login` route
  * itself is exempt (otherwise you couldn't reach the login form).
  *
+ * The campus login is sent back to the roster from any page that is
+ * not on its list (`lib/admin-access.ts`).
+ *
+ * This file must stay in `src/`, next to `app/`. It sat at the repo
+ * root until 2026-12-17, where the webpack build ignores it without
+ * a word and leaves every admin page open.
+ *
  * Uses Web Crypto (via `admin-session-edge.ts`) because Node's
  * `crypto` module isn't available on the Edge runtime where middleware
  * runs. The Node-side `admin-session.ts` is used by Server Components
@@ -18,7 +25,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { ADMIN_SESSION_COOKIE, isValidSessionCookieEdge } from '@/lib/admin-session-edge';
+import { CAMPUS_HOME, campusMayOpen } from '@/lib/admin-access';
+import { ADMIN_SESSION_COOKIE, readSessionRoleEdge } from '@/lib/admin-session-edge';
 
 /**
  * CORS: the mobile v1 API is called by native app runtimes (which
@@ -56,14 +64,16 @@ export async function middleware(request: NextRequest) {
     return withMobileCors(NextResponse.next());
   }
 
-  // Admin session gate (unchanged).
+  // Admin session gate.
   if (!pathname.startsWith('/admin')) return NextResponse.next();
   if (pathname === '/admin/login') return NextResponse.next();
 
   const cookie = request.cookies.get(ADMIN_SESSION_COOKIE);
-  if (await isValidSessionCookieEdge(cookie?.value)) {
-    return NextResponse.next();
+  const role = await readSessionRoleEdge(cookie?.value);
+  if (role === 'simon' && !campusMayOpen(pathname)) {
+    return NextResponse.redirect(new URL(CAMPUS_HOME, request.url));
   }
+  if (role) return NextResponse.next();
 
   const loginUrl = new URL('/admin/login', request.url);
   if (pathname !== '/admin') {

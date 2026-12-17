@@ -11,6 +11,7 @@
 import { google } from 'googleapis';
 import { logger } from './logger';
 import { fromHeader } from './from-header';
+import { stripHtml } from './strip-html';
 import { getEmailConfig, isGmailConfigured } from './env';
 
 // ============================================================================
@@ -313,15 +314,3 @@ export async function sendEmailViaGmail(options: GmailSendOptions): Promise<Gmai
 
 // Re-export isGmailConfigured from env.ts for backwards compatibility
 export { isGmailConfigured } from './env';
-
-/**
- * Helper function to strip HTML tags for plain text fallback
- */
-function stripHtml(html: string): string {
-  return html
-    .replace(/<style[^>]*>.*?<\/style>/gi, '')
-    .replace(/<script[^>]*>.*?<\/script>/gi, '')
-    .replace(/<[^>]+>/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}

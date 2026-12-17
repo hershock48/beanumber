@@ -18,6 +18,7 @@ import { AdminShell } from '../../_components/AdminShell';
 import { getAdminRole } from '@/lib/admin-session';
 import { getDonorById, type TimelineEvent } from '@/lib/admin/donor';
 import { DonorProfileActions } from './DonorProfileActions';
+import { formatDay } from '@/lib/admin/format-day';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -34,21 +35,10 @@ function fmtMoney(dollars: number): string {
   })}`;
 }
 
-function fmtDate(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
-  });
-}
-
 function fmtRelative(iso: string | null): string {
   if (!iso) return 'never';
   const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return fmtDate(iso);
+  if (Number.isNaN(then)) return formatDay(iso);
   const days = Math.round((Date.now() - then) / (1000 * 60 * 60 * 24));
   if (days < 0) return `in ${-days}d`;
   if (days === 0) return 'today';
@@ -130,7 +120,7 @@ export default async function DonorProfilePage({ params }: Props) {
             )}
             {donor.donorSince && (
               <span className="text-xs text-[#888]">
-                Donor since {fmtDate(donor.donorSince)}
+                Donor since {formatDay(donor.donorSince)}
               </span>
             )}
           </div>
@@ -138,7 +128,15 @@ export default async function DonorProfilePage({ params }: Props) {
 
         {/* Stats strip */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-8 border border-[#e8e0d4] bg-white">
-          <Stat label="Lifetime giving" value={fmtMoney(donor.lifetimeGiving)} />
+          <Stat
+            label="Lifetime giving"
+            value={fmtMoney(donor.lifetimeGiving)}
+            sub={
+              donor.monthlySponsorshipTotal > 0
+                ? 'Missing most monthly payments before Dec 9, 2026'
+                : undefined
+            }
+          />
           <Stat
             label="Active sponsorships"
             value={String(donor.activeSponsorshipCount)}
@@ -154,7 +152,7 @@ export default async function DonorProfilePage({ params }: Props) {
           />
           <Stat
             label="Last gift"
-            value={fmtDate(donor.mostRecentDonation)}
+            value={formatDay(donor.mostRecentDonation)}
             sub={
               donor.mostRecentDonation
                 ? fmtRelative(donor.mostRecentDonation)
@@ -198,7 +196,7 @@ export default async function DonorProfilePage({ params }: Props) {
                     </p>
                     <p className="text-xs text-[#666]">
                       {s.status || 'Unknown'}
-                      {s.startDate ? ` · since ${fmtDate(s.startDate)}` : ''}
+                      {s.startDate ? ` · since ${formatDay(s.startDate)}` : ''}
                       {s.monthlyAmount
                         ? ` · ${fmtMoney(s.monthlyAmount)}/mo`
                         : ''}
@@ -242,7 +240,7 @@ export default async function DonorProfilePage({ params }: Props) {
               </p>
               <p className="text-xs text-[#666] mt-0.5">
                 {donor.dripNextSend
-                  ? `Next email ${fmtDate(donor.dripNextSend)}`
+                  ? `Next email ${formatDay(donor.dripNextSend)}`
                   : 'No more emails scheduled'}
                 {donor.dripChildName ? ` · about ${donor.dripChildName}` : ''}
               </p>
@@ -258,7 +256,7 @@ export default async function DonorProfilePage({ params }: Props) {
           <p className="text-sm text-[#0d0d0d]">
             {donor.lastContactAt ? (
               <>
-                {fmtDate(donor.lastContactAt)}{' '}
+                {formatDay(donor.lastContactAt)}{' '}
                 <span className="text-[#888]">
                   · {fmtRelative(donor.lastContactAt)}
                 </span>

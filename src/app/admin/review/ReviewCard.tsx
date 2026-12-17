@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
+import type { PendingDraft } from '@/lib/admin/pending-draft';
 import type { RosterKid } from '@/lib/admin/queries';
 
 interface ReviewCardProps {
@@ -23,19 +24,18 @@ interface ReviewCardProps {
   labels: Record<string, string>;
 }
 
-type FieldKey =
-  | 'nameMeaning'
-  | 'familyContext'
-  | 'loves'
-  | 'childQuote'
-  | 'notes';
+type FieldKey = keyof PendingDraft;
 
 const FIELD_KEYS: FieldKey[] = [
+  'profilePhotoUrl',
   'nameMeaning',
   'familyContext',
   'loves',
   'childQuote',
   'notes',
+  'homeVillage',
+  'teacherName',
+  'teacherQuote',
 ];
 
 export function ReviewCard({ kid, labels }: ReviewCardProps) {
@@ -88,10 +88,37 @@ export function ReviewCard({ kid, labels }: ReviewCardProps) {
     }
   };
 
+  // The campus note is Kevin's to act on (a surname to correct, say),
+  // then clear. Clearing it is the same save the kid editor does.
+  const clearNote = async () => {
+    setBusy('note');
+    setError(null);
+    setStatus(null);
+    try {
+      const res = await fetch('/api/admin/roster/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          shirtNumber: kid.shirtNumber,
+          fields: { intakeFromCampus: '' },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not clear the note');
+      setStatus(`✓ Cleared the note about ${firstName}.`);
+      router.refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Something went wrong');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div className="bg-white border border-[#e8e0d4]">
       {/* Header */}
-      <div className="flex items-center gap-4 p-5 border-b border-[#e8e0d4]">
+      <div className="flex flex-wrap items-center gap-4 p-5 border-b border-[#e8e0d4]">
         <div className="w-14 h-14 bg-[#f5f0e8] overflow-hidden relative flex-shrink-0">
           {kid.photoUrl ? (
             <Image
@@ -118,21 +145,29 @@ export function ReviewCard({ kid, labels }: ReviewCardProps) {
             {kid.displayName}
           </p>
           <p className="text-xs text-[#888] mt-0.5">
-            {pending.length} field{pending.length === 1 ? '' : 's'} pending
+            {[
+              pending.length > 0 &&
+                `${pending.length} change${pending.length === 1 ? '' : 's'}`,
+              kid.intakeNote && '1 note',
+            ]
+              .filter(Boolean)
+              .join(', ')}
             {kid.lastEditedBySimon && ` · edited ${formatRelative(kid.lastEditedBySimon)}`}
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={() => doApprove('approveAll')}
-            disabled={busy !== null}
-            className="px-4 py-2 bg-[#D4A843] hover:bg-[#c49a3a] text-[#0d0d0d] text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50"
-          >
-            {busy === 'all'
-              ? 'Approving...'
-              : `Approve all ${pending.length}`}
-          </button>
+        <div className="flex gap-2 w-full sm:w-auto">
+          {pending.length > 1 && (
+            <button
+              type="button"
+              onClick={() => doApprove('approveAll')}
+              disabled={busy !== null}
+              className="px-4 py-2 bg-[#D4A843] hover:bg-[#c49a3a] text-[#0d0d0d] text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50"
+            >
+              {busy === 'all'
+                ? 'Approving...'
+                : `Approve all ${pending.length}`}
+            </button>
+          )}
           <Link
             href={`/admin/roster/${kid.shirtNumber}`}
             className="px-4 py-2 bg-white border border-[#0d0d0d] hover:bg-[#0d0d0d] hover:text-white text-[#0d0d0d] text-xs font-bold uppercase tracking-wider transition-colors text-center"
@@ -144,15 +179,54 @@ export function ReviewCard({ kid, labels }: ReviewCardProps) {
 
       {/* Diff blocks */}
       <div className="divide-y divide-[#e8e0d4]">
-        {pending.length === 0 && (
-          <div className="p-5 text-sm text-[#888]">
-            Simon&rsquo;s flagged this kid for review but no field drafts are
-            in the JSON yet. Open the editor for the full picture.
+        {kid.intakeNote && (
+          <div className="p-5">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#0d0d0d] mb-3">
+              Note from Simon
+            </p>
+            <p className="text-sm text-[#0d0d0d] leading-relaxed whitespace-pre-wrap bg-[#FFF8F0] border border-[#D4A843]/40 p-3 mb-2">
+              {kid.intakeNote}
+            </p>
+            <p className="text-xs text-[#888] mb-4">
+              Only you see this. Make any change it asks for in the editor
+              first; clearing removes the note.
+            </p>
+            <button
+              type="button"
+              onClick={clearNote}
+              disabled={busy !== null}
+              className="px-3 py-2.5 bg-white border border-[#aaa] hover:border-[#0d0d0d] text-[#666] hover:text-[#0d0d0d] text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50"
+            >
+              {busy === 'note' ? 'Clearing...' : 'Clear this note'}
+            </button>
           </div>
         )}
         {pending.map(key => {
-          const current = kid.publicValues[key] || '';
           const proposed = kid.pendingDraft[key] || '';
+          if (key === 'profilePhotoUrl') {
+            return (
+              <div key={key} className="p-5">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#0d0d0d] mb-3">
+                  {labels[key] || key}
+                </p>
+                <div className="grid grid-cols-2 gap-4 mb-3 max-w-md">
+                  <PhotoSide label="On the site now" url={kid.photoUrl} name={firstName} />
+                  <PhotoSide label="Simon sent" url={proposed} name={firstName} />
+                </div>
+                <p className="text-xs text-[#888] mb-4">
+                  Approving makes it {firstName}&rsquo;s main photo on the site.
+                  The old one stays with {firstName}&rsquo;s photos in the editor.
+                </p>
+                <DecisionButtons
+                  what="photo"
+                  field={key}
+                  busy={busy}
+                  onDecide={doApprove}
+                />
+              </div>
+            );
+          }
+          const current = kid.publicValues[key] || '';
           return (
             <div key={key} className="p-5">
               <p className="text-xs font-bold uppercase tracking-wider text-[#0d0d0d] mb-3">
@@ -180,26 +254,12 @@ export function ReviewCard({ kid, labels }: ReviewCardProps) {
                   </p>
                 </div>
               </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => doApprove({ field: key, decision: 'accept' })}
-                  disabled={busy !== null}
-                  className="px-3 py-1.5 bg-[#0d0d0d] hover:bg-[#333] text-white text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50"
-                >
-                  {busy === `${key}-accept`
-                    ? 'Approving...'
-                    : `Approve this ${(labels[key] || key).toLowerCase()}`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => doApprove({ field: key, decision: 'dismiss' })}
-                  disabled={busy !== null}
-                  className="px-3 py-1.5 bg-white border border-[#aaa] hover:border-[#0d0d0d] text-[#666] hover:text-[#0d0d0d] text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50"
-                >
-                  {busy === `${key}-dismiss` ? 'Dismissing...' : 'Dismiss'}
-                </button>
-              </div>
+              <DecisionButtons
+                what={(labels[key] || key).toLowerCase()}
+                field={key}
+                busy={busy}
+                onDecide={doApprove}
+              />
             </div>
           );
         })}
@@ -214,6 +274,59 @@ export function ReviewCard({ kid, labels }: ReviewCardProps) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function PhotoSide({ label, url, name }: { label: string; url: string | null; name: string }) {
+  return (
+    <div>
+      <p className="text-[10px] uppercase tracking-wider text-[#888] mb-1">{label}</p>
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={url}
+          alt={`${name}, ${label.toLowerCase()}`}
+          className="w-full aspect-[4/5] object-cover bg-[#f5f0e8] border border-[#eee]"
+        />
+      ) : (
+        <p className="w-full aspect-[4/5] bg-[#f5f0e8] text-sm text-[#888] flex items-center justify-center">
+          No photo yet
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DecisionButtons({
+  what,
+  field,
+  busy,
+  onDecide,
+}: {
+  what: string;
+  field: FieldKey;
+  busy: string | null;
+  onDecide: (action: { field: FieldKey; decision: 'accept' | 'dismiss' }) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button
+        type="button"
+        onClick={() => onDecide({ field, decision: 'accept' })}
+        disabled={busy !== null}
+        className="px-3 py-2.5 bg-[#0d0d0d] hover:bg-[#333] text-white text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50"
+      >
+        {busy === `${field}-accept` ? 'Approving...' : `Approve this ${what}`}
+      </button>
+      <button
+        type="button"
+        onClick={() => onDecide({ field, decision: 'dismiss' })}
+        disabled={busy !== null}
+        className="px-3 py-2.5 bg-white border border-[#aaa] hover:border-[#0d0d0d] text-[#666] hover:text-[#0d0d0d] text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50"
+      >
+        {busy === `${field}-dismiss` ? 'Dismissing...' : 'Dismiss'}
+      </button>
     </div>
   );
 }

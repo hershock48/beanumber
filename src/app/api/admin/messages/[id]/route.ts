@@ -175,6 +175,13 @@ export async function PATCH(
       break;
     }
     case 'deliver': {
+      if (message.status === 'delivered') {
+        // A second click or an old tab. The sponsor was already emailed.
+        return NextResponse.json(
+          { error: 'This note is already marked delivered. Reload the page to see it.' },
+          { status: 409 }
+        );
+      }
       if (message.status === 'declined') {
         return NextResponse.json(
           { error: 'This message was declined and can\'t be delivered.' },

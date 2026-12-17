@@ -100,7 +100,7 @@ export async function POST(
     : 'Hey,';
 
   try {
-    await sendEmail({
+    const sent = await sendEmail({
       to: { email: reply.sponsorEmail },
       from: { email: FROM_EMAIL, name: 'Kevin at Be A Number' },
       subject: `A penpal letter from ${firstNamePlain}.`,
@@ -123,6 +123,8 @@ export async function POST(
 </p>
 </body></html>`,
     });
+    // sendEmail reports a failed send instead of throwing.
+    if (!sent.success) throw new Error(sent.error || 'try again in a moment');
   } catch (err) {
     return NextResponse.json(
       {

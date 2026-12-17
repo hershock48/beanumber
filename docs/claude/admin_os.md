@@ -258,7 +258,7 @@ Every screen is built for 375px wide first, then scaled up.
 - `/admin/settings` — logout, rotate password, manage integrations
 
 ### Middleware
-- `middleware.ts` at the repo root checks the admin session cookie for
+- `src/middleware.ts` checks the admin session cookie for
   any `/admin/*` route and redirects to `/admin/login` if missing or
   expired. Single source of truth for admin auth.
 
@@ -359,3 +359,11 @@ per month:
 5. Glance at this month's MRR and net new sponsors.
 
 That's the bar. Until the v1 ships and Kevin can do that, no v2 work.
+
+## Past donors (`/admin/donors/past`, 2026-12-17)
+
+Who used to give and has stopped, and when Kevin last reached out. Rules live in `src/lib/admin/past-donors.ts` (pure, tested); `past-donors-data.ts` reads the rows. One person under two emails is judged once. "I reached out" writes to `communications` through the existing donor interaction endpoint. "Take off this list" sets `donors.donor_status` to `Gives monthly elsewhere` or `Not reaching out`, and both can be undone at the bottom of the page. Donorbox still charges some monthly donors, which Kevin wants; those gifts never reach this database, so those people are marked by hand. Kevin only, the campus login can't open it.
+
+## Pictures of the kid on a penpal reply (2026-12-17)
+
+On `/admin/messages`, "Record their reply" takes the scanned letter plus up to three pictures of the kid. Pictures can also be added to or removed from a reply already on file; that sends no email. They are stored in the reply row's `attachments` column, so there was no migration. `POST .../[id]/kid-picture` re-saves every picture through `lib/clean-picture.ts`, which drops the phone's GPS location, and only addresses from that folder are accepted. The sponsor sees them under the letter. Both logins can do this. The phone app gets them in the thread's `attachments` but doesn't draw them yet.

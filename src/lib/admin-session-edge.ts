@@ -50,19 +50,22 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Verify a session cookie value on the Edge. Returns true when the
- * signature is valid AND the payload's exp is in the future.
+ * Verify a session cookie value on the Edge and say whose it is. Null
+ * unless the signature is valid AND the payload's exp is in the
+ * future. A cookie with no role is Kevin's, as in `getAdminRole()`.
  */
-export async function isValidSessionCookieEdge(value: string | undefined): Promise<boolean> {
-  if (!value) return false;
+export async function readSessionRoleEdge(
+  value: string | undefined
+): Promise<'admin' | 'simon' | null> {
+  if (!value) return null;
   const dot = value.lastIndexOf('.');
-  if (dot < 0) return false;
+  if (dot < 0) return null;
 
   const b64 = value.slice(0, dot);
   const sig = value.slice(dot + 1);
 
   const secret = getSecret();
-  if (!secret) return false;
+  if (!secret) return null;
 
   try {
     const key = await crypto.subtle.importKey(
@@ -78,14 +81,14 @@ export async function isValidSessionCookieEdge(value: string | undefined): Promi
       new TextEncoder().encode(b64)
     );
     const expected = bytesToHex(expectedBytes);
-    if (!constantTimeEqual(expected, sig)) return false;
+    if (!constantTimeEqual(expected, sig)) return null;
 
     const json = fromBase64Url(b64);
-    const payload = JSON.parse(json) as { exp?: number };
-    if (typeof payload.exp !== 'number') return false;
-    if (payload.exp < Date.now()) return false;
-    return true;
+    const payload = JSON.parse(json) as { exp?: number; role?: string };
+    if (typeof payload.exp !== 'number') return null;
+    if (payload.exp < Date.now()) return null;
+    return payload.role === 'simon' ? 'simon' : 'admin';
   } catch {
-    return false;
+    return null;
   }
 }

@@ -188,7 +188,7 @@ export function RosterEditor({
       {/* Review banner — admin only. Shows when Simon edited fields
           here since the last review. Lists the specific fields that
           need attention so Kevin knows where to look. */}
-      {role === 'admin' && lastEditedBySimon && (
+      {role === 'admin' && lastEditedBySimon && pendingFields.length > 0 && (
         <div className="border-2 border-red-300 bg-red-50/50 p-5 rounded-sm">
           <div className="flex items-start justify-between gap-4 mb-2">
             <div>
@@ -209,6 +209,11 @@ export function RosterEditor({
                             Loves: 'About them',
                             ChildQuote: 'Their quote',
                             Notes: 'Bio',
+                            HomeVillage: 'Home village',
+                            TeacherName: "Teacher's name",
+                            TeacherQuote: "Teacher's quote",
+                            ProfilePhoto: 'New photo (approve it in the review queue)',
+                            profilePhotoUrl: 'New photo (approve it in the review queue)',
                           })[f] || f
                         )
                         .join(', ')}

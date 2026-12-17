@@ -155,7 +155,9 @@ export function BANNavigationClient({
     if (signedInProp !== undefined) setSignedIn(signedInProp);
   }, [signedInProp]);
 
-  const showSolid = !transparent || scrolled;
+  // Clear only over the home photo. The open phone menu gets the solid
+  // bar, or its links would sit straight on the photo.
+  const showSolid = !transparent || scrolled || mobileOpen;
 
   // Nav order is intentional. Conversion path first (Shirts,
   // Sponsor), then the user's own surface (Your kids), then the
@@ -213,7 +215,9 @@ export function BANNavigationClient({
     >
       <button
         type="submit"
-        className="text-xs font-bold uppercase tracking-[0.15em] text-[#888] hover:text-[#0d0d0d] transition-colors"
+        className={`text-xs font-bold uppercase tracking-[0.15em] transition-colors ${
+          showSolid ? 'text-[#888] hover:text-[#0d0d0d]' : 'text-[#FFF8F0] hover:text-[#D4A843]'
+        }`}
       >
         Sign out
       </button>
@@ -221,10 +225,12 @@ export function BANNavigationClient({
   ) : (
     <Link
       href="/signin"
-      className={`px-4 py-2 border border-[#0d0d0d] text-xs font-bold uppercase tracking-[0.15em] transition-colors ${
-        currentPath === '/signin'
-          ? 'bg-[#0d0d0d] text-white'
-          : 'text-[#0d0d0d] hover:bg-[#0d0d0d] hover:text-white'
+      className={`px-4 py-2 border text-xs font-bold uppercase tracking-[0.15em] transition-colors ${
+        !showSolid
+          ? 'border-[#FFF8F0] text-[#FFF8F0] hover:bg-[#FFF8F0] hover:text-[#0d0d0d]'
+          : currentPath === '/signin'
+            ? 'border-[#0d0d0d] bg-[#0d0d0d] text-white'
+            : 'border-[#0d0d0d] text-[#0d0d0d] hover:bg-[#0d0d0d] hover:text-white'
       }`}
     >
       Sign in
@@ -272,10 +278,14 @@ export function BANNavigationClient({
             <Logo
               variant="micro"
               className={`h-10 w-10 transition-colors duration-500 ${
-                scrolled ? 'text-[#D4A843]' : 'text-[#0d0d0d]'
+                scrolled ? 'text-[#D4A843]' : showSolid ? 'text-[#0d0d0d]' : 'text-[#FFF8F0]'
               }`}
             />
-            <span className="text-sm font-bold uppercase tracking-[0.2em] text-[#0d0d0d]">
+            <span
+              className={`text-sm font-bold uppercase tracking-[0.2em] transition-colors duration-500 ${
+                showSolid ? 'text-[#0d0d0d]' : 'text-[#FFF8F0]'
+              }`}
+            >
               Be A Number
             </span>
           </Link>
@@ -289,7 +299,9 @@ export function BANNavigationClient({
                 className={`text-xs font-bold uppercase tracking-[0.15em] transition-colors ${
                   currentPath === link.href
                     ? 'text-[#D4A843]'
-                    : 'text-[#888] hover:text-[#0d0d0d]'
+                    : showSolid
+                      ? 'text-[#888] hover:text-[#0d0d0d]'
+                      : 'text-[#FFF8F0] hover:text-[#D4A843]'
                 }`}
               >
                 {link.label}
@@ -328,7 +340,7 @@ export function BANNavigationClient({
             aria-label="Toggle menu"
           >
             <svg
-              className="w-6 h-6 text-[#0d0d0d]"
+              className={`w-6 h-6 ${showSolid ? 'text-[#0d0d0d]' : 'text-[#FFF8F0]'}`}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"

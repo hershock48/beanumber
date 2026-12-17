@@ -15,6 +15,7 @@
 
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { orderCardCopy } from '@/lib/admin/order-counts';
 import { getAdminHomeData } from '@/lib/admin/queries';
 import { getAdminRole } from '@/lib/admin-session';
 import { AdminShell } from './_components/AdminShell';
@@ -42,6 +43,7 @@ export default async function AdminHomePage() {
   }
 
   const data = await getAdminHomeData();
+  const orders = orderCardCopy(data.shirtsToShip);
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
     month: 'long',
@@ -65,24 +67,24 @@ export default async function AdminHomePage() {
         <div className="space-y-4">
           {/* ── Card: Shirts to ship ─────────────────────────── */}
           <Card
-            label="Fulfillment"
-            urgent={data.shirtsToShip.count > 0}
+            label="Orders"
+            urgent={orders.needsYou}
             error={data.shirtsToShip.error}
           >
-            {data.shirtsToShip.count > 0 ? (
+            {orders.headline ? (
               <>
-                <Headline>
-                  {data.shirtsToShip.count} order{data.shirtsToShip.count === 1 ? '' : 's'} to ship.
-                </Headline>
-                <p className="mt-2 text-sm text-[#666]">
-                  Print packing slips, mark shipped, send tracking.
-                </p>
+                <Headline>{orders.headline}</Headline>
+                {orders.lines.map(line => (
+                  <p key={line} className="mt-2 text-sm text-[#666]">
+                    {line}
+                  </p>
+                ))}
                 <Actions>
-                  <PrimaryLink href="/admin/fulfillment">Open shipping queue</PrimaryLink>
+                  <PrimaryLink href="/admin/fulfillment">Open orders</PrimaryLink>
                 </Actions>
               </>
             ) : (
-              <CalmState>Nothing to ship. The queue is clear.</CalmState>
+              <CalmState>No open orders.</CalmState>
             )}
           </Card>
 
@@ -97,7 +99,7 @@ export default async function AdminHomePage() {
                 <Headline>
                   {data.newsletterDue.daysSinceLast !== null
                     ? `${data.newsletterDue.daysSinceLast} days since the last one went out.`
-                    : 'Send one when you&rsquo;re ready.'}
+                    : 'Send one when you’re ready.'}
                 </Headline>
                 <p className="mt-2 text-sm text-[#666]">
                   Last sent: {formatRelativeDate(data.newsletterDue.lastSentAt)}
@@ -225,6 +227,7 @@ export default async function AdminHomePage() {
             </p>
             <Actions>
               <PrimaryLink href="/admin/donors">Open directory</PrimaryLink>
+              <SecondaryLink href="/admin/donors/past">Who has stopped giving</SecondaryLink>
             </Actions>
           </Card>
 
