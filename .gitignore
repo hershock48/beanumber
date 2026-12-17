@@ -55,3 +55,5 @@ token.json
 *.tsbuildinfo
 next-env.d.ts
 out/
+# The Facebook and Instagram product list is a page of the site, not a data file.
+!src/app/feeds/meta-products.csv/

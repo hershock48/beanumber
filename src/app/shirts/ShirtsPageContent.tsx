@@ -11,6 +11,8 @@ import { SeasonalDrop, openShelves, shelfPhoto } from './SeasonalDrop';
 import { BuyButtons, ShippingNote } from './BuyButtons';
 import { track } from '@/lib/track';
 import { HeldBanner, NextUpPill, RestoreCapture } from './NumberStatus';
+import { SocialShopCapture } from './SocialShopCapture';
+import { pickFromCatalogId } from '@/lib/social-catalog';
 import { getProduct, TEES_VIA_PRINTFUL } from '@/lib/products';
 import { mockupPhoto } from '@/lib/mockups';
 import { ArriveBy } from '@/components/ArriveBy';
@@ -436,7 +438,10 @@ function TeeCard() {
       applied = named.id;
       setShirt(named);
       const sizes = getProduct(named.id)?.sizes ?? [];
-      setSelectedSize(prev => (prev && sizes.length > 0 && !sizes.includes(prev) ? null : prev));
+      // A link from the Facebook or Instagram shop names the size too.
+      const linked = pickFromCatalogId(new URLSearchParams(window.location.search).get('item'));
+      const linkedSize = linked?.product.id === named.id ? linked.size : null;
+      setSelectedSize(prev => linkedSize ?? (prev && sizes.length > 0 && !sizes.includes(prev) ? null : prev));
     };
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address bar only exists in the browser
     sync();
@@ -845,6 +850,7 @@ export default function ShirtsPageContent() {
       <BANNavigation currentPath="/shirts" />
       <HeldBanner />
       <PromoPill />
+      <SocialShopCapture />
 
       {/* Hero */}
       <section className="pt-8 pb-10 md:py-20 px-5">
