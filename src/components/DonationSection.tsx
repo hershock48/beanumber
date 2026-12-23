@@ -165,6 +165,7 @@ export function DonationSection() {
                 min="1"
                 max="10000"
                 step="0.01"
+                aria-label="Other amount in dollars"
                 placeholder="Enter amount"
                 value={customAmount}
                 onChange={(e) => setCustomAmount(e.target.value)}

@@ -554,7 +554,7 @@ export function PenpalBox({
                     likely on a number page. */}
                 <Link
                   href="/shirts"
-                  className="text-sm font-bold text-[#0d0d0d] underline underline-offset-4 hover:text-[#D4A843] transition-colors"
+                  className="inline-block py-1 text-sm font-bold text-[#0d0d0d] underline underline-offset-4 hover:text-[#D4A843] transition-colors"
                 >
                   Start with a shirt
                 </Link>

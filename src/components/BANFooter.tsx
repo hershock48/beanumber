@@ -26,21 +26,21 @@ export function BANFooter() {
           {/* Get Involved */}
           <div>
             <h3 className="text-[#FFF8F0] text-xs font-bold uppercase tracking-[0.2em] mb-4">Get Involved</h3>
-            <div className="space-y-2.5 text-sm">
-              <Link href="/shirts" className="block hover:text-[#D4A843] transition-colors">Shop</Link>
-              <Link href="/donate" className="block hover:text-[#D4A843] transition-colors">Donate</Link>
-              <Link href="/signin" className="block hover:text-[#D4A843] transition-colors">Sign in</Link>
+            <div className="space-y-1 text-sm">
+              <Link href="/shirts" className="block py-1.5 hover:text-[#D4A843] transition-colors">Shop</Link>
+              <Link href="/donate" className="block py-1.5 hover:text-[#D4A843] transition-colors">Donate</Link>
+              <Link href="/signin" className="block py-1.5 hover:text-[#D4A843] transition-colors">Sign in</Link>
             </div>
           </div>
 
           {/* About */}
           <div>
             <h3 className="text-[#FFF8F0] text-xs font-bold uppercase tracking-[0.2em] mb-4">About</h3>
-            <div className="space-y-2.5 text-sm">
-              <Link href="/founder" className="block hover:text-[#D4A843] transition-colors">Our Story</Link>
-              <Link href="/impact" className="block hover:text-[#D4A843] transition-colors">Impact</Link>
-              <Link href="/governance" className="block hover:text-[#D4A843] transition-colors">Financials</Link>
-              <Link href="/contact" className="block hover:text-[#D4A843] transition-colors">Contact</Link>
+            <div className="space-y-1 text-sm">
+              <Link href="/founder" className="block py-1.5 hover:text-[#D4A843] transition-colors">Our Story</Link>
+              <Link href="/impact" className="block py-1.5 hover:text-[#D4A843] transition-colors">Impact</Link>
+              <Link href="/governance" className="block py-1.5 hover:text-[#D4A843] transition-colors">Financials</Link>
+              <Link href="/contact" className="block py-1.5 hover:text-[#D4A843] transition-colors">Contact</Link>
             </div>
           </div>
 
@@ -50,7 +50,7 @@ export function BANFooter() {
             <div className="text-sm space-y-2.5">
               <p>108 N. Sycamore Street</p>
               <p>Marshall, MI 49068</p>
-              <a href="mailto:kevin@beanumber.org" className="block hover:text-[#D4A843] transition-colors">
+              <a href="mailto:kevin@beanumber.org" className="block py-1.5 hover:text-[#D4A843] transition-colors">
                 kevin@beanumber.org
               </a>
             </div>
@@ -62,8 +62,8 @@ export function BANFooter() {
           <p>&copy; {new Date().getFullYear()} Be A Number, International.</p>
           <div className="flex items-center gap-4 flex-wrap justify-center">
             <TextSizeToggle />
-            <Link href="/privacy" className="hover:text-[#D4A843] transition-colors">Privacy</Link>
-            <Link href="/terms" className="hover:text-[#D4A843] transition-colors">Terms</Link>
+            <Link href="/privacy" className="inline-flex items-center min-h-6 hover:text-[#D4A843] transition-colors">Privacy</Link>
+            <Link href="/terms" className="inline-flex items-center min-h-6 hover:text-[#D4A843] transition-colors">Terms</Link>
             <span>501(c)(3) &middot; EIN: 93-1948872</span>
           </div>
         </div>

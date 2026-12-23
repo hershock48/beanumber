@@ -1240,7 +1240,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
         <main className="max-w-3xl mx-auto px-5 py-16 md:py-24">
           <Link
             href={backTarget.href}
-            className="inline-flex items-center gap-2 text-sm text-[#aaa] hover:text-[#D4A843] transition-colors mb-10"
+            className="inline-flex items-center gap-2 min-h-6 text-sm text-[#aaa] hover:text-[#D4A843] transition-colors mb-10"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
@@ -1355,7 +1355,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
         <main className="max-w-3xl mx-auto px-5 py-16 md:py-24">
           <Link
             href={backTarget.href}
-            className="inline-flex items-center gap-2 text-sm text-[#aaa] hover:text-[#D4A843] transition-colors mb-10"
+            className="inline-flex items-center gap-2 min-h-6 text-sm text-[#aaa] hover:text-[#D4A843] transition-colors mb-10"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
@@ -1645,7 +1645,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             (query param ?back=me → /me, otherwise home). */}
         <Link
           href={backTarget.href}
-          className="inline-flex items-center gap-2 text-sm text-[#aaa] hover:text-[#D4A843] transition-colors mb-8"
+          className="inline-flex items-center gap-2 min-h-6 text-sm text-[#aaa] hover:text-[#D4A843] transition-colors mb-8"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
@@ -2074,7 +2074,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
                       honest about what /shirts is. */}
                   <Link
                     href="/shirts"
-                    className="text-xs whitespace-nowrap text-[#666] hover:text-[#D4A843] hover:underline"
+                    className="inline-block py-1 text-xs whitespace-nowrap text-[#666] hover:text-[#D4A843] hover:underline"
                   >
                     No shirt yet?{' '}
                     <span className="font-bold">Start with a shirt</span>

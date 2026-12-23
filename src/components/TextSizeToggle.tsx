@@ -60,7 +60,7 @@ export function TextSizeToggle() {
           : 'Switch to larger text size'
       }
       title={isLarge ? 'Smaller text' : 'Bigger text'}
-      className="inline-flex items-center gap-1 hover:text-[#D4A843] transition-colors"
+      className="inline-flex items-center gap-1 min-h-6 hover:text-[#D4A843] transition-colors"
     >
       <span aria-hidden className="text-sm leading-none">A</span>
       <span aria-hidden className="text-xs leading-none">{isLarge ? '−' : '+'}</span>
