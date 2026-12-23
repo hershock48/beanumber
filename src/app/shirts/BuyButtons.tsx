@@ -7,7 +7,9 @@
  * Why the buttons carry today's price: shipping is $8 unless the order
  * starts the $25 a month (src/lib/shipping.ts), so "Shirt only" costs
  * more today than "Shirt + Stay". The buyer used to learn that in the
- * cart. Now each button says what it charges today.
+ * cart. Now each button says what it charges today. "Shirt only" shows
+ * the sum ($25 + $8 shipping), so the $25 price above it still adds up
+ * (2026-12-23).
  *
  * Small gifts lead with one "Add to order" button; the cart makes the
  * monthly offer for them (src/components/CartDrawer.tsx).
@@ -50,7 +52,7 @@ export function ShippingNote() {
         ? 'Free shipping for sponsors.'
         : alwaysFree
           ? 'Free shipping.'
-          : `$${SHIPPING_DOLLARS} shipping per order. Free with Stay.`}
+          : `$${SHIPPING_DOLLARS} shipping per order. Free with Stay, the $25 a month sponsorship.`}
     </p>
   );
 }
@@ -135,7 +137,7 @@ export function BuyButtons({
             <>
               <span className="text-sm">{label} only</span>
               <span className="text-[11px] font-semibold normal-case tracking-normal opacity-70">
-                {onlyAdds > 0 ? `$${price + onlyAdds} with shipping` : `$${price} once`}
+                {onlyAdds > 0 ? `$${price} + $${onlyAdds} shipping` : `$${price} once`}
               </span>
             </>
           )}
