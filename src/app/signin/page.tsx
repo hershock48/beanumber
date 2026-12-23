@@ -21,6 +21,7 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { BANNavigation } from '@/components/BANNavigation';
 import { BANFooter } from '@/components/BANFooter';
+import { makeFormToken } from '@/lib/form-check';
 import { SignInForm } from './SignInForm';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +40,7 @@ export default function SignInPage() {
       <main className="flex-1 flex items-start justify-center px-4 py-8 md:py-16">
         <div className="w-full max-w-md">
           <Suspense fallback={null}>
-            <SignInForm />
+            <SignInForm formToken={makeFormToken()} />
           </Suspense>
         </div>
       </main>

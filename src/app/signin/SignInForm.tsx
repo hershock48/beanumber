@@ -21,8 +21,30 @@ import { useSearchParams } from 'next/navigation';
  */
 const RESEND_COOLDOWN_SECONDS = 25;
 
-export function SignInForm() {
+export function SignInForm({ formToken = null }: { formToken?: string | null }) {
   const params = useSearchParams();
+
+  // Bot check (lib/form-check). Counts real key presses, taps, clicks
+  // and pastes anywhere on the page; scripted events aren't trusted.
+  const actsRef = useRef(0);
+  const trapRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const kinds = ['keydown', 'pointerdown', 'touchstart', 'click', 'paste', 'input'] as const;
+    const count = (e: Event) => {
+      if (e.isTrusted) actsRef.current += 1;
+    };
+    kinds.forEach(k => document.addEventListener(k, count, { capture: true, passive: true }));
+    return () => kinds.forEach(k => document.removeEventListener(k, count, { capture: true }));
+  }, []);
+  const evidence = useCallback(
+    () => ({
+      token: formToken,
+      trap: trapRef.current?.value || '',
+      acts: Math.min(actsRef.current, 9999),
+      webdriver: navigator.webdriver === true,
+    }),
+    [formToken]
+  );
   const [email, setEmail] = useState('');
   const [shirtNumber, setShirtNumber] = useState<string>('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
@@ -87,6 +109,7 @@ export function SignInForm() {
           email,
           ...(n ? { shirtNumber: n } : {}),
           ...(sponsorIntent ? { intent: 'sponsor' } : {}),
+          check: evidence(),
         }),
       });
       const data = await res.json().catch(() => null);
@@ -123,7 +146,7 @@ export function SignInForm() {
       setState('error');
       setErrorMessage(err?.message || 'Network error. Try again.');
     }
-  }, [email, shirtNumber]);
+  }, [email, shirtNumber, sponsorIntent, evidence]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -148,6 +171,7 @@ export function SignInForm() {
           email,
           ...(n ? { shirtNumber: n } : {}),
           ...(sponsorIntent ? { intent: 'sponsor' } : {}),
+          check: evidence(),
         }),
       });
     } catch {
@@ -307,6 +331,13 @@ export function SignInForm() {
       </p>
 
       <form onSubmit={submit}>
+        {/* Bot trap: people can't see it, tab to it or hear it read. */}
+        <div aria-hidden="true" className="absolute w-px h-px overflow-hidden" style={{ left: '-9999px' }}>
+          <label>
+            Leave this empty
+            <input ref={trapRef} type="text" name="contact_ref" tabIndex={-1} autoComplete="off" defaultValue="" />
+          </label>
+        </div>
         <label className="block mb-4">
           <span className="text-xs font-bold uppercase tracking-wider text-[#0d0d0d] mb-1.5 block">
             Email
