@@ -2150,7 +2150,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             </p>
             <div className="flex items-center justify-center gap-3 text-[#777]">
               {child.age && <span className="text-base">Age {child.age}</span>}
-              {child.age && child.grade_class && <span className="text-[#ccc]">&middot;</span>}
+              {child.age && child.grade_class && <span className="text-[#ccc]" aria-hidden="true">&middot;</span>}
               {child.grade_class && (
                 <span className="text-base">
                   {isGradeCode(child.grade_class)
