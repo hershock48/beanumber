@@ -21,6 +21,19 @@ import type { CampusNewsletterEntry } from '@/lib/newsletter-feed';
 
 export type { CampusNewsletterEntry };
 
+// Earlier issues shown before the "older issues" button.
+const EARLIER_SHOWN = 2;
+
+// The newsletter editor leaves empty headings behind (a blank line set
+// as a heading). A screen reader announces each one as "heading" with
+// nothing in it, so they come out before the body is shown.
+export function stripEmptyHeadings(html: string): string {
+  return html.replace(
+    /<h([1-6])\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>|<\/?(?:span|strong|em|b|i)\b[^>]*>)*<\/h\1>/gi,
+    ''
+  );
+}
+
 interface CampusNewsfeedProps {
   firstName: string;
   newsletters: CampusNewsletterEntry[];
@@ -29,6 +42,8 @@ interface CampusNewsfeedProps {
 export function CampusNewsfeed({ newsletters }: CampusNewsfeedProps) {
   if (!newsletters || newsletters.length === 0) return null;
   const [latest, ...rest] = newsletters;
+  const recent = rest.slice(0, EARLIER_SHOWN);
+  const older = rest.slice(EARLIER_SHOWN);
 
   return (
     <section className="mt-10 md:mt-12">
@@ -52,17 +67,34 @@ export function CampusNewsfeed({ newsletters }: CampusNewsfeedProps) {
       {/* Latest — full-bleed cover */}
       <NewsletterCover newsletter={latest} variant="featured" />
 
-      {/* Earlier covers */}
-      {rest.length > 0 && (
+      {/* Earlier covers. Two show; the rest wait behind one button so
+          the kid's page is not a wall of covers on a phone (Kevin,
+          2026-12-23). Native <details>, so it opens with no script. */}
+      {recent.length > 0 && (
         <div className="mt-7 md:mt-9">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#aaa] mb-4">
             Earlier issues
           </p>
           <div className="space-y-4 md:space-y-5">
-            {rest.map(n => (
+            {recent.map(n => (
               <NewsletterCover key={n.id} newsletter={n} variant="archive" />
             ))}
           </div>
+          {older.length > 0 && (
+            <details className="group/older mt-4 md:mt-5">
+              <summary className="list-none cursor-pointer inline-flex items-center min-h-[44px] px-5 border border-[#d8cfc0] text-xs font-bold uppercase tracking-[0.15em] text-[#555] hover:border-[#D4A843] hover:text-[#0d0d0d] transition-colors [&::-webkit-details-marker]:hidden">
+                <span className="group-open/older:hidden">
+                  {older.length === 1 ? 'Show 1 older issue' : `Show ${older.length} older issues`}
+                </span>
+                <span className="hidden group-open/older:inline">Hide older issues</span>
+              </summary>
+              <div className="mt-4 md:mt-5 space-y-4 md:space-y-5">
+                {older.map(n => (
+                  <NewsletterCover key={n.id} newsletter={n} variant="archive" />
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       )}
     </section>
@@ -141,7 +173,7 @@ function NewsletterCover({
         {newsletter.bodyHtml ? (
           <div
             className="leading-relaxed text-base md:text-[17px] ban-newsletter-body"
-            dangerouslySetInnerHTML={{ __html: newsletter.bodyHtml }}
+            dangerouslySetInnerHTML={{ __html: stripEmptyHeadings(newsletter.bodyHtml) }}
           />
         ) : (
           <p className="text-sm text-[#888] italic">
