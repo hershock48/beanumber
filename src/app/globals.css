@@ -108,7 +108,7 @@ summary::marker {
 }
 
 .ban-newsletter-body a {
-  color: #D4A843;
+  color: #86661a; /* gold that passes 4.5 to 1 on white (was #D4A843, 2.2 to 1) */
   text-decoration: underline;
 }
 
@@ -253,4 +253,107 @@ summary::marker {
   --gw-above: #F9FAFB;
   --gw-plate: #201712;
   --gw-plate-ink: #FDF6EC;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   Accessibility floor: WCAG 2.2 AA contrast and keyboard focus
+   (2026-12-23).
+
+   The site's gold (#D4A843) and its light greys (#777 to #bbb) are
+   below 4.5 to 1 as text on the cream and white surfaces, and some
+   greys are too dark on the black ones. The colors are written into a
+   few hundred class names, so this block fixes them in one place: each
+   surface sets the ink colors that pass on it, and the text classes
+   read those. A text class inside a dark section keeps the bright
+   gold; the same class on cream gets the darker one. The nearest
+   surface wins, so a white card inside a black band is handled.
+
+   Gold as a FILL (buttons, the selection color) is unchanged: black
+   text on it passes.
+
+   Text laid over a photo has no surface class. Mark its container
+   data-surface="dark" (or "light") so it gets the right inks.
+
+   These rules sit outside Tailwind's layers on purpose, so they win
+   over the utility classes without !important.
+   ──────────────────────────────────────────────────────────────────── */
+
+:root,
+[data-surface="light"],
+.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/70,
+.bg-\[\#FFF8F0\], .bg-\[\#FFF8F0\]\/95, .bg-\[\#f5f0e8\], .bg-\[\#e8e0d4\],
+.bg-gray-50, .bg-gray-100, .bg-gray-200,
+.bg-\[\#fffdf8\], .bg-\[\#fff4e0\], .bg-\[\#f5efe4\], .bg-\[\#faf8f5\],
+.bg-\[\#f4ede1\], .bg-\[\#FFFAF0\], .bg-\[\#fffaf0\], .bg-\[\#fdf3ef\],
+.bg-\[\#fbf5e8\], .bg-\[\#fafafa\], .bg-\[\#faf6ee\], .bg-\[\#faf4e8\],
+.bg-\[\#f3ebdd\], .bg-\[\#f0ece4\], .bg-\[\#efe4d0\] {
+  --ink-gold: #86661a;      /* 5.07 to 1 on cream, 4.71 on #f5f0e8 */
+  --ink-gold-lg: #a37f1d;   /* 24px and up needs 3 to 1: 3.55 on cream */
+  --ink-555: #555;
+  --ink-666: #666;
+  --ink-777: #666;          /* 5.45 on cream */
+  --ink-soft: #6b6b6b;      /* #888, #999, #aaa, #bbb: 5.06 on cream */
+  --ink-gray-400: #5f6775;
+  --ink-gray-500: #5f6775;
+  --ink-placeholder: #6b6b6b;
+  --field-border: #857d6e;  /* 3 to 1 against white and cream */
+  --focus-ring: #0d0d0d;
+  --focus-gap: #ffffff;
+}
+
+[data-surface="dark"],
+.bg-\[\#0d0d0d\], .bg-\[\#0d0d0d\]\/90, .bg-\[\#0d0d0d\]\/55, .bg-black,
+.bg-gray-900, .bg-gray-800, .bg-\[\#1a1208\], .bg-\[\#2a1f14\], .from-\[\#2a1f14\] {
+  --ink-gold: #D4A843;      /* 8.78 on #0d0d0d */
+  --ink-gold-lg: #D4A843;
+  --ink-555: #9a9a9a;
+  --ink-666: #959595;
+  --ink-777: #959595;
+  --ink-soft: #999;         /* 6.82 on #0d0d0d */
+  --ink-gray-400: #99a1af;
+  --ink-gray-500: #99a1af;
+  --ink-placeholder: #b5b5b5;
+  --field-border: #b5b5b5;
+  --focus-ring: #0d0d0d;
+  --focus-gap: #ffffff;
+}
+
+.text-\[\#D4A843\], .text-\[\#b58a2a\] { color: var(--ink-gold); }
+.text-\[\#D4A843\]:is(.text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .text-7xl, .text-8xl, .text-9xl) {
+  color: var(--ink-gold-lg);
+}
+.text-\[\#555\] { color: var(--ink-555); }
+.text-\[\#666\] { color: var(--ink-666); }
+.text-\[\#777\] { color: var(--ink-777); }
+.text-\[\#888\], .text-\[\#999\], .text-\[\#aaa\], .text-\[\#bbb\] { color: var(--ink-soft); }
+.text-gray-400 { color: var(--ink-gray-400); }
+.text-gray-500 { color: var(--ink-gray-500); }
+
+@media (hover: hover) {
+  .hover\:text-\[\#D4A843\]:hover,
+  .hover\:text-\[\#c49a3a\]:hover,
+  .group:hover .group-hover\:text-\[\#D4A843\] { color: var(--ink-gold); }
+}
+
+::placeholder { color: var(--ink-placeholder); opacity: 1; }
+
+/* A field's edge has to show against the page (1.4.11). */
+:is(input, textarea, select).border-\[\#e8e0d4\],
+.border-\[\#e8e0d4\]:has(> input, > textarea, > select) {
+  border-color: var(--field-border);
+}
+
+/* Keyboard focus (2.4.7). Two tones, so the ring shows on cream, on
+   black and over a photo. Several fields turned the browser's ring
+   off with nothing in its place. Fields draw theirs inside the box,
+   where a clipped wrapper cannot hide it. The Hold-to-Meet overlay
+   fills the screen and stays as it was. */
+:focus-visible:not(.fixed.inset-0) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-gap);
+}
+:is(input, textarea, select):focus-visible {
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--focus-gap);
 }

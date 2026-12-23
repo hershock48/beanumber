@@ -157,7 +157,7 @@ export function ChristmasGiveBox({
         <button
           type="button"
           onClick={() => setOtherOpen(true)}
-          className={`text-sm underline underline-offset-4 ${soft} mb-4`}
+          className={`py-1 text-sm underline underline-offset-4 ${soft} mb-4`}
         >
           Give a different amount
         </button>

@@ -142,7 +142,7 @@ export function ClaimThisNumberCard({
               } catch {}
               setDismissed(true);
             }}
-            className="text-xs text-[#a89e8d] hover:text-white underline transition-colors"
+            className="inline-flex items-center min-h-6 text-xs text-[#a89e8d] hover:text-white underline transition-colors"
           >
             Maybe later
           </button>

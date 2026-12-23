@@ -878,7 +878,7 @@ function HomePageInner({ initialChildren, nextNumber }: { initialChildren: Child
           <div className="text-center mt-10">
             <Link
               href="/impact"
-              className="inline-flex items-center gap-2 text-[#D4A843] font-medium text-sm hover:underline underline-offset-4 uppercase tracking-wider"
+              className="inline-flex items-center gap-2 min-h-6 text-[#D4A843] font-medium text-sm hover:underline underline-offset-4 uppercase tracking-wider"
             >
               Full impact report
               <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
