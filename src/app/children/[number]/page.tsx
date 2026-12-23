@@ -1674,174 +1674,6 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             />
           )}
 
-        {/* ── Viewer-state strip ──────────────────────────────────
-            Kevin's 2026-07-08 placement: this used to live below the
-            bio at the position of the old acknowledgment card. Moved
-            above the hero photo so the viewer knows their state
-            BEFORE meeting the kid, not after. Three variants share
-            the same slim horizontal treatment (border-y hairline,
-            single line, right-aligned action link).
-            Skipped for departed kids so the memorial page frame
-            stays clean. */}
-        {!child.departed_at && dedication && (
-          <AnonStripShimmer
-            shirtNumber={Number(number)}
-            skipReveal={!!child.viewer_is_sponsor || !!child.viewer_is_holder || metInEmail}
-          >
-            <NumberDedicationCard
-              dedication={dedication}
-              shirtNumber={Number(number)}
-              showClaimLink={!child.viewer_signed_in}
-            />
-          </AnonStripShimmer>
-        )}
-        {!child.departed_at && (
-          child.viewer_is_sponsor ? (
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 py-3 border-y border-[#e8e0d4] mb-8">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mr-3">
-                  {justSignedIn ? 'Welcome' : 'Signed in'}
-                </span>
-                <span className="text-[15px] text-[#555]">
-                  You&rsquo;re {firstName}&rsquo;s sponsor. Thank you.
-                </span>
-              </div>
-              <Link
-                href="/me"
-                className="text-sm font-bold text-[#D4A843] hover:underline whitespace-nowrap"
-              >
-                Your campus &rarr;
-              </Link>
-            </div>
-          ) : child.viewer_is_holder ? (
-            /* Holder strip. Until 2026-12-08 it only said the number
-               was theirs: the holder, signed in on their own kid's
-               page, met no $25 ask until far below the photo and bio.
-               The ask now rides the strip, quiet, beside the way to
-               their campus. A number a group holds (dedication) gets
-               no ask here. */
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 py-3 border-y border-[#e8e0d4] mb-8">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mr-3">
-                  {justSignedIn ? 'You own this number' : 'Signed in'}
-                </span>
-                <span className="text-[15px] text-[#555]">
-                  {justSignedIn
-                    ? `#${number} is yours. ${firstName} too.`
-                    : `Welcome back. ${firstName} is yours.`}
-                  {!dedication && child.correspondence_record_id && child.child_id
-                    ? ' $25 a month is how you stay.'
-                    : ''}
-                </span>
-              </div>
-              <div className="flex items-center gap-x-4 gap-y-2 flex-wrap flex-shrink-0">
-                {!dedication && child.correspondence_record_id && child.child_id && (
-                  <PenpalBoxSponsorCta
-                    firstName={firstName}
-                    childRecordId={child.correspondence_record_id}
-                    childId={child.child_id}
-                    childDisplayName={displayName}
-                    variant="holder"
-                    pageNumber={Number(number)}
-                    compact
-                  />
-                )}
-                <Link
-                  href="/me"
-                  className="text-sm font-bold text-[#D4A843] hover:underline whitespace-nowrap"
-                >
-                  Your campus &rarr;
-                </Link>
-              </div>
-            </div>
-          ) : dedication ? null : (
-            /* Anon strip — 2026-07-12 rebuild. Serves TWO audiences in
-               one surface instead of only speaking to returning sponsors:
-                 - Cold visitor (came from a shared link, hasn't heard
-                   of BAN): sees the sponsorship pitch ("Sponsor {Kid}
-                   for $25/mo") with a gold Start-with-a-shirt CTA.
-                 - Returning sponsor / shirt-holder on a new device:
-                   sees "Already a sponsor? Sign in" as a secondary
-                   link below the primary ask.
-               Previously the strip led with "Sign in to your view"
-               and assumed the visitor was a known sponsor. Cold
-               visitors got nothing at the top of the page and had to
-               scroll past the bio to find the $25/mo pitch buried
-               inside PenpalBox.
-
-               Shimmer removed on this variant: adding a price to the
-               message made the shimmer read as marketing polish, not
-               a warm nudge. AnonStripShimmer wrapper stays because
-               it also hides the strip during the reveal moment — the
-               opacity gate is what keeps the strip from bleeding
-               through the RevealOverlay curtain on first visit. */
-            <AnonStripShimmer shirtNumber={Number(number)} skipReveal={metInEmail}>
-            <div className="py-3 md:py-4 border-y border-[#e8e0d4] mb-8">
-              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-6">
-                <div className="text-[15px] leading-snug text-[#333]">
-                  <span className="font-bold text-[#0d0d0d]">
-                    Sponsor {firstName} for $25/mo.
-                  </span>{' '}
-                  <span className="text-[#555]">
-                    Supports a full school day at the campus, and you
-                    get letters back.
-                  </span>
-                </div>
-                {/* Wrap allows the primary CTA + secondary link to stack
-                    vertically on very narrow screens (iPhone SE, older
-                    Android) where the two side-by-side would overflow
-                    the ~280px content column. On roomier phones they
-                    stay on one line. Each child keeps whitespace-nowrap
-                    so the button label and link phrase don't fracture
-                    mid-word. */}
-                <div className="flex items-center gap-x-4 gap-y-2 flex-wrap flex-shrink-0">
-                  {/* Primary CTA — SIGN IN (Kevin, 2026-07-16). The
-                      realistic anon visitor on /[N] already owns the
-                      shirt with this Number — they bought it, read the
-                      number off the back, and typed it in. Telling
-                      that person to "Start with a shirt" was backwards,
-                      and until they sign in we can't tell a monthly
-                      sponsor from a holder from a stranger. Sign-in is
-                      the gate for all three: sponsors get their view
-                      back, holders get the one-tap upgrade, new
-                      claimers take the number. Sponsorship itself is
-                      session-gated (non-negotiable #4), so this IS the
-                      sponsor path. */}
-                  {/* Label history: 'Sign in to sponsor' read as a
-                      payment commitment (Kevin, 2026-07-16) → neutral
-                      'Sign in'. Then claim-first (Kevin, 2026-07-18):
-                      'Sign in' reads as members-only to the cash /
-                      farmers-market buyer who has never given us an
-                      email — and BAN has no separate sign-up; the
-                      first walk through the door creates you.
-                      /signin?n=N opens with 'Make your Number yours'
-                      and reassures returning users it's the same
-                      door, so this button can speak to the realistic
-                      visitor: the person holding the shirt. */}
-                  <Link
-                    href={`/signin?n=${number}`}
-                    className="inline-block whitespace-nowrap bg-[#D4A843] text-[#0d0d0d] hover:bg-[#c49a3a] font-bold uppercase tracking-wider text-xs py-2.5 px-4 transition-colors"
-                  >
-                    Claim your Number &rarr;
-                  </Link>
-                  {/* Secondary — genuinely cold visitors (shared link,
-                      no shirt). A NEW shirt carries its own Number and
-                      its own kid, not this one, so the copy stays
-                      honest about what /shirts is. */}
-                  <Link
-                    href="/shirts"
-                    className="text-xs whitespace-nowrap text-[#666] hover:text-[#D4A843] hover:underline"
-                  >
-                    No shirt yet?{' '}
-                    <span className="font-bold">Start with a shirt</span>
-                  </Link>
-                </div>
-              </div>
-            </div>
-            </AnonStripShimmer>
-          )
-        )}
-
         {/* Stockpile model claim card. Renders when the visitor has a
             ban_buyer_session cookie tied to a Shirt + Stay subscription
             AND no Sponsorship is bound to that buyer yet. Tapping
@@ -2084,6 +1916,175 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             )}
 
           </div>
+        </div>
+
+        <div className="max-w-xl mx-auto mt-10 md:mt-12">
+        {/* ── Viewer-state strip ──────────────────────────────────
+            Kevin, 2026-12-23: under the kid's photo and name, so the
+            kid opens the page (it sat above the photo from 2026-07-08,
+            and before that below the bio). Three variants share
+            the same slim horizontal treatment (border-y hairline,
+            single line, right-aligned action link).
+            Skipped for departed kids so the memorial page frame
+            stays clean. */}
+        {!child.departed_at && dedication && (
+          <AnonStripShimmer
+            shirtNumber={Number(number)}
+            skipReveal={!!child.viewer_is_sponsor || !!child.viewer_is_holder || metInEmail}
+          >
+            <NumberDedicationCard
+              dedication={dedication}
+              shirtNumber={Number(number)}
+              showClaimLink={!child.viewer_signed_in}
+            />
+          </AnonStripShimmer>
+        )}
+        {!child.departed_at && (
+          child.viewer_is_sponsor ? (
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 py-3 border-y border-[#e8e0d4] mb-8">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mr-3">
+                  {justSignedIn ? 'Welcome' : 'Signed in'}
+                </span>
+                <span className="text-[15px] text-[#555]">
+                  You&rsquo;re {firstName}&rsquo;s sponsor. Thank you.
+                </span>
+              </div>
+              <Link
+                href="/me"
+                className="text-sm font-bold text-[#D4A843] hover:underline whitespace-nowrap"
+              >
+                Your campus &rarr;
+              </Link>
+            </div>
+          ) : child.viewer_is_holder ? (
+            /* Holder strip. Until 2026-12-08 it only said the number
+               was theirs: the holder, signed in on their own kid's
+               page, met no $25 ask until far below the photo and bio.
+               The ask now rides the strip, quiet, beside the way to
+               their campus. A number a group holds (dedication) gets
+               no ask here. */
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 py-3 border-y border-[#e8e0d4] mb-8">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mr-3">
+                  {justSignedIn ? 'You own this number' : 'Signed in'}
+                </span>
+                <span className="text-[15px] text-[#555]">
+                  {justSignedIn
+                    ? `#${number} is yours. ${firstName} too.`
+                    : `Welcome back. ${firstName} is yours.`}
+                  {!dedication && child.correspondence_record_id && child.child_id
+                    ? ' $25 a month is how you stay.'
+                    : ''}
+                </span>
+              </div>
+              <div className="flex items-center gap-x-4 gap-y-2 flex-wrap flex-shrink-0">
+                {!dedication && child.correspondence_record_id && child.child_id && (
+                  <PenpalBoxSponsorCta
+                    firstName={firstName}
+                    childRecordId={child.correspondence_record_id}
+                    childId={child.child_id}
+                    childDisplayName={displayName}
+                    variant="holder"
+                    pageNumber={Number(number)}
+                    compact
+                  />
+                )}
+                <Link
+                  href="/me"
+                  className="text-sm font-bold text-[#D4A843] hover:underline whitespace-nowrap"
+                >
+                  Your campus &rarr;
+                </Link>
+              </div>
+            </div>
+          ) : dedication ? null : (
+            /* Anon strip — 2026-07-12 rebuild. Serves TWO audiences in
+               one surface instead of only speaking to returning sponsors:
+                 - Cold visitor (came from a shared link, hasn't heard
+                   of BAN): sees the sponsorship pitch ("Sponsor {Kid}
+                   for $25/mo") with a gold Start-with-a-shirt CTA.
+                 - Returning sponsor / shirt-holder on a new device:
+                   sees "Already a sponsor? Sign in" as a secondary
+                   link below the primary ask.
+               Previously the strip led with "Sign in to your view"
+               and assumed the visitor was a known sponsor. Cold
+               visitors got nothing at the top of the page and had to
+               scroll past the bio to find the $25/mo pitch buried
+               inside PenpalBox.
+
+               Shimmer removed on this variant: adding a price to the
+               message made the shimmer read as marketing polish, not
+               a warm nudge. AnonStripShimmer wrapper stays because
+               it also hides the strip during the reveal moment — the
+               opacity gate is what keeps the strip from bleeding
+               through the RevealOverlay curtain on first visit. */
+            <AnonStripShimmer shirtNumber={Number(number)} skipReveal={metInEmail}>
+            <div className="py-3 md:py-4 border-y border-[#e8e0d4] mb-8">
+              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-6">
+                <div className="text-[15px] leading-snug text-[#333]">
+                  <span className="font-bold text-[#0d0d0d]">
+                    Sponsor {firstName} for $25/mo.
+                  </span>{' '}
+                  <span className="text-[#555]">
+                    Supports a full school day at the campus, and you
+                    get letters back.
+                  </span>
+                </div>
+                {/* Wrap allows the primary CTA + secondary link to stack
+                    vertically on very narrow screens (iPhone SE, older
+                    Android) where the two side-by-side would overflow
+                    the ~280px content column. On roomier phones they
+                    stay on one line. Each child keeps whitespace-nowrap
+                    so the button label and link phrase don't fracture
+                    mid-word. */}
+                <div className="flex items-center gap-x-4 gap-y-2 flex-wrap flex-shrink-0">
+                  {/* Primary CTA — SIGN IN (Kevin, 2026-07-16). The
+                      realistic anon visitor on /[N] already owns the
+                      shirt with this Number — they bought it, read the
+                      number off the back, and typed it in. Telling
+                      that person to "Start with a shirt" was backwards,
+                      and until they sign in we can't tell a monthly
+                      sponsor from a holder from a stranger. Sign-in is
+                      the gate for all three: sponsors get their view
+                      back, holders get the one-tap upgrade, new
+                      claimers take the number. Sponsorship itself is
+                      session-gated (non-negotiable #4), so this IS the
+                      sponsor path. */}
+                  {/* Label history: 'Sign in to sponsor' read as a
+                      payment commitment (Kevin, 2026-07-16) → neutral
+                      'Sign in'. Then claim-first (Kevin, 2026-07-18):
+                      'Sign in' reads as members-only to the cash /
+                      farmers-market buyer who has never given us an
+                      email — and BAN has no separate sign-up; the
+                      first walk through the door creates you.
+                      /signin?n=N opens with 'Make your Number yours'
+                      and reassures returning users it's the same
+                      door, so this button can speak to the realistic
+                      visitor: the person holding the shirt. */}
+                  <Link
+                    href={`/signin?n=${number}`}
+                    className="inline-block whitespace-nowrap bg-[#D4A843] text-[#0d0d0d] hover:bg-[#c49a3a] font-bold uppercase tracking-wider text-xs py-2.5 px-4 transition-colors"
+                  >
+                    Claim your Number &rarr;
+                  </Link>
+                  {/* Secondary — genuinely cold visitors (shared link,
+                      no shirt). A NEW shirt carries its own Number and
+                      its own kid, not this one, so the copy stays
+                      honest about what /shirts is. */}
+                  <Link
+                    href="/shirts"
+                    className="text-xs whitespace-nowrap text-[#666] hover:text-[#D4A843] hover:underline"
+                  >
+                    No shirt yet?{' '}
+                    <span className="font-bold">Start with a shirt</span>
+                  </Link>
+                </div>
+              </div>
+            </div>
+            </AnonStripShimmer>
+          )
+        )}
         </div>
 
         {/* ── Christmas ask, under the kid ──
@@ -2385,7 +2386,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               )
             ) : child.viewer_is_sponsor || child.viewer_is_holder ? (
               /* Signed-in states get NOTHING at this position anymore —
-                 the slim viewer-state strip moved above the hero photo
+                 the slim viewer-state strip (under the photo and name since 2026-12-23) moved up
                  on 2026-07-08 per Kevin. Sponsor + holder acknowledgment
                  lives up there so viewers know their state before
                  meeting the kid, not after. */
