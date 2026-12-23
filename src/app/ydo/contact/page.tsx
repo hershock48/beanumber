@@ -86,12 +86,12 @@ export default function YDOContact() {
                   </p>
                   <p className="text-gray-700 mb-4">
                     <a 
-                      href="https://www.theyouth.world" 
+                      href="https://www.ydo-ug.com" 
                       target="_blank" 
                       rel="noopener noreferrer" 
                       className="text-green-700 hover:text-green-800 underline font-medium"
                     >
-                      www.theyouth.world
+                      www.ydo-ug.com
                     </a>
                   </p>
                   <h3 className="text-lg font-semibold text-gray-900 mb-2 mt-6">Partner Organization</h3>
@@ -223,7 +223,7 @@ export default function YDOContact() {
             <div>
               <h3 className="font-semibold text-white mb-4">Contact</h3>
               <p className="text-gray-400 text-sm mb-2">
-                Visit our website: <a href="https://www.theyouth.world" target="_blank" rel="noopener noreferrer" className="text-green-400 hover:text-green-300 underline">theyouth.world</a>
+                Visit our website: <a href="https://www.ydo-ug.com" target="_blank" rel="noopener noreferrer" className="text-green-400 hover:text-green-300 underline">ydo-ug.com</a>
               </p>
               <p className="text-gray-400 text-sm">
                 Visit our partner: <a href="https://beanumber.org" target="_blank" rel="noopener noreferrer" className="text-green-400 hover:text-green-300 underline">beanumber.org</a>
