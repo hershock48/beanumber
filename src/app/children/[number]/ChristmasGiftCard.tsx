@@ -47,7 +47,7 @@ export function ChristmasGiftCard({
   childIdLegacy,
   part = 'all',
 }: {
-  /** 'ask' is the present ask with the lights, shown above the photo;
+  /** 'ask' is the present ask with the lights, shown under the photo and name;
    *  'card' is the write-a-Christmas-card box, shown lower down. */
   part?: 'ask' | 'card' | 'all';
   shirtNumber: number;
