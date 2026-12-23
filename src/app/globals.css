@@ -318,7 +318,8 @@ summary::marker {
   --focus-gap: #ffffff;
 }
 
-.text-\[\#D4A843\], .text-\[\#b58a2a\] { color: var(--ink-gold); }
+/* Not the logo mark or icons drawn in gold: those are graphics, not text. */
+.text-\[\#D4A843\]:not(svg), .text-\[\#b58a2a\]:not(svg) { color: var(--ink-gold); }
 .text-\[\#D4A843\]:is(.text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .text-7xl, .text-8xl, .text-9xl) {
   color: var(--ink-gold-lg);
 }
