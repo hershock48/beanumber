@@ -1153,10 +1153,10 @@ const getChildByShirtNumber = cache(async function getChildByShirtNumber(shirtNu
 export async function generateMetadata({ params }: ChildPageProps) {
   const { number } = await params;
   const num = parseInt(number, 10);
-  if (isNaN(num)) return { title: 'Child Not Found' };
+  if (isNaN(num)) return { title: 'Number not found' };
 
   const child = await getChildByShirtNumber(num);
-  if (!child) return { title: 'Child Not Found' };
+  if (!child) return { title: 'Number not found' };
 
   if (child.reserved) {
     return {
@@ -1180,7 +1180,7 @@ export async function generateMetadata({ params }: ChildPageProps) {
     robots: { index: false, follow: true },
     // Layout template appends '| Be A Number' — the old literal
     // rendered 'Be A Number · Meet your child | Be A Number'.
-    title: 'Meet your child',
+    title: 'Meet your kid',
     description:
       'A real Child at the campus in Northern Uganda. Enter your Shirt Number to meet them and keep their story going for $25/month.',
     openGraph: {
@@ -1253,12 +1253,25 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               className="text-4xl md:text-5xl text-[#0d0d0d] mb-4"
               style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
             >
-              We don&rsquo;t have a #{number} yet
+              {isNaN(num) ? (
+                <>A Number is digits only</>
+              ) : (
+                <>We don&rsquo;t have a #{number} yet</>
+              )}
             </h1>
 
             <p className="text-lg text-[#666] leading-relaxed max-w-xl mx-auto mb-4">
-              Double-check your Shirt tag. The Number is printed on the back.
-              If you&rsquo;re sure it&rsquo;s #{number}, reach out and we&rsquo;ll sort it out.
+              {isNaN(num) ? (
+                <>
+                  &ldquo;{number}&rdquo; has letters in it. The Number on the back of
+                  your Shirt is digits, like 22 or 147. Go back and type the digits.
+                </>
+              ) : (
+                <>
+                  Double-check your Shirt tag. The Number is printed on the back.
+                  If you&rsquo;re sure it&rsquo;s #{number}, reach out and we&rsquo;ll sort it out.
+                </>
+              )}
             </p>
 
             <p className="text-[#999] mb-10">
@@ -1292,7 +1305,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             </h2>
             <p className="text-[#666] leading-relaxed mb-4">
               Every Be A Number shirt has a unique number on the back.
-              That number belongs to a real child at our campus in Omoro District, Northern Uganda.
+              That number belongs to a real kid at our campus in Omoro District, Northern Uganda.
               When you enter it here, you meet them: their name, their face, their story.
             </p>
             <p className="text-[#666] leading-relaxed">
@@ -1312,7 +1325,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
               className="text-2xl md:text-3xl text-[#0d0d0d] mb-4"
               style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
             >
-              Get one. Meet your child.
+              Get one. Meet your kid.
             </h2>
             <p className="text-[#666] leading-relaxed max-w-lg mx-auto mb-8">
               One design. Four colors. Heavyweight cotton, printed to order.

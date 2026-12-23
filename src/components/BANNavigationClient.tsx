@@ -196,7 +196,10 @@ export function BANNavigationClient({
     // real sponsor sees — real roster kids, latest newsletter, framed
     // as the reason to buy a shirt. Sells the surface as a benefit of
     // being a number rather than hiding it behind sign-in.
-    { href: '/me', label: 'My Campus' },
+    // Signed-out visitors see the same link as "Meet the kids" (Kevin,
+    // 2026-12-23): "My Campus" means nothing before you have one, and
+    // the preview it opens is the kids. Same page, no new directory.
+    { href: '/me', label: signedIn ? 'My Campus' : 'Meet the kids' },
     { href: '/founder', label: 'Story' },
     { href: '/donate', label: 'Donate' },
   ];

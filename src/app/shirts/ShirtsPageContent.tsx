@@ -580,7 +580,7 @@ function TeeCard() {
               </p>
               <p className="text-[#999]">
                 Sample shown. Every shirt ships with a unique
-                number on the back. You meet the child when it arrives.
+                number on the back. You meet the kid when it arrives.
               </p>
             </div>
           </div>
@@ -1036,7 +1036,7 @@ export default function ShirtsPageContent() {
               },
               {
                 q: 'Can I actually visit?',
-                a: 'Yes. We have an international lodge on our campus in Northern Uganda built specifically for sponsor visits and university cohorts. Meeting your child in person is something we actively encourage (not a theoretical perk buried in fine print). Contact us and we\'ll help you plan the trip.',
+                a: 'Yes. We have an international lodge on our campus in Northern Uganda built specifically for sponsor visits and university cohorts. Meeting your kid in person is something we actively encourage (not a theoretical perk buried in fine print). Contact us and we\'ll help you plan the trip.',
               },
             ].map(item => (
               <div key={item.q} className="border-b border-[#e8e0d4] pb-6">

@@ -631,7 +631,7 @@ function HomePageInner({ initialChildren, nextNumber }: { initialChildren: Child
           <div className="text-center py-16 bg-white border border-[#e8e0d4] max-w-md mx-auto">
             <p className="text-[#0d0d0d] text-lg mb-2 font-medium">New profiles coming soon.</p>
             <p className="text-[#999] text-sm mb-8 px-6">
-              Get a shirt now and we&rsquo;ll introduce you to your child as soon as their profile is ready.
+              Get a shirt now and we&rsquo;ll introduce you to your kid as soon as their profile is ready.
             </p>
             <ShopLink
               spot="roster-empty"

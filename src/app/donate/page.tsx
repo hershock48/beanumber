@@ -36,7 +36,7 @@ export default function DonatePage() {
             </h1>
             <p className="text-lg text-[#777] max-w-2xl mx-auto leading-relaxed">
               Your gift supports a six-acre campus in Northern Uganda with a school
-              built for 380 kids, a medical clinic that has treated 700+ patients,
+              that has room for 380 kids and about 100 enrolled so far, a medical clinic that has treated 700+ patients,
               and vocational training where 60 women are learning trades.
             </p>
           </div>
