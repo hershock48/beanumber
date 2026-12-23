@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import { useCart } from './CartContext';
-import { clearHeldCheckout, readHeldCheckout, saveHeldCheckout } from '@/lib/checkout-hold-client';
+import { clearHeldCheckout, readHeldCheckout, saveHeldCheckout, secondsLeft } from '@/lib/checkout-hold-client';
 import { CUSTOM_NUMBER_PREMIUM, canPickNumber } from '@/lib/custom-numbers';
 import { getProduct } from '@/lib/products';
 import { cartLeaders } from '@/lib/shared-numbers';
@@ -11,6 +11,7 @@ import { pieceName } from '@/lib/printful/shipped-email';
 import { giftIdeas } from '@/lib/gift-ideas';
 import { MOCKUP_PANEL, mockupPhoto } from '@/lib/mockups';
 import { NumberPicker } from './NumberPicker';
+import { numberLabel, useNextUp } from './useNextUp';
 import { canApplyPromoToCart, discountedAmountCents } from '@/lib/promo-codes';
 import { isFreeShippingWindowActive } from '@/lib/free-shipping-window';
 import { SHIPPING_DOLLARS, shippingDollarsFor } from '@/lib/shipping';
@@ -25,6 +26,39 @@ function money(n: number): string {
 function leaderLabel(item: { shirtId: string; shirtName: string }): string {
   const piece = pieceName(item.shirtId);
   return getProduct(item.shirtId)?.garment === 'tee' ? `${item.shirtName} ${piece}` : piece;
+}
+
+/** "Onyx tee", "The Hoodie": a tee's name is its color, so say what it is. */
+function lineName(item: { shirtId: string; shirtName: string }): string {
+  return getProduct(item.shirtId)?.garment === 'tee' ? `${item.shirtName} tee` : item.shirtName;
+}
+
+/**
+ * Which Number the order gets, said before checkout (2026-12-23). The
+ * shop shows "Next shirt out" at the top of the page, but the cart never
+ * said it, and the Number is the reason people buy. Its own component so
+ * the live read only runs while the cart is open.
+ */
+function NumberLine({ count }: { count: number }) {
+  const nextUp = useNextUp();
+  // Numbers an earlier checkout from this tab still holds come back to this one.
+  const held = readHeldCheckout();
+  const mono = { fontFamily: '"Courier New", ui-monospace, monospace' };
+  if (held && secondsLeft(held) > 0 && held.numbers.length === count) {
+    return (
+      <p className="text-sm text-[#0d0d0d]" role="status">
+        <span className="font-bold" style={mono}>{held.numbers.map(numberLabel).join(', ')}</span>{' '}
+        {count === 1 ? 'is' : 'are'} held for you.
+      </p>
+    );
+  }
+  if (nextUp == null) return null;
+  return (
+    <p className="text-sm text-[#0d0d0d]" role="status">
+      {count === 1 ? 'Your Number will be ' : 'Your Numbers start at '}
+      <span className="font-bold" style={mono}>{numberLabel(nextUp)}</span>. Checkout holds {count === 1 ? 'it' : 'them'} for you.
+    </p>
+  );
 }
 
 export function CartDrawer() {
@@ -181,6 +215,13 @@ export function CartDrawer() {
         ? 'Shirts only'
         : 'Pieces only';
 
+  // Pieces that get the next Number out (a picked one shows on its own line).
+  const unpicked = eligible.filter(i => i.customNumber == null).length;
+  // Every piece here had "+ Stay" and "only" buttons on the shop, and the
+  // buyer took "only". Shipping must still be owed, or there is nothing to offer.
+  const answeredOnShop =
+    !hasMonthly && onlyShipping > 0 && eligible.every(i => getProduct(i.shirtId)?.shelf !== 'gifts');
+
   function choose(stay: boolean) {
     track('cart_choice', { monthly: stay, count: itemCount });
     if (stay) {
@@ -243,9 +284,9 @@ export function CartDrawer() {
             <div key={item.id} className="border border-[#e8e0d4] bg-white p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-[#0d0d0d] text-sm">{item.shirtName}</p>
+                  <p className="font-semibold text-[#0d0d0d] text-sm">{lineName(item)}</p>
                   <p className="text-xs text-[#777] mt-0.5">
-                    {[item.color, item.size !== 'One size' ? item.size : null].filter(Boolean).join(' · ')}
+                    {[item.color !== item.shirtName ? item.color : null, item.size !== 'One size' ? item.size : null].filter(Boolean).join(' · ')}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -253,7 +294,7 @@ export function CartDrawer() {
                   <button
                     onClick={() => removeItem(item.id)}
                     className="w-6 h-6 flex items-center justify-center text-[#ccc] hover:text-red-500 transition-colors cursor-pointer"
-                    aria-label={`Remove ${item.shirtName}`}
+                    aria-label={`Remove ${lineName(item)}`}
                   >
                     <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
                       <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
@@ -315,8 +356,28 @@ export function CartDrawer() {
             );
           })}
 
+          {unpicked > 0 && <NumberLine count={unpicked} />}
+
+          {/* A buyer who tapped "Shirt only" on the shop already answered
+              the Stay question, so the cart does not ask it again
+              (2026-12-23): one line with a way to add it. Small gifts
+              have one Add button on the shop, so the cart still asks. */}
+          {eligible.length > 0 && answeredOnShop && (
+            <p className="text-xs text-[#777] leading-snug">
+              {onlyLabel}, no monthly.{' '}
+              <button
+                type="button"
+                onClick={() => choose(true)}
+                className="underline underline-offset-2 text-[#0d0d0d] hover:text-[#D4A843] cursor-pointer py-2"
+              >
+                Add Stay for $25 a month
+              </button>{' '}
+              and shipping is free.
+            </p>
+          )}
+
           {/* The two ways to check out, with today's price on each. */}
-          {eligible.length > 0 && (
+          {eligible.length > 0 && !answeredOnShop && (
             <div className="pt-2">
               <p className="text-xs font-bold text-[#D4A843] uppercase tracking-[0.2em] mb-2">Stay in their life?</p>
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Stay in their life?">
