@@ -5,7 +5,7 @@ import { ShirtSuccessClient } from './ShirtSuccessClient';
 
 export const metadata = {
   title: 'Order Confirmed',
-  description: 'Your shirt is on its way. Meet the child who wears your number.',
+  description: 'Your shirt is on its way. Meet the kid who wears your number.',
 };
 
 // Disable static optimization. This page reads ?session_id and polls for the

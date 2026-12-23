@@ -31,7 +31,7 @@ export default function DonateSuccess() {
 
             <p className="text-lg text-[#555] leading-relaxed mb-6">
               Your gift goes directly to the ground. To a six-acre campus in
-              Northern Uganda with a school built for 380 kids, a medical clinic
+              Northern Uganda with a school that has room for 380 kids and about 100 enrolled so far, a medical clinic
               that has treated 700+ patients, and vocational training where 60
               women are learning trades.
             </p>

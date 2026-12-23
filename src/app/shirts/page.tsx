@@ -48,7 +48,7 @@ const faqJsonLd = {
       name: 'Can I actually visit?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Yes. We have an international lodge on our campus in Northern Uganda built specifically for sponsor visits and university cohorts. Meeting your child in person is something we actively encourage.',
+        text: 'Yes. We have an international lodge on our campus in Northern Uganda built specifically for sponsor visits and university cohorts. Meeting your kid in person is something we actively encourage.',
       },
     },
   ],

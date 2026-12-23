@@ -5,7 +5,10 @@ import { useState, useEffect } from 'react';
 export function DonationSection() {
   const [isLoading, setIsLoading] = useState(false);
   const [customAmount, setCustomAmount] = useState<string>('');
-  const [isMonthly, setIsMonthly] = useState(true);
+  // One-time is the default (Kevin, 2026-12-23): with Monthly
+  // preselected, a one-time giver could start a recurring gift by
+  // accident. Monthly is one tap away.
+  const [isMonthly, setIsMonthly] = useState(false);
 
   // Reset loading state when component mounts or page becomes visible
   // This handles the case when user clicks back from Stripe Checkout
