@@ -16,6 +16,8 @@ import { db } from '@/lib/db/client';
 import { auditLog } from '@/lib/db/schema';
 import { sendEmail } from '@/lib/email';
 import { lookupNumber } from '@/lib/number-status';
+import { getDonorByEmail, getPurchasesForEmail, getViewerSponsorships } from '@/lib/db/queries';
+import { describePerson, suggestBlockedClaim, type PersonFacts } from '@/lib/blocked-claim-facts';
 
 export const NUMBER_BLOCKED_TABLE = 'number_blocked';
 const KEVIN = { email: 'Kevin@beanumber.org', name: 'Kevin' };
@@ -23,6 +25,22 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** What we have on file for one email, for the blocked-claim alert. */
+async function factsFor(email: string, n: number): Promise<PersonFacts> {
+  const [purchases, donor, rows] = await Promise.all([
+    getPurchasesForEmail(email),
+    getDonorByEmail(email),
+    getViewerSponsorships(email),
+  ]);
+  return {
+    email,
+    orders: purchases.length,
+    orderedThisNumber: purchases.some(p => p.orderNumber === n),
+    given: Number(donor?.totalLifetimeGiving || 0),
+    monthly: rows.some(r => r.status === 'Active' && Number(r.monthlyAmount || 0) > 0),
+  };
 }
 
 /**
@@ -53,6 +71,7 @@ export async function alertKevinBlockedClaim(
 
     let holders = '';
     let kid = '';
+    let facts = '';
     try {
       const l = await lookupNumber(n);
       kid = l.kidDisplayName ? ` (${l.kidDisplayName})` : '';
@@ -65,18 +84,26 @@ export async function alertKevinBlockedClaim(
             })`
         )
         .join('; ');
+      const [claimant, ...held] = await Promise.all(
+        [email, ...l.holds.filter(h => h.blocksClaim).map(h => h.email)].map(e => factsFor(e, n))
+      );
+      facts = `<p><strong>${esc(suggestBlockedClaim(claimant, held, n))}</strong></p>
+        <ul>${[claimant, ...held]
+          .map((p, i) => `<li>${esc(p.email)} (${i === 0 ? 'wants it' : 'holds it now'}): ${esc(describePerson(p, n))}</li>`)
+          .join('')}</ul>`;
     } catch {
       holders = '';
     }
 
     const result = await sendEmail({
       to: KEVIN,
-      subject: `Needs you: ${email} has the #${n} shirt, and #${n} is taken`,
+      subject: `Needs you: ${email} typed #${n}, and #${n} is taken`,
       html: `<div style="font-family: Georgia, serif; line-height: 1.6; color: #333;">
         <p><strong>${esc(email)}</strong> tried to claim <strong>#${n}${esc(kid)}</strong> and couldn&rsquo;t: it&rsquo;s held by ${
           holders || 'another email'
         }.</p>
-        <p>We told them you&rsquo;d email them. Either the other hold is a mistake (release it and tell them to claim again), or two people have the same number (one of them has the wrong shirt or typed it wrong).</p>
+        ${facts}
+        <p>We told them you&rsquo;d email them.</p>
         <p><a href="${SITE_URL}/admin/numbers?n=${n}">Open #${n}</a></p>
       </div>`,
     });

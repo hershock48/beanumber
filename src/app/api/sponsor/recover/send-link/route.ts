@@ -78,6 +78,7 @@ import { materializeHolderSponsorshipsForBuyer } from '@/lib/db/mutations';
 import { decideSecondClaim } from '@/lib/claim-guard';
 
 import { alertKevinBlockedClaim } from '@/lib/number-alerts';
+import { checkForm } from '@/lib/form-check';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.beanumber.org';
 
@@ -97,6 +98,15 @@ const schema = z.object({
   // instead of signed in and hunting for the button they already
   // pressed. Main conversion funnel (Kevin, 2026-08-02).
   intent: z.enum(['sponsor']).optional(),
+  // Bot check evidence from the sign-in page (lib/form-check).
+  check: z
+    .object({
+      token: z.string().max(200).nullish(),
+      trap: z.string().max(500).nullish(),
+      acts: z.number().nullish(),
+      webdriver: z.boolean().nullish(),
+    })
+    .optional(),
 });
 
 // In-memory throttle: one link per (lowercased email) per 20 seconds.
@@ -290,6 +300,26 @@ export async function POST(request: NextRequest) {
       parsed.data.intent === 'sponsor' ? '&intent=sponsor' : '';
     console.log(
       `[Recovery] request: email=<${email}> shirtNumber=${shirtNumber ?? 'none'}`
+    );
+
+    // Refused before any email goes out or Kevin hears about it. The
+    // page shows the message, so a real person is never left waiting.
+    const checked = checkForm(parsed.data.check);
+    if (!checked.ok) {
+      console.warn(
+        `[Recovery] BOT CHECK refused: reason=${checked.reason} email=<${email}> shirtNumber=${shirtNumber ?? 'none'}`
+      );
+      return NextResponse.json(
+        {
+          error:
+            'We couldn\u2019t send that. Refresh this page and try once more. If it happens again, email Kevin@beanumber.org and I\u2019ll sort it out.',
+        },
+        { status: 400 }
+      );
+    }
+    // Kept so a bot that gets through leaves something to go on.
+    console.log(
+      `[Recovery] bot check passed: ageMs=${checked.ageMs ?? 'n/a'} acts=${parsed.data.check?.acts ?? 'n/a'} ua=${(request.headers.get('user-agent') || '').slice(0, 160)}`
     );
 
     // Throttle before any DB work. Silent success on throttle so the
