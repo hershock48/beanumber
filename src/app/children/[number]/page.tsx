@@ -21,6 +21,7 @@ import { ReassignReveal } from './ReassignReveal';
 import { ClaimMatchCard } from './ClaimMatchCard';
 import { SponsorPortalSections } from './SponsorPortalSections';
 import { ChildDocuments } from './ChildDocuments';
+import { morePhotosNewestFirst } from '@/lib/more-photos';
 import { CampusNewsfeed } from './CampusNewsfeed';
 import {
   getRecentCampusNewsletters,
@@ -198,6 +199,9 @@ function childToAirtableFields(c: Child): AirtableChildRecord['fields'] {
     // the render code has a stable React key.
     ReportCards: attachmentsToAirtable(c.reportCardUrls, 'report-card'),
     Letters: attachmentsToAirtable(c.letterUrls, 'letter'),
+    // The kid's extra photos from the campus, newest first. Same
+    // sponsor/holder-only rule as the two lists above.
+    MorePhotos: morePhotosNewestFirst(c.photoUrls, c.profilePhotoUrl),
   };
 }
 
@@ -284,6 +288,7 @@ interface AirtableChildRecord {
     // ── Sponsor-only attachments uploaded via /admin/roster/[number].
     ReportCards?: Array<{ id: string; url: string; filename: string; size?: number; type?: string; thumbnails?: { large?: { url: string }; small?: { url: string } } }>;
     Letters?: Array<{ id: string; url: string; filename: string; size?: number; type?: string; thumbnails?: { large?: { url: string }; small?: { url: string } } }>;
+    MorePhotos?: string[];
   };
 }
 
@@ -1138,6 +1143,7 @@ const getChildByShirtNumber = cache(async function getChildByShirtNumber(shirtNu
       report_cards:
         viewerIsSponsor || viewerIsHolder ? (child.ReportCards ?? []) : [],
       letters: viewerIsSponsor || viewerIsHolder ? (child.Letters ?? []) : [],
+      more_photos: viewerIsSponsor || viewerIsHolder ? (child.MorePhotos ?? []) : [],
       needs_reassign_reveal: needsReassignReveal,
       previous_kid_name: previousKidName,
     };
@@ -2273,6 +2279,7 @@ export default async function ChildProfilePage({ params, searchParams }: ChildPa
             firstName={firstName}
             reportCards={child.report_cards ?? []}
             letters={child.letters ?? []}
+            photos={child.more_photos ?? []}
           />
 
           {/* ── Penpal box (INSIDE the ClaimGate reading column) ──

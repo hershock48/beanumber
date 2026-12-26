@@ -1,5 +1,6 @@
 /**
- * Report cards + letters for one kid, rendered on /children/[N].
+ * Photos, report cards and letters for one kid, rendered on
+ * /children/[N].
  *
  * These are the files Simon uploads through /admin/roster/[number].
  * The upload endpoint stores them on children.report_card_urls /
@@ -14,6 +15,9 @@
  * else — the Supabase Storage links are public-by-URL.
  */
 
+import Image from 'next/image';
+import { photoAddedLabel } from '@/lib/more-photos';
+
 interface Attachment {
   id: string;
   url: string;
@@ -26,6 +30,8 @@ interface ChildDocumentsProps {
   firstName: string;
   reportCards: Attachment[];
   letters: Attachment[];
+  /** The kid's extra photos from the campus, newest first. */
+  photos?: string[];
 }
 
 function formatSize(bytes?: number): string | null {
@@ -94,14 +100,56 @@ function DocumentList({
   );
 }
 
+/**
+ * The kid's extra photos, newest first. Each opens full size. The
+ * month under a photo is when the campus added it.
+ */
+function PhotoGrid({ firstName, photos }: { firstName: string; photos: string[] }) {
+  if (photos.length === 0) return null;
+  return (
+    <div className="bg-white border border-[#e8e0d4] p-5 md:p-7">
+      <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mb-4">
+        Photos of {firstName}
+      </p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        {photos.map((url, i) => {
+          const added = photoAddedLabel(url);
+          return (
+            <a
+              key={url}
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group block"
+            >
+              <div className="relative aspect-square bg-[#f5f0e8] border border-[#e8e0d4] group-hover:border-[#D4A843] transition-colors overflow-hidden">
+                <Image
+                  src={url}
+                  alt={`${firstName}, photo ${i + 1} of ${photos.length}${added ? `, added ${added}` : ''}`}
+                  fill
+                  sizes="(max-width: 640px) 50vw, 190px"
+                  className="object-cover"
+                />
+              </div>
+              {added && <p className="text-xs text-[#999] mt-1">{added}</p>}
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function ChildDocuments({
   firstName,
   reportCards,
   letters,
+  photos = [],
 }: ChildDocumentsProps) {
-  if (reportCards.length === 0 && letters.length === 0) return null;
+  if (reportCards.length === 0 && letters.length === 0 && photos.length === 0) return null;
   return (
     <div className="mt-8 md:mt-10 space-y-6 md:space-y-8">
+      <PhotoGrid firstName={firstName} photos={photos} />
       <DocumentList
         label={`${firstName}'s report cards`}
         items={reportCards}

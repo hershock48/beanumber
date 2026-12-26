@@ -19,6 +19,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { RosterKidAttachment } from '@/lib/admin/queries';
 import { compressImageIfNeeded } from '@/lib/client/compress-image';
+import { FIELD_TO_PENDING_OPTION } from '@/lib/admin/pending-draft';
+import { MAX_MORE_PHOTOS } from '@/lib/more-photos';
 import { ReassignBlock } from './ReassignBlock';
 import {
   ALL_GRADES,
@@ -94,6 +96,10 @@ export function RosterEditor({
 }) {
   const router = useRouter();
   const [fields, setFields] = useState<Fields>(initial);
+  // The main photo is the public one. The rest are the kid's extra
+  // photos, which only a sponsor or number holder sees.
+  const mainPhoto = photos.find(p => p.id === 'profile') ?? null;
+  const morePhotos = photos.filter(p => p.id !== 'profile' && p.url !== mainPhoto?.url);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -264,14 +270,16 @@ export function RosterEditor({
         </div>
       )}
 
-      {/* Photo — appears first so it anchors the editor. Both roles
-          can replace it; uploads are immediate and don't go through
-          the form save. */}
-      <PhotoUploadSection
+      {/* Main photo. Appears first so it anchors the editor. Kevin's
+          replacement goes live; Simon's waits for Kevin. Uploads are
+          immediate and don't go through the form save. */}
+      <MainPhotoSection
         shirtNumber={shirtNumber}
         firstName={firstName}
-        photos={photos}
-        onUploaded={() => router.refresh()}
+        role={role}
+        photo={mainPhoto}
+        pendingApproval={pendingFields.includes(FIELD_TO_PENDING_OPTION.profilePhotoUrl)}
+        onChanged={() => router.refresh()}
       />
 
       {/* Student of the month — one-click award for the current
@@ -472,9 +480,16 @@ export function RosterEditor({
       />
 
       <div className="pt-8 border-t border-[#e8e0d4] space-y-8">
+        <MorePhotosSection
+          shirtNumber={shirtNumber}
+          firstName={firstName}
+          photos={morePhotos}
+          onChanged={() => router.refresh()}
+        />
+
         <UploadSection
           label="Report cards"
-          helper={`Upload report cards from the campus each term. PDF, JPG, or PNG. ${firstName}'s sponsors get an email the moment you upload, and the file shows up on their page.`}
+          helper={`Upload report cards from the campus each term. PDF, JPG, or PNG. For a report card with several pages, pick all the pages at once. ${firstName}'s sponsors get one email when the upload finishes, and the files show up on their page.`}
           kind="report_card"
           shirtNumber={shirtNumber}
           existing={reportCards}
@@ -484,7 +499,7 @@ export function RosterEditor({
 
         <UploadSection
           label="Letters from the kid"
-          helper={`Upload handwritten letters from ${firstName}. PDF, JPG, or PNG of the scan/photo. Sponsors get an email the moment you upload, and the file shows up on their page.`}
+          helper={`Upload handwritten letters from ${firstName}. PDF, JPG, or PNG of the scan/photo, and you can pick several at once. Sponsors get one email when the upload finishes, and the files show up on their page.`}
           kind="letter"
           shirtNumber={shirtNumber}
           existing={letters}
@@ -496,148 +511,332 @@ export function RosterEditor({
   );
 }
 
-// ─── Photo upload (multi-attachment, 5-photo gallery) ────────────
+// ─── Sending and removing files ──────────────────────────────────
 
-const MAX_PHOTOS = 5;
+type FileKind = 'report_card' | 'letter' | 'photo' | 'main_photo';
 
-function PhotoUploadSection({
+/**
+ * Send one file to a kid's record. Big phone photos are shrunk in the
+ * browser first. `skipNotify` holds the sponsor email, so a batch can
+ * send it once at the end.
+ */
+async function sendFile(
+  shirtNumber: number,
+  kind: FileKind,
+  rawFile: File,
+  skipNotify: boolean
+): Promise<{ pending?: boolean }> {
+  const file = await compressImageIfNeeded(rawFile);
+  if (file.size > 3.7 * 1024 * 1024) {
+    throw new Error(`too large (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
+  }
+  const base64 = await fileToBase64(file);
+  const isPicture = kind === 'photo' || kind === 'main_photo';
+  const res = await fetch('/api/admin/roster/upload', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      shirtNumber,
+      kind,
+      filename: file.name,
+      contentType: file.type || (isPicture ? 'image/jpeg' : 'application/octet-stream'),
+      data: base64,
+      skipNotify,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `upload failed (${res.status})`);
+  return data;
+}
+
+/**
+ * Send several files one after another. Each one is saved before the
+ * next starts, so none replaces another, and one that fails does not
+ * stop the rest.
+ */
+async function sendFiles(
+  shirtNumber: number,
+  kind: FileKind,
+  files: File[],
+  onProgress: (n: number, total: number) => void
+): Promise<{ sent: number; failed: string[] }> {
+  const failed: string[] = [];
+  let sent = 0;
+  for (let i = 0; i < files.length; i++) {
+    onProgress(i + 1, files.length);
+    try {
+      await sendFile(shirtNumber, kind, files[i], true);
+      sent++;
+    } catch (err) {
+      failed.push(`${files[i].name}: ${err instanceof Error ? err.message : 'failed'}`);
+    }
+  }
+  return { sent, failed };
+}
+
+/** Take one file off a kid's record, matched by its whole address. */
+async function removeFile(shirtNumber: number, kind: FileKind, url: string): Promise<void> {
+  const res = await fetch('/api/admin/roster/photo-delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shirtNumber, kind, url }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `Remove failed: ${res.status}`);
+}
+
+function isImageFile(att: RosterKidAttachment): boolean {
+  if (att.type?.startsWith('image/')) return true;
+  return /\.(png|jpe?g|gif|webp)$/i.test(att.filename || att.url);
+}
+
+// ─── Main photo (the one the public sees) ────────────────────────
+
+function MainPhotoSection({
   shirtNumber,
   firstName,
-  photos,
-  onUploaded,
+  role,
+  photo,
+  pendingApproval,
+  onChanged,
 }: {
   shirtNumber: number;
   firstName: string;
-  photos: RosterKidAttachment[];
-  onUploaded: () => void;
+  role: 'admin' | 'simon';
+  photo: RosterKidAttachment | null;
+  /** A main photo from the campus is waiting for Kevin. */
+  pendingApproval: boolean;
+  onChanged: () => void;
 }) {
-  const [uploading, setUploading] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const atCapacity = photos.length >= MAX_PHOTOS;
+  const name = firstName || 'this kid';
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const rawFile = e.target.files?.[0];
+    e.target.value = '';
     if (!rawFile) return;
     setError(null);
     setStatus(null);
-    if (atCapacity) {
-      setError(
-        `${firstName} already has ${MAX_PHOTOS} photos. Remove one before adding another.`
-      );
-      e.target.value = '';
-      return;
-    }
-    setUploading(true);
+    setBusy(true);
     try {
-      const file = await compressImageIfNeeded(rawFile);
-      const base64 = await fileToBase64(file);
-      const res = await fetch('/api/admin/roster/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          shirtNumber,
-          kind: 'photo',
-          filename: file.name,
-          contentType: file.type || 'image/jpeg',
-          data: base64,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || `Upload failed: ${res.status}`);
-      setStatus('Photo added.');
-      onUploaded();
+      const data = await sendFile(shirtNumber, 'main_photo', rawFile, true);
+      setStatus(
+        data.pending
+          ? `Sent to Kevin. The page keeps the photo it has now until he approves the new one.`
+          : 'Main photo updated.'
+      );
+      onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
-      setUploading(false);
-      e.target.value = '';
+      setBusy(false);
     }
   }
 
-  async function deletePhoto(attachmentId: string) {
-    if (deletingId) return;
-    if (!confirm('Remove this photo?')) return;
-    setDeletingId(attachmentId);
-    setStatus(null);
+  async function remove() {
+    if (!photo || busy) return;
+    if (!confirm(`Remove the main photo? ${name}'s page shows no photo until you add a new one.`)) return;
     setError(null);
+    setStatus(null);
+    setBusy(true);
     try {
-      const res = await fetch('/api/admin/roster/photo-delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ shirtNumber, attachmentId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || `Delete failed: ${res.status}`);
-      setStatus('Photo removed.');
-      onUploaded();
+      await removeFile(shirtNumber, 'main_photo', photo.url);
+      setStatus('Main photo removed.');
+      onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed.');
+      setError(err instanceof Error ? err.message : 'Remove failed.');
     } finally {
-      setDeletingId(null);
+      setBusy(false);
     }
   }
 
   return (
     <div>
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mb-1">
+        Main photo
+      </p>
+      <p className="text-xs text-[#888] mb-3 leading-relaxed">
+        The one photo everyone sees on {name}&rsquo;s page. JPG or PNG, any
+        size.{' '}
+        {role === 'simon'
+          ? 'A new one goes to Kevin to approve first. More photos go in Photos, at the bottom of this page.'
+          : 'More photos go in Photos, at the bottom of this page.'}
+      </p>
+
+      {photo && (
+        <div className="w-28 bg-[#f5f0e8] border border-[#e8e0d4] aspect-[4/5] mb-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo.thumbnailUrl || photo.url} alt="" className="w-full h-full object-cover" />
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <label
+          className={`inline-flex items-center justify-center font-bold text-xs uppercase tracking-wider px-5 py-3 transition-colors bg-white border border-[#e8e0d4] text-[#0d0d0d] ${
+            busy ? 'opacity-60 cursor-wait' : 'hover:border-[#D4A843] cursor-pointer'
+          }`}
+        >
+          <input
+            type="file"
+            className="sr-only"
+            accept="image/*"
+            onChange={onFile}
+            disabled={busy}
+          />
+          {busy ? 'Working…' : photo ? 'Replace main photo' : 'Upload main photo'}
+        </label>
+        {role === 'admin' && photo && (
+          <button
+            type="button"
+            onClick={remove}
+            disabled={busy}
+            className="text-xs font-bold uppercase tracking-wider text-red-700 hover:underline px-2 py-3 disabled:opacity-60"
+          >
+            Remove
+          </button>
+        )}
+      </div>
+      {pendingApproval && !status && (
+        <p className="mt-2 text-sm text-[#888]">
+          A new main photo is waiting for Kevin to approve.
+        </p>
+      )}
+      {status && <p className="mt-2 text-sm text-[#888]">{status}</p>}
+      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+// ─── More photos (sponsor and number holder only) ────────────────
+
+function MorePhotosSection({
+  shirtNumber,
+  firstName,
+  photos,
+  onChanged,
+}: {
+  shirtNumber: number;
+  firstName: string;
+  photos: RosterKidAttachment[];
+  onChanged: () => void;
+}) {
+  const [progress, setProgress] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const name = firstName || 'this kid';
+  const room = Math.max(0, MAX_MORE_PHOTOS - photos.length);
+  const busy = progress !== null || removing !== null;
+
+  async function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (picked.length === 0) return;
+    setError(null);
+    setStatus(null);
+    const files = picked.slice(0, room);
+    const leftOut = picked.length - files.length;
+    try {
+      const result = await sendFiles(shirtNumber, 'photo', files, (n, total) =>
+        setProgress(total === 1 ? 'Adding photo…' : `Adding photo ${n} of ${total}…`)
+      );
+      const parts: string[] = [];
+      if (result.sent > 0) {
+        parts.push(`${result.sent} photo${result.sent === 1 ? '' : 's'} added.`);
+      }
+      if (leftOut > 0) {
+        parts.push(
+          `${leftOut} left out: ${name} can have ${MAX_MORE_PHOTOS} photos. Remove some to add more.`
+        );
+      }
+      setStatus(parts.join(' ') || null);
+      if (result.failed.length > 0) {
+        setError(`${result.failed.length} did not go up. ${result.failed.join('; ')}`);
+      }
+      if (result.sent > 0) onChanged();
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  async function remove(url: string) {
+    if (busy) return;
+    if (!confirm(`Remove this photo from ${name}'s page?`)) return;
+    setError(null);
+    setStatus(null);
+    setRemoving(url);
+    try {
+      await removeFile(shirtNumber, 'photo', url);
+      setStatus('Photo removed.');
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Remove failed.');
+    } finally {
+      setRemoving(null);
+    }
+  }
+
+  return (
+    <div id="photos" className="scroll-mt-24">
+      <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A843] mb-1">
         Photos
       </p>
       <p className="text-xs text-[#888] mb-3 leading-relaxed">
-        Up to {MAX_PHOTOS} photos of {firstName || 'this kid'}. JPG or PNG,
-        any size — big phone photos get shrunk in your browser before
-        upload. Sponsors see them as a carousel on the public profile.
+        More photos of {name} from the campus. Pick as many as you want at
+        once. Only {name}&rsquo;s sponsor and the person holding the number
+        see them, on {name}&rsquo;s page, and they go up right away. Add
+        them before a report card or letter, so they are already there when
+        the sponsor&rsquo;s email arrives.
       </p>
 
-      {photos.length > 0 && (
+      {photos.length > 0 ? (
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 mb-3">
           {photos.map(p => (
-            <div key={p.id} className="relative bg-[#f5f0e8] border border-[#e8e0d4] aspect-[4/5]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={p.thumbnailUrl || p.url}
-                alt=""
-                className="w-full h-full object-cover"
-              />
+            <div key={p.url} className="relative bg-[#f5f0e8] border border-[#e8e0d4] aspect-square">
+              <a href={p.url} target="_blank" rel="noopener" className="block w-full h-full">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.url} alt="" loading="lazy" className="w-full h-full object-cover" />
+              </a>
               <button
                 type="button"
-                onClick={() => deletePhoto(p.id)}
-                disabled={!!deletingId || uploading}
-                className="absolute top-1 right-1 inline-flex items-center justify-center w-6 h-6 bg-white/95 text-red-700 hover:bg-red-50 border border-red-200 text-sm leading-none disabled:opacity-50"
+                onClick={() => remove(p.url)}
+                disabled={busy}
+                className="absolute top-1 right-1 inline-flex items-center justify-center w-7 h-7 bg-white/95 text-red-700 hover:bg-red-50 border border-red-200 text-sm leading-none disabled:opacity-60"
+                aria-label="Remove this photo"
                 title="Remove this photo"
               >
-                {deletingId === p.id ? '…' : '×'}
+                {removing === p.url ? '…' : '×'}
               </button>
             </div>
           ))}
         </div>
+      ) : (
+        <p className="text-xs text-[#aaa] italic mb-3">None yet.</p>
       )}
 
       <label
         className={`inline-flex items-center justify-center font-bold text-xs uppercase tracking-wider px-5 py-3 transition-colors ${
-          atCapacity
+          room === 0
             ? 'bg-[#f5f0e8] border border-[#e8e0d4] text-[#aaa] cursor-not-allowed'
-            : 'bg-white border border-[#e8e0d4] text-[#0d0d0d] hover:border-[#D4A843] cursor-pointer'
+            : busy
+              ? 'bg-white border border-[#e8e0d4] text-[#0d0d0d] opacity-60 cursor-wait'
+              : 'bg-white border border-[#e8e0d4] text-[#0d0d0d] hover:border-[#D4A843] cursor-pointer'
         }`}
       >
         <input
           type="file"
           className="sr-only"
           accept="image/*"
-          onChange={onFile}
-          disabled={uploading || atCapacity}
+          multiple
+          onChange={onFiles}
+          disabled={busy || room === 0}
         />
-        {uploading
-          ? 'Uploading…'
-          : atCapacity
-            ? `Max ${MAX_PHOTOS} reached — remove one to add another`
-            : photos.length === 0
-              ? 'Upload first photo'
-              : 'Add another photo'}
+        {progress ?? (room === 0 ? `${MAX_MORE_PHOTOS} reached. Remove one to add more` : 'Add photos')}
       </label>
       <p className="text-xs text-[#aaa] mt-1">
-        {photos.length} of {MAX_PHOTOS} photos
+        {photos.length} of {MAX_MORE_PHOTOS} photos
       </p>
       {status && <p className="mt-2 text-sm text-[#888]">{status}</p>}
       {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
@@ -738,52 +937,71 @@ function UploadSection({
   deadline?: Date;
   onUploaded: () => void;
 }) {
-  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const busy = progress !== null || removing !== null;
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const rawFile = e.target.files?.[0];
-    if (!rawFile) return;
+  async function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
     setError(null);
     setStatus(null);
-
-    setUploading(true);
     try {
-      // Auto-compress photos. PDFs (report cards) pass through
-      // untouched — compressImageIfNeeded is a no-op for non-images.
-      const file = await compressImageIfNeeded(rawFile);
-      // Server still enforces a hard cap; this surfaces the error
-      // nicely if a non-image PDF is somehow over 3.7 MB.
-      if (file.size > 3.7 * 1024 * 1024) {
-        throw new Error(
-          `File too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Try a different file.`
-        );
+      // Photos are shrunk in the browser first. PDFs pass through
+      // untouched, and the server still refuses one over its cap.
+      const result = await sendFiles(shirtNumber, kind, files, (n, total) =>
+        setProgress(total === 1 ? 'Uploading…' : `Uploading ${n} of ${total}…`)
+      );
+      if (result.sent > 0) {
+        // One email for the whole batch, once every file is up. A
+        // two-page report card used to send two emails.
+        setProgress('Emailing sponsors…');
+        let emailed: string;
+        try {
+          const res = await fetch('/api/admin/roster/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shirtNumber, kind, notifyOnly: true }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data?.error || `status ${res.status}`);
+          const n = data.notify?.sent || 0;
+          emailed =
+            n === 0 ? 'No sponsor to email yet.' : `Emailed ${n} sponsor${n === 1 ? '' : 's'}.`;
+          if (data.notify?.failed) {
+            emailed += ` ${data.notify.failed} email${data.notify.failed === 1 ? '' : 's'} did not send.`;
+          }
+        } catch (err) {
+          emailed = `The sponsor email did not send (${err instanceof Error ? err.message : 'failed'}). Tell Kevin.`;
+        }
+        setStatus(`${result.sent} file${result.sent === 1 ? '' : 's'} uploaded. ${emailed}`);
       }
-      const base64 = await fileToBase64(file);
-      const res = await fetch('/api/admin/roster/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          shirtNumber,
-          kind,
-          filename: file.name,
-          contentType: file.type || 'application/octet-stream',
-          data: base64,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || `Upload failed: ${res.status}`);
-      const notice = data.notify?.skipped
-        ? 'Uploaded.'
-        : `Uploaded. Notified ${data.notify?.sent || 0} sponsor${data.notify?.sent === 1 ? '' : 's'}.`;
-      setStatus(notice);
+      if (result.failed.length > 0) {
+        setError(`${result.failed.length} did not go up. ${result.failed.join('; ')}`);
+      }
+      if (result.sent > 0) onUploaded();
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  async function remove(att: RosterKidAttachment) {
+    if (busy) return;
+    if (!confirm(`Remove ${att.filename} from the kid's page?`)) return;
+    setError(null);
+    setStatus(null);
+    setRemoving(att.url);
+    try {
+      await removeFile(shirtNumber, kind, att.url);
+      setStatus('Removed.');
       onUploaded();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed.');
+      setError(err instanceof Error ? err.message : 'Remove failed.');
     } finally {
-      setUploading(false);
-      e.target.value = '';
+      setRemoving(null);
     }
   }
 
@@ -811,13 +1029,14 @@ function UploadSection({
                 href={att.url}
                 target="_blank"
                 rel="noopener"
-                className="flex items-center gap-3 truncate text-[#0d0d0d] hover:text-[#D4A843]"
+                className="flex items-center gap-3 min-w-0 truncate text-[#0d0d0d] hover:text-[#D4A843]"
               >
-                {att.thumbnailUrl ? (
+                {isImageFile(att) ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
-                    src={att.thumbnailUrl}
+                    src={att.thumbnailUrl || att.url}
                     alt=""
+                    loading="lazy"
                     className="w-10 h-10 object-cover bg-[#f5f0e8] flex-shrink-0"
                   />
                 ) : (
@@ -827,11 +1046,23 @@ function UploadSection({
                 )}
                 <span className="truncate">{att.filename}</span>
               </a>
-              {typeof att.size === 'number' && (
-                <span className="text-xs text-[#aaa] tabular-nums ml-3 flex-shrink-0">
-                  {(att.size / 1024).toFixed(0)} KB
-                </span>
-              )}
+              <span className="flex items-center gap-2 ml-3 flex-shrink-0">
+                {typeof att.size === 'number' && (
+                  <span className="text-xs text-[#aaa] tabular-nums">
+                    {(att.size / 1024).toFixed(0)} KB
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => remove(att)}
+                  disabled={busy}
+                  className="inline-flex items-center justify-center w-7 h-7 text-red-700 hover:bg-red-50 border border-red-200 text-sm leading-none disabled:opacity-60"
+                  aria-label={`Remove ${att.filename}`}
+                  title="Remove this file"
+                >
+                  {removing === att.url ? '…' : '×'}
+                </button>
+              </span>
             </li>
           ))}
         </ul>
@@ -840,15 +1071,20 @@ function UploadSection({
       )}
 
       {/* Upload button */}
-      <label className="inline-flex items-center justify-center bg-white border border-[#e8e0d4] text-[#0d0d0d] font-bold text-xs uppercase tracking-wider px-5 py-3 hover:border-[#D4A843] cursor-pointer transition-colors">
+      <label
+        className={`inline-flex items-center justify-center bg-white border border-[#e8e0d4] text-[#0d0d0d] font-bold text-xs uppercase tracking-wider px-5 py-3 transition-colors ${
+          busy ? 'opacity-60 cursor-wait' : 'hover:border-[#D4A843] cursor-pointer'
+        }`}
+      >
         <input
           type="file"
           className="sr-only"
           accept="image/*,application/pdf"
-          onChange={onFile}
-          disabled={uploading}
+          multiple
+          onChange={onFiles}
+          disabled={busy}
         />
-        {uploading ? 'Uploading…' : 'Upload new'}
+        {progress ?? 'Upload new'}
       </label>
 
       {status && <p className="mt-2 text-sm text-[#888]">{status}</p>}

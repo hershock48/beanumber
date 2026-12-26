@@ -25,6 +25,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
+import { morePhotosNewestFirst } from '@/lib/more-photos';
 import {
   createSuccessResponse,
   withErrorHandling,
@@ -295,7 +296,12 @@ async function handler(
     // canonical row's own number is a different shirt entirely.
     shirtNumber,
     photoUrl: child.profilePhotoUrl ?? null,
-    photoUrls: (child.photoUrls as string[] | null) ?? [],
+    // The kid's extra photos are for the sponsor and the number
+    // holder only, the same rule as the kid's page.
+    photoUrls:
+      roleForKid === 'monthly' || roleForKid === 'holder'
+        ? morePhotosNewestFirst(child.photoUrls, child.profilePhotoUrl)
+        : [],
     ageYears,
     gradeLabel,
     intro: introFor(identity.firstName, child.loves ?? null),

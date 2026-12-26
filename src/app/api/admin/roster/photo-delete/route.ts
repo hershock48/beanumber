@@ -1,17 +1,28 @@
 /**
  * POST /api/admin/roster/photo-delete
- *   Body: { shirtNumber: number, photoUrl: string }
+ *   Body: {
+ *     shirtNumber: number,
+ *     url: string,
+ *     kind?: 'photo' | 'main_photo' | 'report_card' | 'letter',
+ *   }
  *
- * Removes one photo from a kid. The URL is matched against
- * profilePhotoUrl + every entry in photoUrls. If it's the primary
- * profile photo and there are extras, the next one in photoUrls is
- * promoted. If photos remain in the array, the primary stays as-is.
+ * Takes one file off a kid's record: an extra photo (the default),
+ * the main photo, a report card or a letter. The file is matched by
+ * its whole address.
  *
- * Body still accepts `attachmentId` for client compat — it's treated
- * as a URL substring match against the stored URLs.
+ * Until 2026-12-26 this matched on a piece of the address. Every
+ * photo sits in a folder named `profile-photos`, so removing the main
+ * photo (sent as "profile") removed every photo the kid had, and
+ * removing any other photo (sent as "photo-0") found nothing.
  *
- * Auth: cookie or X-Admin-Token. Both Kevin and Simon can delete a
- * single photo (low-risk relative to deleting a kid).
+ * Who may remove what is in mayRemove(): Kevin anything; Simon the
+ * files only a sponsor or number holder sees, so he can fix a wrong
+ * upload; the main photo stays Kevin's.
+ *
+ * The file itself stays in storage and the change is in the audit
+ * log, so a removal can be put back.
+ *
+ * Auth: cookie or X-Admin-Token.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -21,38 +32,49 @@ import { db } from '@/lib/db/client';
 import { children } from '@/lib/db/schema';
 import { audit } from '@/lib/db/mutations';
 import { eq } from 'drizzle-orm';
+import { mayRemove, withoutFile, withoutPhoto } from '@/lib/more-photos';
+
+type RemoveKind = 'photo' | 'main_photo' | 'report_card' | 'letter';
+const KINDS: RemoveKind[] = ['photo', 'main_photo', 'report_card', 'letter'];
 
 export async function POST(request: NextRequest) {
   if (!verifyAdminToken(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  // Admin only — Simon should not be able to delete a public photo.
-  // If he wants a swap, he uploads (which goes through pending) and
-  // Kevin approves the replacement.
-  const role = await getAdminRole();
-  if (role !== 'admin') {
-    return NextResponse.json(
-      { error: 'Admin role required' },
-      { status: 403 }
-    );
-  }
 
-  let body: { shirtNumber?: number; photoUrl?: string; attachmentId?: string };
+  let body: { shirtNumber?: number; url?: string; photoUrl?: string; kind?: RemoveKind };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
   const shirtNumber = body.shirtNumber;
-  // Accept either photoUrl (new) or attachmentId (old caller). Both
-  // are matched as substrings against the stored URLs since the
-  // editor's `id` is now derived from the URL.
-  const target = (body.photoUrl || body.attachmentId || '').trim();
+  const kind: RemoveKind = body.kind ?? 'photo';
+  const target = (body.url || body.photoUrl || '').trim();
   if (typeof shirtNumber !== 'number' || !Number.isInteger(shirtNumber)) {
     return NextResponse.json({ error: 'shirtNumber required' }, { status: 400 });
   }
+  if (!KINDS.includes(kind)) {
+    return NextResponse.json(
+      { error: 'kind must be photo, main_photo, report_card, or letter' },
+      { status: 400 }
+    );
+  }
   if (!target) {
-    return NextResponse.json({ error: 'photoUrl or attachmentId required' }, { status: 400 });
+    return NextResponse.json({ error: 'url required' }, { status: 400 });
+  }
+
+  const role = await getAdminRole();
+  if (!mayRemove(role, kind)) {
+    return NextResponse.json(
+      {
+        error:
+          kind === 'main_photo'
+            ? 'Only Kevin can remove the main photo.'
+            : 'Admin role required',
+      },
+      { status: 403 }
+    );
   }
 
   try {
@@ -70,33 +92,37 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const photos = (kid.photoUrls || []) as string[];
-    const primary = kid.profilePhotoUrl || null;
+    const patch: Record<string, unknown> = { updatedAt: new Date() };
+    let removed = false;
+    if (kind === 'photo') {
+      const result = withoutPhoto(kid.photoUrls, target);
+      removed = result.removed;
+      patch.photoUrls = result.next;
+    } else if (kind === 'main_photo') {
+      removed = !!kid.profilePhotoUrl && kid.profilePhotoUrl === target;
+      // The page shows no photo until a new main photo is added. None
+      // of the extra photos is moved up: only a sponsor or number
+      // holder sees those, and the main photo is public.
+      patch.profilePhotoUrl = null;
+    } else if (kind === 'report_card') {
+      const result = withoutFile(kid.reportCardUrls, target);
+      removed = result.removed;
+      patch.reportCardUrls = result.next;
+    } else {
+      const result = withoutFile(kid.letterUrls, target);
+      removed = result.removed;
+      patch.letterUrls = result.next;
+    }
 
-    const matchesPrimary = primary && (primary === target || primary.includes(target));
-    const photosFiltered = photos.filter(u => !(u === target || u.includes(target)));
-    const removedFromArray = photosFiltered.length !== photos.length;
-
-    if (!matchesPrimary && !removedFromArray) {
+    if (!removed) {
       return NextResponse.json(
-        { error: "That photo isn't on this kid (already deleted?)." },
+        { error: "That file isn't on this kid (already removed?)." },
         { status: 404 }
       );
     }
 
-    const patch: Record<string, unknown> = {
-      photoUrls: photosFiltered,
-      updatedAt: new Date(),
-    };
-    if (matchesPrimary) {
-      // Promote the next available photo to primary, or null out if
-      // none remain.
-      patch.profilePhotoUrl = photosFiltered[0] ?? null;
-    }
-
     await db.update(children).set(patch).where(eq(children.id, kid.id));
 
-    const role = await getAdminRole();
     await audit({
       table: 'children',
       recordId: kid.id,
@@ -107,10 +133,7 @@ export async function POST(request: NextRequest) {
       after: { ...(kid as unknown as Record<string, unknown>), ...patch },
     });
 
-    return NextResponse.json({
-      ok: true,
-      remaining: photosFiltered.length + (matchesPrimary ? 0 : primary ? 1 : 0),
-    });
+    return NextResponse.json({ ok: true, kind });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Unexpected error' },
