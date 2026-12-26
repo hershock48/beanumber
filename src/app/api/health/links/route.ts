@@ -2,10 +2,9 @@
  * Health Check Links API
  * Checks all site links for broken routes
  *
- * Can be called:
- * - Manually for debugging
- * - As part of CI/CD pipeline
- * - Via cron for monitoring
+ * Admins only. It makes the server fetch pages, so it never takes the
+ * address to fetch from the caller: it checks this site and nothing
+ * else.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -15,23 +14,25 @@ import {
   withErrorHandling,
 } from '@/lib/errors';
 import { checkLinksTool } from '@/lib/tools';
+import { verifyAdminToken } from '@/lib/auth';
 
 async function handler(request: NextRequest): Promise<NextResponse> {
   const method = 'GET';
   const path = '/api/health/links';
 
+  if (!verifyAdminToken(request)) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
+
   logger.apiRequest(method, path);
 
-  // Get optional parameters from query string
   const { searchParams } = new URL(request.url);
-  const baseUrl = searchParams.get('baseUrl') || undefined;
   const includeApi = searchParams.get('includeApi') === 'true';
   const timeoutParam = searchParams.get('timeout');
   const timeout = timeoutParam ? parseInt(timeoutParam, 10) : undefined;
 
   // Use the WAT tool to check links
   const result = await checkLinksTool({
-    baseUrl,
     includeApi,
     timeout,
   });

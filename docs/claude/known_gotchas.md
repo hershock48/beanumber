@@ -205,7 +205,7 @@ Related to the cart bug above but broader. Under current code, the webhook delib
 
 ### Newsletter "May 2026 Recap" had non-sponsor variant delivered to actual sponsors
 
-Reported by Sam Lynn (sbanfield2015@gmail.com) and Amanda Sobel Woods on 2026-06-07. Send was 2026-05-30 17:15 UTC; their Sponsorship records existed by then. Segmenter (`findAllSponsorsForNewsletter` in `src/lib/airtable.ts:977`) uses `OR(AuthStatus="Active", Status="Active")` against the Sponsorships table, which should have matched them. Root cause undetermined as of 2026-06-07 — possible: (a) timing race with rollups, (b) case sensitivity in the email dedup against the non-sponsor list, (c) something else. **Do not "fix" the segmenter without first instrumenting a send and confirming the actual exclusion path for a known-good sponsor.**
+Reported by Sam Lynn and Amanda Sobel Woods on 2026-06-07. Send was 2026-05-30 17:15 UTC; their Sponsorship records existed by then. Segmenter (`findAllSponsorsForNewsletter` in `src/lib/airtable.ts:977`) uses `OR(AuthStatus="Active", Status="Active")` against the Sponsorships table, which should have matched them. Root cause undetermined as of 2026-06-07 — possible: (a) timing race with rollups, (b) case sensitivity in the email dedup against the non-sponsor list, (c) something else. **Do not "fix" the segmenter without first instrumenting a send and confirming the actual exclusion path for a known-good sponsor.**
 
 ### Amanda Sobel Woods sponsorship was linked to wrong cycle record
 

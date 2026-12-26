@@ -14,6 +14,7 @@ import { logger } from '../../logger';
 import { ValidationResult, success, failure } from '../../validation';
 import { sendRecurringDonationThankYouEmail, EmailSendResult } from '../../email';
 import { recordDonation, upsertDonorByEmail } from '../../db/mutations';
+import { todayInMichigan } from '../../admin/format-day';
 import {
   getChildByRecordId,
   getDonorByEmail,
@@ -224,7 +225,9 @@ async function recordRecurringDonation(data: ProcessRecurringPaymentInput): Prom
     donorEmailAtDonation: data.email,
     donationNote: note,
     designatedToChildIds: sponsorship?.childId ? [sponsorship.childId] : [],
-    donationDate: data.paymentDate.slice(0, 10),
+    // The Michigan day the charge was made, so a renewal on the evening
+    // of December 31 stays in that year.
+    donationDate: todayInMichigan(new Date(data.paymentDate)),
   });
 
   return donation.id;

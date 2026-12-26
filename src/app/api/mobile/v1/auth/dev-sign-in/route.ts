@@ -6,14 +6,15 @@
  * expo-apple-authentication module.
  *
  * Gate: only responds when `MOBILE_DEV_AUTH === '1'` is set on the
- * server. Any other env value → 404, as if the route doesn't exist.
+ * server AND the server is not the live site. Anything else → 404, as
+ * if the route doesn't exist.
  *
  * Body: `{ email: string }` — the email to sign in as. Looks up or
  * creates a mobile_users row for that email, mints a JWT, and returns
  * the same shape as /auth/apple / /auth/google.
  *
- * Removing the env var (or setting it to anything other than '1')
- * cleanly disables the back door before App Store submission.
+ * It hands out a session with no password, so it never answers in
+ * production, whatever the env var says.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -26,7 +27,10 @@ const schema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  if (process.env.MOBILE_DEV_AUTH !== '1') {
+  // Never on the live site, whatever the switch says. This route hands
+  // out a session with no password, so it exists for local and preview
+  // test drives only.
+  if (process.env.MOBILE_DEV_AUTH !== '1' || process.env.VERCEL_ENV === 'production') {
     // Pretend the route doesn't exist. Never respond with details
     // that hint the endpoint is real but disabled.
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -44,18 +48,13 @@ export async function POST(request: NextRequest) {
   const email = parsed.data.email.toLowerCase().trim();
 
   // Allowlist gate. MOBILE_DEV_AUTH_EMAILS is a comma-separated list
-  // of emails permitted to use the bypass. While the flag is on in
-  // production for Expo Go test drives, this keeps the door from
-  // being an any-account backdoor: without the allowlist, anyone who
-  // found the endpoint could mint a session for any sponsor's email.
-  // The founder's email is always allowed (so a mis-set env var can't
-  // lock Kevin out of his own test drive); beyond that, unset/empty →
-  // nobody gets in (fail closed, same 404 as disabled).
+  // of emails permitted to use the bypass, so that a test server with
+  // real data behind it is not an any-account back door.
+  // Unset or empty: only the blank test accounts below get in.
   const allowed = (process.env.MOBILE_DEV_AUTH_EMAILS || '')
     .split(',')
     .map(e => e.trim().toLowerCase())
     .filter(Boolean);
-  allowed.push('kevin@beanumber.org');
   // dev-*@beanumber.org — the blank test accounts the sign-in
   // screen's "blank account" button mints (date-stamped, e.g.
   // dev-20260721@). Own-domain only, so this can never resolve to a
