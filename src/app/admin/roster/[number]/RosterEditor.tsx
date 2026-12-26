@@ -137,13 +137,8 @@ export function RosterEditor({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Save failed: ${res.status}`);
-      // Different status message by role so Simon understands his
-      // structured-field edits aren&rsquo;t live yet &mdash; they&rsquo;re queued for
-      // Kevin&rsquo;s review. Without this, Simon would think his changes
-      // went out to sponsors immediately.
-      setStatus(role === 'simon'
-        ? 'Saved. Your edits are queued for Kevin to review.'
-        : 'Saved.');
+      // Both logins save straight to the kid's page.
+      setStatus(role === 'simon' ? 'Saved. It is on the page now.' : 'Saved.');
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed.');
@@ -470,8 +465,8 @@ export function RosterEditor({
         departureRequestedNote={departureRequestedNote}
       />
 
-      {/* Delete control — bottom of form. Two-step flow: Simon
-          requests, Kevin approves. Admin can also delete directly. */}
+      {/* Delete control, bottom of form. Either login deletes; the
+          server refuses any kid whose number is in use. */}
       <DeleteSection
         shirtNumber={shirtNumber}
         firstName={firstName}
@@ -489,7 +484,7 @@ export function RosterEditor({
 
         <UploadSection
           label="Report cards"
-          helper={`Upload report cards from the campus each term. PDF, JPG, or PNG. For a report card with several pages, pick all the pages at once. ${firstName}'s sponsors get one email when the upload finishes, and the files show up on their page.`}
+          helper={`Upload report cards from the campus each term. PDF, JPG, or PNG. For a report card with several pages, pick all the pages at once. ${firstName}'s sponsors get one email, sent with the first page, and the files show up on their page.`}
           kind="report_card"
           shirtNumber={shirtNumber}
           existing={reportCards}
@@ -499,7 +494,7 @@ export function RosterEditor({
 
         <UploadSection
           label="Letters from the kid"
-          helper={`Upload handwritten letters from ${firstName}. PDF, JPG, or PNG of the scan/photo, and you can pick several at once. Sponsors get one email when the upload finishes, and the files show up on their page.`}
+          helper={`Upload handwritten letters from ${firstName}. PDF, JPG, or PNG of the scan/photo, and you can pick several at once. Sponsors get one email, sent with the first file, and the files show up on their page.`}
           kind="letter"
           shirtNumber={shirtNumber}
           existing={letters}
@@ -515,36 +510,66 @@ export function RosterEditor({
 
 type FileKind = 'report_card' | 'letter' | 'photo' | 'main_photo';
 
+type NotifyInfo = { sent?: number; failed?: number; already?: boolean; skipped?: boolean };
+
+// Vercel refuses a request body over 4.5 MB, and a file grows by a
+// third when it is sent as text. 3.1 MB of file is the most that fits.
+const MAX_UPLOAD_BYTES = 3.1 * 1024 * 1024;
+// A slow connection gets three minutes for one file before it is
+// called off, so the screen never sits on "Uploading…" for good.
+const UPLOAD_TIMEOUT_MS = 180_000;
+
 /**
- * Send one file to a kid's record. Big phone photos are shrunk in the
- * browser first. `skipNotify` holds the sponsor email, so a batch can
- * send it once at the end.
+ * Send one file to a kid's record. Phone pictures are shrunk in the
+ * browser first. The server decides about the sponsor email: it sends
+ * one per kid in twelve hours, with the first report card or letter
+ * file, and never for a photo.
  */
 async function sendFile(
   shirtNumber: number,
   kind: FileKind,
-  rawFile: File,
-  skipNotify: boolean
-): Promise<{ pending?: boolean }> {
+  rawFile: File
+): Promise<{ notify?: NotifyInfo }> {
   const file = await compressImageIfNeeded(rawFile);
-  if (file.size > 3.7 * 1024 * 1024) {
-    throw new Error(`too large (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
+  if (file.size > MAX_UPLOAD_BYTES) {
+    const mb = (file.size / 1024 / 1024).toFixed(1);
+    throw new Error(
+      file.type.startsWith('image/')
+        ? `too big (${mb} MB). Send it as a JPG or PNG.`
+        : `too big (${mb} MB, the most is 3 MB). Send a photo of each page instead.`
+    );
   }
   const base64 = await fileToBase64(file);
   const isPicture = kind === 'photo' || kind === 'main_photo';
-  const res = await fetch('/api/admin/roster/upload', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      shirtNumber,
-      kind,
-      filename: file.name,
-      contentType: file.type || (isPicture ? 'image/jpeg' : 'application/octet-stream'),
-      data: base64,
-      skipNotify,
-    }),
-  });
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), UPLOAD_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch('/api/admin/roster/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        shirtNumber,
+        kind,
+        filename: file.name,
+        contentType: file.type || (isPicture ? 'image/jpeg' : 'application/octet-stream'),
+        data: base64,
+      }),
+      signal: stop.signal,
+    });
+  } catch {
+    throw new Error(
+      stop.signal.aborted
+        ? 'the connection was too slow. Try this one again.'
+        : 'the connection dropped. Try this one again.'
+    );
+  } finally {
+    clearTimeout(timer);
+  }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 413) {
+    throw new Error('too big to upload. Send a photo of each page instead.');
+  }
   if (!res.ok) throw new Error(data?.error || `upload failed (${res.status})`);
   return data;
 }
@@ -552,26 +577,33 @@ async function sendFile(
 /**
  * Send several files one after another. Each one is saved before the
  * next starts, so none replaces another, and one that fails does not
- * stop the rest.
+ * stop the rest. Also reports what the server did about the sponsor
+ * email across the batch.
  */
 async function sendFiles(
   shirtNumber: number,
   kind: FileKind,
   files: File[],
   onProgress: (n: number, total: number) => void
-): Promise<{ sent: number; failed: string[] }> {
+): Promise<{ sent: number; failed: string[]; emailed: number; emailFailed: number; already: boolean }> {
   const failed: string[] = [];
   let sent = 0;
+  let emailed = 0;
+  let emailFailed = 0;
+  let already = false;
   for (let i = 0; i < files.length; i++) {
     onProgress(i + 1, files.length);
     try {
-      await sendFile(shirtNumber, kind, files[i], true);
+      const data = await sendFile(shirtNumber, kind, files[i]);
       sent++;
+      emailed += data.notify?.sent || 0;
+      emailFailed += data.notify?.failed || 0;
+      if (data.notify?.already) already = true;
     } catch (err) {
       failed.push(`${files[i].name}: ${err instanceof Error ? err.message : 'failed'}`);
     }
   }
-  return { sent, failed };
+  return { sent, failed, emailed, emailFailed, already };
 }
 
 /** Take one file off a kid's record, matched by its whole address. */
@@ -621,12 +653,8 @@ function MainPhotoSection({
     setStatus(null);
     setBusy(true);
     try {
-      const data = await sendFile(shirtNumber, 'main_photo', rawFile, true);
-      setStatus(
-        data.pending
-          ? `Sent to Kevin. The page keeps the photo it has now until he approves the new one.`
-          : 'Main photo updated.'
-      );
+      await sendFile(shirtNumber, 'main_photo', rawFile);
+      setStatus('Main photo updated. It is on the page now.');
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed.');
@@ -659,10 +687,7 @@ function MainPhotoSection({
       </p>
       <p className="text-xs text-[#888] mb-3 leading-relaxed">
         The one photo everyone sees on {name}&rsquo;s page. JPG or PNG, any
-        size.{' '}
-        {role === 'simon'
-          ? 'A new one goes to Kevin to approve first. More photos go in Photos, at the bottom of this page.'
-          : 'More photos go in Photos, at the bottom of this page.'}
+        size. More photos go in Photos, at the bottom of this page.
       </p>
 
       {photo && (
@@ -700,7 +725,9 @@ function MainPhotoSection({
       </div>
       {pendingApproval && !status && (
         <p className="mt-2 text-sm text-[#888]">
-          A new main photo is waiting for Kevin to approve.
+          {role === 'simon'
+            ? 'A main photo sent before is still waiting. Upload it again here and it goes on the page now.'
+            : 'A main photo Simon sent before is waiting in the review queue.'}
         </p>
       )}
       {status && <p className="mt-2 text-sm text-[#888]">{status}</p>}
@@ -956,26 +983,19 @@ function UploadSection({
         setProgress(total === 1 ? 'Uploading…' : `Uploading ${n} of ${total}…`)
       );
       if (result.sent > 0) {
-        // One email for the whole batch, once every file is up. A
-        // two-page report card used to send two emails.
-        setProgress('Emailing sponsors…');
+        // The server sends the sponsor email with the first file and
+        // holds any more for twelve hours, so a dropped connection or
+        // a second try neither loses the email nor repeats it.
         let emailed: string;
-        try {
-          const res = await fetch('/api/admin/roster/upload', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ shirtNumber, kind, notifyOnly: true }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data?.error || `status ${res.status}`);
-          const n = data.notify?.sent || 0;
-          emailed =
-            n === 0 ? 'No sponsor to email yet.' : `Emailed ${n} sponsor${n === 1 ? '' : 's'}.`;
-          if (data.notify?.failed) {
-            emailed += ` ${data.notify.failed} email${data.notify.failed === 1 ? '' : 's'} did not send.`;
-          }
-        } catch (err) {
-          emailed = `The sponsor email did not send (${err instanceof Error ? err.message : 'failed'}). Tell Kevin.`;
+        if (result.emailed > 0) {
+          emailed = `Emailed ${result.emailed} sponsor${result.emailed === 1 ? '' : 's'}.`;
+        } else if (result.already) {
+          emailed = 'The sponsor was already emailed today, so no second email went.';
+        } else {
+          emailed = 'No sponsor to email yet.';
+        }
+        if (result.emailFailed > 0) {
+          emailed += ` ${result.emailFailed} email${result.emailFailed === 1 ? '' : 's'} did not send. Tell Kevin.`;
         }
         setStatus(`${result.sent} file${result.sent === 1 ? '' : 's'} uploaded. ${emailed}`);
       }
@@ -1514,37 +1534,26 @@ function DeleteSection({
     );
   }
 
-  // Simon's view
-  if (deletionRequestedAt) {
-    return (
-      <div className="pt-6 mt-2 border-t border-[#e8e0d4]">
-        <p className="text-xs uppercase tracking-[0.2em] text-[#aaa] mb-2">
-          Deletion
-        </p>
-        <p className="text-sm text-[#666]">
-          You&apos;ve requested {firstName} be removed. Kevin will review
-          and approve. No action needed from you.
-        </p>
-      </div>
-    );
-  }
+  // The campus deletes directly. The server refuses any kid somebody
+  // bought, holds or sponsors, and any kid in a shirt batch. A request
+  // left waiting from before does not hold the campus up.
   return (
     <div className="pt-6 mt-2 border-t border-[#e8e0d4]">
       <p className="text-xs uppercase tracking-[0.2em] text-[#aaa] mb-2">
         Wrong kid?
       </p>
       <p className="text-xs text-[#888] mb-3 leading-relaxed">
-        If this was a test or duplicate, request that Kevin delete the
-        record. He&apos;ll review before anything is removed.
+        If this was a test or a duplicate, delete the record. A kid
+        whose shirt number is in use cannot be deleted.
       </p>
       {error && <p className="text-sm text-red-600 mb-2">{error}</p>}
       <button
         type="button"
-        onClick={() => call('request')}
+        onClick={() => call('delete')}
         disabled={!!busy}
         className="bg-white border border-red-300 text-red-700 hover:bg-red-50 font-bold text-xs uppercase tracking-wider px-4 py-2 transition-colors disabled:opacity-50"
       >
-        {busy === 'request' ? 'Sending…' : `Request to delete ${firstName}`}
+        {busy === 'delete' ? 'Deleting…' : `Delete ${firstName}`}
       </button>
     </div>
   );
@@ -1586,7 +1595,7 @@ function StudentOfMonthControl({
             </p>
           )}
           <p className="text-xs text-[#888] mt-3 leading-relaxed">
-            Award nominated by Simon, approved by Kevin via{' '}
+            Award picked in{' '}
             <a href="/admin/sotm" className="underline hover:text-[#0d0d0d]">
               the SOTM picker
             </a>

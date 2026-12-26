@@ -2,22 +2,26 @@
  * POST /api/admin/roster/delete
  *   Body: { shirtNumber: number, action: 'request' | 'delete' | 'reject' }
  *
- * Two-step delete workflow:
- *   - request (anyone): stamps deletionRequestedAt = now. Kevin sees
- *     a banner on the editor + trash badge on the grid. Simon uses
- *     this to clean up test entries.
- *   - delete (admin only): hard-delete the children row.
- *   - reject (admin only): clear deletionRequestedAt without deleting.
+ * Kevin, 2026-12-26: nothing from the campus waits on him, so either
+ * login deletes.
+ *   - delete (anyone): hard-delete the children row. The full row is
+ *     kept in the audit log, and Kevin gets an email when the campus
+ *     did it.
+ *   - request (anyone): the old first step. Stamps
+ *     deletionRequestedAt. The editor no longer sends it; it stays so
+ *     a tab opened before this change does not delete on a tap that
+ *     only asked to request.
+ *   - reject (anyone): clear a request left waiting, without deleting.
  *
- * Safety checks (fire on every 'delete' regardless of who requested):
+ * Safety checks (fire on every 'delete' and 'request'):
  *   - Refuse if a shirt was already assigned/shipped.
  *   - Refuse if shirtBuyerEmail is set.
  *   - Refuse if any non-trivial Sponsorship row links to this kid.
+ *   - Refuse if the kid is in a shirt batch: numbers point at them.
  *
  * Errors:
  *   401 unauthorized
  *   400 bad request
- *   403 Simon tried to delete or reject
  *   409 safety check blocked the delete
  *   404 kid not found
  */
@@ -29,6 +33,30 @@ import { db } from '@/lib/db/client';
 import { children, sponsorships } from '@/lib/db/schema';
 import { audit } from '@/lib/db/mutations';
 import { and, eq, inArray, or } from 'drizzle-orm';
+import { listBatches } from '@/lib/cycle';
+import { sendEmail } from '@/lib/email';
+
+const KEVIN = { email: 'Kevin@beanumber.org', name: 'Kevin' };
+
+function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Tell Kevin after the campus deletes a kid. Never blocks the delete. */
+async function tellKevin(name: string, shirtNumber: number, childId: string | null) {
+  try {
+    await sendEmail({
+      to: KEVIN,
+      subject: `Simon deleted ${name} (#${shirtNumber}) from the roster`,
+      html:
+        `<p>Simon deleted ${esc(name)} (#${shirtNumber}${childId ? `, ${esc(childId)}` : ''}) from the roster.</p>` +
+        '<p>Nobody had bought that number, held it or sponsored the kid, and the kid was not in a shirt batch. ' +
+        'The full record is saved in the change log, so it can be put back.</p>',
+    });
+  } catch (err) {
+    console.warn('[roster/delete] note to Kevin failed (non-fatal):', err);
+  }
+}
 
 async function findKid(shirtNumber: number) {
   const rows = await db
@@ -80,6 +108,17 @@ async function safetyCheck(
       }. Cancel ${live.length === 1 ? 'it' : 'them'} before deleting.`,
     };
   }
+  // A kid in a shirt batch has numbers pointing at them, sold or not.
+  // Deleting the row would leave those numbers with nobody behind them.
+  if (kid.childId) {
+    const batches = await listBatches();
+    if (batches.some(b => b.snapshot.includes(kid.childId as string))) {
+      return {
+        ok: false,
+        reason: `${displayName} is in a shirt batch, so shirt numbers already point to them. They cannot be deleted.`,
+      };
+    }
+  }
   return { ok: true };
 }
 
@@ -109,13 +148,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Either login deletes. The safety checks are what protect a kid.
   const role = (await getAdminRole()) || 'admin';
-  if ((action === 'delete' || action === 'reject') && role !== 'admin') {
-    return NextResponse.json(
-      { error: 'Only Kevin can approve or reject a deletion' },
-      { status: 403 }
-    );
-  }
 
   const kid = await findKid(shirtNumber);
   if (!kid) {
@@ -170,7 +204,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, action: 'reject', name: displayName });
     }
 
-    // ─── DELETE (admin only) ────────────────────────────────────
+    // ─── DELETE ──────────────────────────────────────────────────
     const safe = await safetyCheck(kid);
     if (!safe.ok) {
       return NextResponse.json({ error: safe.reason }, { status: 409 });
@@ -184,6 +218,9 @@ export async function POST(request: NextRequest) {
       actorId: role || 'admin',
       before: kid as unknown as Record<string, unknown>,
     });
+    if (role === 'simon') {
+      await tellKevin(displayName, shirtNumber, kid.childId ?? null);
+    }
     return NextResponse.json({
       ok: true,
       action: 'delete',
