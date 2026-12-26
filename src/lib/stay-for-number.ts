@@ -16,11 +16,21 @@
  * a Stay that is tied to nothing, and the Stay began on or before the
  * day they claimed. So the Stay is the one that came with that shirt.
  *
- * The order is the one the claim itself uses. Oldest Stay first, and
- * each Stay goes to the earliest number its owner claimed, on or after
- * the day the Stay began, that has no monthly of its own. A Stay
- * bought after a number was claimed belongs to a newer shirt, so it
- * never reaches back to the older number.
+ * Oldest Stay first, and each Stay goes to the earliest number its
+ * owner claimed, on or after the day the Stay began, that has no
+ * monthly of its own. A Stay bought after a number was claimed belongs
+ * to a newer shirt, so it never reaches back to the older number.
+ *
+ * The claim reads this rule too (stayIsSpokenFor, used by
+ * src/lib/claim-number.ts). A Stay that already pays for a number its
+ * owner holds is left where it is when that person claims another
+ * shirt, or one $25 a month would change kids as a side effect.
+ *
+ * Known limit: a Stay added from the order page AFTER the number was
+ * claimed (the 45 day "Stay in their life" ask) is dated later than
+ * the claim, so this rule does not count it unless both happened on
+ * the same UTC day. The row carries nothing that tells that Stay from
+ * one bought with a newer shirt.
  *
  * Kept free of the database so it can be tested on its own
  * (tests/stay-for-number.test.ts). The reads live in db/queries.ts.
@@ -61,12 +71,16 @@ export function isLooseStay(row: OwnSponsorshipRow): boolean {
   );
 }
 
-/**
- * For one person: each number they hold that a loose Stay pays for,
- * with the Stay. Pass every live (Active or Holder) row of one email.
- */
-export function numbersCoveredByStay(rows: OwnSponsorshipRow[]): Map<number, OwnSponsorshipRow> {
-  const covered = new Map<number, OwnSponsorshipRow>();
+interface StayCover {
+  n: number;
+  stay: OwnSponsorshipRow;
+  /** The number was claimed on the very day the Stay began. */
+  sameDay: boolean;
+}
+
+/** Each number one person holds that a loose Stay pays for. */
+function coversOf(rows: OwnSponsorshipRow[]): StayCover[] {
+  const covers: StayCover[] = [];
   const live = rows.filter(row => row.status === 'Active' || row.status === 'Holder');
 
   const stays = live
@@ -74,15 +88,18 @@ export function numbersCoveredByStay(rows: OwnSponsorshipRow[]): Map<number, Own
     .map(row => ({ row, began: dayOf(row.sponsorshipStartDate) || dayOf(row.createdAt) }))
     .filter(stay => stay.began)
     .sort((a, b) => a.began.localeCompare(b.began) || a.row.id.localeCompare(b.row.id));
-  if (stays.length === 0) return covered;
+  if (stays.length === 0) return covers;
 
-  // The numbers this person holds, and the day they claimed each.
+  // The numbers this person holds, and the day they claimed each. The
+  // start date is the claim day and never moves. The reveal time is
+  // second: it is stamped again when a kid who left is replaced, which
+  // would make an old claim look new.
   const held = new Map<number, { claimed: string; rows: OwnSponsorshipRow[] }>();
   for (const row of live) {
     const n = row.claimedShirtNumber;
     if (typeof n !== 'number' || !Number.isInteger(n) || n <= 0) continue;
     const claimed =
-      dayOf(row.childRevealedAt) || dayOf(row.sponsorshipStartDate) || dayOf(row.createdAt);
+      dayOf(row.sponsorshipStartDate) || dayOf(row.childRevealedAt) || dayOf(row.createdAt);
     const entry = held.get(n);
     if (!entry) {
       held.set(n, { claimed, rows: [row] });
@@ -114,10 +131,34 @@ export function numbersCoveredByStay(rows: OwnSponsorshipRow[]): Map<number, Own
   for (const stay of stays) {
     const at = open.findIndex(number => number.claimed >= stay.began);
     if (at === -1) continue;
-    covered.set(open[at].n, stay.row);
+    covers.push({ n: open[at].n, stay: stay.row, sameDay: open[at].claimed === stay.began });
     open.splice(at, 1);
   }
+  return covers;
+}
+
+/**
+ * For one person: each number they hold that a loose Stay pays for,
+ * with the Stay. Pass every live (Active or Holder) row of that
+ * person, across all of their emails.
+ */
+export function numbersCoveredByStay(rows: OwnSponsorshipRow[]): Map<number, OwnSponsorshipRow> {
+  const covered = new Map<number, OwnSponsorshipRow>();
+  for (const cover of coversOf(rows)) covered.set(cover.n, cover.stay);
   return covered;
+}
+
+/**
+ * True when this Stay already pays for a number its owner holds, so a
+ * claim of ANOTHER number must not take it. Only a number claimed on a
+ * later day than the Stay began counts here. On the same day the rows
+ * cannot tell "bought the shirt with Stay and claimed it" from "claimed
+ * an old shirt, then bought a new one with Stay", and in the second
+ * case the Stay has to follow the new shirt. So a same-day pairing is
+ * read as paid on the pages but is not locked in place.
+ */
+export function stayIsSpokenFor(rows: OwnSponsorshipRow[], stayId: string): boolean {
+  return coversOf(rows).some(cover => cover.stay.id === stayId && !cover.sameDay);
 }
 
 /** The loose Stay that pays for number N, or null. */

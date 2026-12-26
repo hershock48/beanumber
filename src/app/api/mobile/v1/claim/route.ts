@@ -45,6 +45,7 @@ import {
   createSponsorship,
 } from '@/lib/db/mutations';
 import { generateUniqueSponsorCode } from '@/lib/sponsor-codes';
+import { stayAlreadyPaysForAHeldNumber } from '@/lib/claim-number';
 
 export const dynamic = 'force-dynamic';
 
@@ -155,6 +156,9 @@ export async function POST(request: NextRequest) {
       try {
         const childless = await findChildlessSponsorshipForEmail(email);
         if (!childless) continue;
+        // A Stay that already pays for a number this person holds
+        // stays where it is (src/lib/claim-number.ts).
+        if (await stayAlreadyPaysForAHeldNumber(emails, childless.id, '[MobileClaim]')) continue;
         const bound = await bindSponsorshipToChild({
           sponsorshipId: childless.id,
           childId: identity.childUuid,

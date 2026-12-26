@@ -28,6 +28,9 @@ const world = {
   payingRow: null as { status: string; monthlyAmount: string } | null,
   recordLookThrows: false,
   ownsNumber: new Set<number>(),
+  /** Every live row of the signed-in email, as the Stay rule reads them. */
+  ownRows: [] as Array<Record<string, any>>,
+  ownRowsLooks: 0,
   customers: [] as string[],
   liveSubs: {} as Record<string, Array<Record<string, string>>>,
   created: [] as Array<Record<string, any>>,
@@ -38,6 +41,8 @@ function reset() {
   world.payingRow = null;
   world.recordLookThrows = false;
   world.ownsNumber = new Set();
+  world.ownRows = [];
+  world.ownRowsLooks = 0;
   world.customers = [];
   world.liveSubs = {};
   world.created = [];
@@ -90,6 +95,10 @@ const stubs: Record<string, unknown> = {
     },
     findSponsorshipForEmailAndClaimedNumber: async (_email: string, n: number) =>
       world.ownsNumber.has(n) ? { id: 'row' } : null,
+    getOwnSponsorshipRows: async () => {
+      world.ownRowsLooks++;
+      return world.ownRows;
+    },
   },
   stripe: { default: FakeStripe, __esModule: true },
 };
@@ -97,6 +106,11 @@ const stubs: Record<string, unknown> = {
 // Load the route with the stand-ins in place, then put the loader back
 // so no other test file sees them. '@/x' means 'src/x', as in the app.
 const root = path.join(__dirname, '..');
+// A fresh copy of the Stay lookup, bound to the stand-ins above.
+// Another test file may have loaded it with its own.
+for (const key of Object.keys(require.cache)) {
+  if (/[\\/]src[\\/]lib[\\/]stay-for-kid\.ts$/.test(key)) delete require.cache[key];
+}
 const realLoad = Module._load;
 const realResolve = Module._resolveFilename;
 Module._load = function (request: string, ...rest: unknown[]) {
@@ -110,6 +124,9 @@ Module._resolveFilename = function (request: string, ...rest: unknown[]) {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { POST } = require('../src/app/api/create-sponsor-checkout/route');
 Module._resolveFilename = realResolve;
+for (const key of Object.keys(require.cache)) {
+  if (/[\\/]src[\\/]lib[\\/]stay-for-kid\.ts$/.test(key)) delete require.cache[key];
+}
 
 async function start(body: Record<string, unknown>) {
   // The handler asks for 'stripe' when it is called, so the stand-in
@@ -244,6 +261,57 @@ test('a holder row does not count as paying', async () => {
   world.payingRow = { status: 'Holder', monthlyAmount: '0' };
   const r = await start({ ...kidA, pageNumber: 12 });
   assert.equal(r.status, 200);
+});
+
+// A Stay bought with the shirt that was never tied to the number: a
+// paying row with no kid on it, and the number held on a $0 row.
+const looseStay = { id: 'stay-1', status: 'Active', monthlyAmount: '25.00', childId: null, childIdLegacy: null, claimedShirtNumber: null, sponsorshipStartDate: '2025-03-03', childRevealedAt: null, createdAt: '2025-03-03T12:00:00.000Z' };
+const holds70 = { id: 'hold-70', status: 'Holder', monthlyAmount: '0.00', childId: null, childIdLegacy: 'HSP/BAN-070', claimedShirtNumber: 70, sponsorshipStartDate: '2025-03-20', childRevealedAt: null, createdAt: '2025-03-20T12:00:00.000Z' };
+
+test('the Stay that came with their shirt already pays for this kid: refused from the kid roster page', async () => {
+  reset();
+  world.sessionEmail = 'stay@example.com';
+  world.payingRow = { status: 'Holder', monthlyAmount: '0' };
+  world.ownRows = [looseStay, holds70];
+  // They hold #70. The request comes from #12, the same kid.
+  const r = await start({ ...kidA, pageNumber: 12 });
+  assert.equal(r.status, 409);
+  assert.equal(r.data.alreadySponsoring, true);
+  assert.equal(world.created.length, 0);
+  assert.equal(world.ownRowsLooks, 1);
+});
+
+test('the same Stay does not block a sponsorship of a different kid', async () => {
+  reset();
+  world.sessionEmail = 'stay@example.com';
+  world.ownRows = [looseStay, holds70];
+  const r = await start({ childRecordId: KID_B, childId: 'HSP/BAN-030', childDisplayName: 'Isaiah Okot', pageNumber: 30 });
+  assert.equal(r.status, 200);
+  assert.equal(r.sent.metadata.child_record_id, KID_B);
+});
+
+test('a Stay bought after the number was claimed is a newer shirt, so the kid of the old number can still be sponsored', async () => {
+  reset();
+  world.sessionEmail = 'stay@example.com';
+  world.ownRows = [{ ...looseStay, sponsorshipStartDate: '2025-06-01' }, holds70];
+  const r = await start({ ...kidA, pageNumber: 12 });
+  assert.equal(r.status, 200);
+});
+
+test('a monthly that names the kid only by a later number: refused from the kid roster page', async () => {
+  reset();
+  world.sessionEmail = 'sponsor@example.com';
+  // Bound to #70 by the claim: the number and no kid id.
+  world.ownRows = [{ ...holds70, id: 'pays-70', status: 'Active', monthlyAmount: '25.00' }];
+  const r = await start({ ...kidA, pageNumber: 12 });
+  assert.equal(r.status, 409);
+  assert.equal(world.created.length, 0);
+  // The same row says nothing about kid B.
+  reset();
+  world.sessionEmail = 'sponsor@example.com';
+  world.ownRows = [{ ...holds70, id: 'pays-70', status: 'Active', monthlyAmount: '25.00' }];
+  const other = await start({ childRecordId: KID_B, childId: 'HSP/BAN-030', childDisplayName: 'Isaiah Okot', pageNumber: 30 });
+  assert.equal(other.status, 200);
 });
 
 test('paid seconds ago (Stripe has it, our records do not yet): refused', async () => {

@@ -68,7 +68,6 @@ import {
   getDonorByStripeCustomerId,
   getSotmHistoryForChild,
   getNoteThreadForSponsorAndChild,
-  findStayForNumber,
   numberHolding,
   type SotmHistoryEntry,
   type NoteThreadEntry,
@@ -90,6 +89,7 @@ import {
 // and deleted 2026-10-28; git history has it if it comes back.
 import { resolveShirtToKid } from '@/lib/cycle';
 import { canonicalShirtNumber } from '@/lib/mobile/shirt-cycle';
+import { findStayForKid } from '@/lib/stay-for-kid';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { db } from '@/lib/db/client';
 import {
@@ -924,7 +924,15 @@ const getChildByShirtNumber = cache(async function getChildByShirtNumber(shirtNu
       )
     ) {
       try {
-        const stay = await findStayForNumber(viewerEmail, shirtNumber);
+        // This page's number, or another number of this same kid that
+        // the viewer holds. The kid's roster page and the page of the
+        // number on their shirt are one kid, and the report card email
+        // and the Your Kids strip both link to the roster page.
+        const found = await findStayForKid(viewerEmail, {
+          recordId: isSynthesizedCycleRow ? null : recordId,
+          shirtNumber,
+        });
+        const stay = found?.stay;
         if (stay) {
           emailMatchedSponsorship = {
             ...emailMatchedSponsorship,

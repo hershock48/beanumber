@@ -21,6 +21,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { getMobileMineKidsForEmails } from '@/lib/db/queries';
+import { getOwnRowsAcross } from '@/lib/stay-for-kid';
+import { numbersCoveredByStay } from '@/lib/stay-for-number';
 import { sendPush } from '@/lib/push/send';
 import { logger } from '@/lib/logger';
 
@@ -76,13 +78,28 @@ export async function GET(request: NextRequest) {
         (v): v is string => !!v
       );
       const rows = await getMobileMineKidsForEmails(emails);
-      const monthly = rows.find(
+      let monthly = rows.find(
         r =>
           r.status === 'Active' &&
           Number(r.monthlyAmount ?? 0) > 0 &&
           (r.claimedShirtNumber ?? r.shirtNumber) != null &&
           r.firstName
       );
+      if (!monthly) {
+        // A Stay that came with the shirt and was never tied to the
+        // number is a monthly too (src/lib/stay-for-number.ts).
+        try {
+          const covered = numbersCoveredByStay(await getOwnRowsAcross(emails));
+          monthly = rows.find(
+            r =>
+              typeof r.claimedShirtNumber === 'number' &&
+              covered.has(r.claimedShirtNumber) &&
+              r.firstName
+          );
+        } catch {
+          // Leave them skipped, as before.
+        }
+      }
       if (!monthly) {
         skippedNoMonthly += 1;
         continue;

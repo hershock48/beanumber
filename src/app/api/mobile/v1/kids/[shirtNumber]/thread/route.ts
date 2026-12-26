@@ -26,7 +26,8 @@ import { getViewerEmails } from '@/lib/mobile-viewer';
 import { db } from '@/lib/db/client';
 import { kidMessages, sponsorships } from '@/lib/db/schema';
 import { notChristmasCard } from '@/lib/penpal-cycle';
-import { findStayForNumber, getNoteThreadForSponsorAndChild } from '@/lib/db/queries';
+import { getNoteThreadForSponsorAndChild } from '@/lib/db/queries';
+import { findStayForKid } from '@/lib/stay-for-kid';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 import { sendKevinNoteAlert } from '@/lib/email';
 import type { Child } from '@/lib/db/schema';
@@ -192,22 +193,25 @@ async function resolveMonthlyOrLocked(args: {
   // (src/lib/stay-for-number.ts): the person who holds this number
   // and pays on a row with no kid on it writes as the monthly sponsor.
   // Same rule as the web gate at /api/sponsor/notes.
-  if (!monthly) {
-    const held = rows.find(r => r.claimedShirtNumber === args.shirtNumber && !!r.sponsorEmail);
-    if (held?.sponsorEmail) {
-      try {
-        const stay = await findStayForNumber(held.sponsorEmail, args.shirtNumber);
-        if (stay) {
-          monthly = {
-            ...held,
-            id: stay.id,
-            status: 'Active',
-            monthlyAmount: String(stay.monthlyAmount ?? '0'),
-          };
-        }
-      } catch {
-        // The look is optional. A failure leaves the holder tier.
+  // Read across the viewer's whole email set: the number can sit under
+  // the sign-in email and the Stay under the purchase email.
+  if (!monthly && rows.length > 0) {
+    try {
+      const found = await findStayForKid(emails, {
+        recordId: child.id || null,
+        shirtNumber: args.shirtNumber,
+      });
+      if (found) {
+        const held = rows.find(r => r.claimedShirtNumber === found.shirtNumber) ?? rows[0];
+        monthly = {
+          ...held,
+          id: found.stay.id,
+          status: 'Active',
+          monthlyAmount: String(found.stay.monthlyAmount ?? '0'),
+        };
       }
+    } catch {
+      // The look is optional. A failure leaves the holder tier.
     }
   }
   if (monthly) {

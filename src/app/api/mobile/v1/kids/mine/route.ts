@@ -31,6 +31,8 @@ import {
 } from '@/lib/db/queries';
 import { getViewerEmails } from '@/lib/mobile-viewer';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { getOwnRowsAcross } from '@/lib/stay-for-kid';
+import { numbersCoveredByStay } from '@/lib/stay-for-number';
 import { sponsorGradeLabel, ageYearsFromDob } from '@/lib/mobile/format';
 
 export const dynamic = 'force-dynamic';
@@ -62,6 +64,17 @@ async function handler(request: NextRequest): Promise<NextResponse> {
 
   const rows = await getMobileMineKidsForEmails(emails);
 
+  // Numbers a Stay pays for when the Stay was never tied to the number
+  // (src/lib/stay-for-number.ts). The person holds the number on a $0
+  // row and pays on a row with no kid on it, so the card for that kid
+  // is a monthly card. A failed look leaves the cards as they were.
+  let stayPaid = new Map<number, unknown>();
+  try {
+    stayPaid = numbersCoveredByStay(await getOwnRowsAcross(emails));
+  } catch {
+    stayPaid = new Map();
+  }
+
   // Latest update per kid. Sequential because the sponsor rarely has
   // more than a handful of kids and the per-kid query is cheap; if the
   // /me digest ever needs to fan-out to 100 kids at once, batch this.
@@ -69,7 +82,10 @@ async function handler(request: NextRequest): Promise<NextResponse> {
   for (const r of rows) {
     const monthly = Number(r.monthlyAmount ?? 0);
     const roleForViewer: 'monthly' | 'holder' =
-      r.status === 'Active' && monthly > 0 ? 'monthly' : 'holder';
+      (r.status === 'Active' && monthly > 0) ||
+      (typeof r.claimedShirtNumber === 'number' && stayPaid.has(r.claimedShirtNumber))
+        ? 'monthly'
+        : 'holder';
 
     // Display identity. Canonical rows come hydrated from the join.
     // Cycle-number rows (claimed #54+, no children row) resolve their

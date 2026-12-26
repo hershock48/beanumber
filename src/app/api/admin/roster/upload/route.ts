@@ -49,7 +49,7 @@ import { db } from '@/lib/db/client';
 import { auditLog, children, sponsorships } from '@/lib/db/schema';
 import { audit } from '@/lib/db/mutations';
 import { and, eq, gte, or, sql } from 'drizzle-orm';
-import { holdersPaidByStay, type OwnSponsorshipRow } from '@/lib/stay-for-number';
+import { holdersPaidByStay, stayForNumber, type OwnSponsorshipRow } from '@/lib/stay-for-number';
 import { uploadAttachment } from '@/lib/storage';
 import { getEmailConfig } from '@/lib/env';
 import { cleanPicture } from '@/lib/clean-picture';
@@ -405,7 +405,7 @@ async function holdersPaidByStayOf(
       h => typeof h.claimedShirtNumber === 'number' && !!(h.sponsorEmail || '').trim()
     );
     if (numbered.length === 0) return [];
-    const rowsByEmail = new Map<string, OwnSponsorshipRow[]>();
+    const rowsByEmail = new Map<string, Array<OwnSponsorshipRow & { sponsorName: string | null }>>();
     for (const holder of numbered) {
       const email = (holder.sponsorEmail || '').trim().toLowerCase();
       if (rowsByEmail.has(email)) continue;
@@ -422,6 +422,7 @@ async function holdersPaidByStayOf(
             sponsorshipStartDate: sponsorships.sponsorshipStartDate,
             childRevealedAt: sponsorships.childRevealedAt,
             createdAt: sponsorships.createdAt,
+            sponsorName: sponsorships.sponsorName,
           })
           .from(sponsorships)
           .where(
@@ -432,7 +433,22 @@ async function holdersPaidByStayOf(
           )
       );
     }
-    return holdersPaidByStay(numbered, rowsByEmail);
+    // The claim that made the Holder row never wrote a name. The Stay
+    // that pays for the number has the one from checkout, so the email
+    // opens with that. Another named row of the same email is only
+    // used when the Stay has none: one inbox can hold two names.
+    return holdersPaidByStay(numbered, rowsByEmail).map(holder => {
+      if ((holder.sponsorName || '').trim()) return holder;
+      const own = rowsByEmail.get((holder.sponsorEmail || '').trim().toLowerCase()) ?? [];
+      const stay =
+        typeof holder.claimedShirtNumber === 'number'
+          ? stayForNumber(own, holder.claimedShirtNumber)
+          : null;
+      const named =
+        own.find(row => row.id === stay?.id && (row.sponsorName || '').trim()) ??
+        own.find(row => (row.sponsorName || '').trim());
+      return named ? { ...holder, sponsorName: named.sponsorName } : holder;
+    });
   } catch (err) {
     console.warn('[roster/upload] Stay look failed, emailing Active sponsors only:', err);
     return [];
