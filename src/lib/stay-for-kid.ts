@@ -46,43 +46,11 @@ async function kidBehind(shirtNumber: number, lookUp: KidOfNumber): Promise<stri
 }
 
 /**
- * Past the roster, a claim writes the number on the row and no kid
- * id. A monthly started from that kid's page carries the kid id and no
- * number. The rule matches a number to its own monthly by number or by
- * kid id, so it could not tell those two rows are about the same kid,
- * and read a spare Stay as paying for a number that already had a
- * monthly. The kid id is filled in here from the number, in memory.
- * Nothing is saved, and a row whose number cannot be looked up is left
- * as it is.
- */
-export async function withKidOfNumber(
-  rows: OwnSponsorshipRow[],
-  lookUp: KidOfNumber = kidOfNumber
-): Promise<OwnSponsorshipRow[]> {
-  const known = new Map<number, string | null>();
-  const out: OwnSponsorshipRow[] = [];
-  for (const row of rows) {
-    const n = row.claimedShirtNumber;
-    if (row.childId || typeof n !== 'number' || !Number.isInteger(n) || n <= 0) {
-      out.push(row);
-      continue;
-    }
-    if (!known.has(n)) known.set(n, await kidBehind(n, lookUp));
-    const kid = known.get(n);
-    out.push(kid ? { ...row, childId: kid } : row);
-  }
-  return out;
-}
-
-/**
  * Every live row of one person. A person can sign in with more than
  * one email (the app links a purchase email to a sign-in email), and
  * the rule has to see the number and the Stay together.
  */
-export async function getOwnRowsAcross(
-  emails: string | string[],
-  lookUp: KidOfNumber = kidOfNumber
-): Promise<OwnSponsorshipRow[]> {
+export async function getOwnRowsAcross(emails: string | string[]): Promise<OwnSponsorshipRow[]> {
   const list = Array.isArray(emails) ? emails : [emails];
   const wanted = [...new Set(list.map(email => (email || '').trim().toLowerCase()).filter(Boolean))];
   const seen = new Set<string>();
@@ -94,7 +62,7 @@ export async function getOwnRowsAcross(
       out.push(row);
     }
   }
-  return withKidOfNumber(out, lookUp);
+  return out;
 }
 
 /**
@@ -128,7 +96,7 @@ export async function findStayForKid(
   page: KidPage,
   lookUp: KidOfNumber = kidOfNumber
 ): Promise<StayForKid | null> {
-  return stayForKidInRows(await getOwnRowsAcross(emails, lookUp), page, lookUp);
+  return stayForKidInRows(await getOwnRowsAcross(emails), page, lookUp);
 }
 
 /**

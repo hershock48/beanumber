@@ -28,6 +28,15 @@
  * side effect of claiming a second shirt. That claim gets a Holder
  * row like any other shirt with no Stay.
  *
+ * The look reads the emails the caller hands in. The web claim hands
+ * in the claim email. The app hands in both emails of an app user (the
+ * sign-in email and the purchase email linked to it). So a person who
+ * holds a number under the app sign-in email and claims a second shirt
+ * on the website with the purchase email still has the Stay bound to
+ * the new number, as before. Reading the linked email on the web claim
+ * alone left the Stay loose beside the new hold, where every web page
+ * (one email each) read it as paying for the NEW number.
+ *
  * Callers are responsible for the checks BEFORE this runs: the number
  * is not already held by this email (that is sign-in, not a claim),
  * it is not claimed by another email, and the second-claim guard
@@ -64,43 +73,6 @@ export async function stayAlreadyPaysForAHeldNumber(
   }
 }
 
-/**
- * The emails of the person making this claim. The app links a sign-in
- * email to the purchase email its owner proved they hold
- * (mobile_users), and the number can sit under one while the Stay sits
- * under the other. Read for the Stay look only: the bind and the
- * Holder row are still written under the claim email. A failed read
- * answers with the claim email alone.
- */
-export async function emailsOfSamePerson(email: string): Promise<string[]> {
-  const own = (email || '').trim().toLowerCase();
-  const out = own ? [own] : [];
-  if (!own) return out;
-  try {
-    const { db } = await import('@/lib/db/client');
-    const { mobileUsers } = await import('@/lib/db/schema');
-    const { or, sql } = await import('drizzle-orm');
-    const rows = await db
-      .select({ email: mobileUsers.email, linked: mobileUsers.linkedSponsorEmail })
-      .from(mobileUsers)
-      .where(
-        or(
-          sql`lower(${mobileUsers.email}) = ${own}`,
-          sql`lower(${mobileUsers.linkedSponsorEmail}) = ${own}`
-        )
-      );
-    for (const row of rows) {
-      for (const value of [row.email, row.linked]) {
-        const other = (value || '').trim().toLowerCase();
-        if (other && !out.includes(other)) out.push(other);
-      }
-    }
-  } catch {
-    // The claim email alone, which is what the claim read before.
-  }
-  return out;
-}
-
 export async function bindOrCreateHolderClaim(
   email: string,
   identity: ClaimIdentity,
@@ -112,10 +84,7 @@ export async function bindOrCreateHolderClaim(
   try {
     const found = await findChildlessSponsorshipForEmail(email);
     const childless =
-      found &&
-      (await stayAlreadyPaysForAHeldNumber(await emailsOfSamePerson(email), found.id, logPrefix))
-        ? null
-        : found;
+      found && (await stayAlreadyPaysForAHeldNumber(email, found.id, logPrefix)) ? null : found;
     if (found && !childless) {
       console.log(
         `${logPrefix} Left Stay`,

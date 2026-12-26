@@ -210,8 +210,11 @@ async function handler(
     });
     if (summary) {
       const kind = summary.kind === 'sponsor' ? 'monthly' : 'holder';
-      // Don't demote a monthly found under another email.
-      if (roleForKid !== 'monthly') {
+      // Don't demote a monthly found under another email. And when
+      // this email holds the number, only a monthly found by kid
+      // replaces what the number's own row said: another $0 row on
+      // the same kid must not change the "since" date.
+      if (roleForKid !== 'monthly' && (kind === 'monthly' || !byNumber)) {
         roleForKid = kind;
         sponsoredSince = summary.sponsorshipStartDate ?? null;
       }

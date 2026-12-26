@@ -12,7 +12,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { numbersCoveredByStay, stayIsSpokenFor, type OwnSponsorshipRow } from '../src/lib/stay-for-number';
+import type { OwnSponsorshipRow } from '../src/lib/stay-for-number';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const Module = require('node:module');
 
@@ -64,7 +64,7 @@ Module._load = realLoad;
 for (const key of Object.keys(require.cache)) {
   if (/[\\/]src[\\/]lib[\\/]stay-for-kid\.ts$/.test(key)) delete require.cache[key];
 }
-const { findStayForKid, getOwnRowsAcross, paysForKidByNumber, stayForKidInRows, withKidOfNumber } = lib;
+const { findStayForKid, getOwnRowsAcross, paysForKidByNumber, stayForKidInRows } = lib;
 
 let seq = 0;
 const row = (patch: Partial<OwnSponsorshipRow>): OwnSponsorshipRow => ({
@@ -163,41 +163,4 @@ test('a monthly that names the kid only by a number is still a monthly for that 
   assert.equal(await paysForKidByNumber([stay('2025-03-03')], KID_A), false);
   // A number that cannot be looked up answers no.
   assert.equal(await paysForKidByNumber([{ ...byNumber, claimedShirtNumber: 897 }], KID_A), false);
-});
-
-test('a hold past the roster carries no kid id: the kid is filled in, so its own monthly is seen', async () => {
-  // The claim of a number past the roster writes the number and no kid id.
-  const hold = holder(648, '2025-03-20', null);
-  // Going monthly from the kid page writes the kid id and no number.
-  const ownMonthly = row({ monthlyAmount: '25.00', childId: KID_A, childIdLegacy: 'HSP/BAN-036', sponsorshipStartDate: '2025-03-22' });
-  const spare = stay('2025-03-03');
-  const stored = [hold, ownMonthly, spare];
-  // As stored, the rule cannot tell the monthly is for the kid behind the number.
-  assert.equal(numbersCoveredByStay(stored).get(648)?.id, spare.id);
-
-  const filled = await withKidOfNumber(stored);
-  assert.equal(filled[0].childId, KID_A);
-  assert.equal(hold.childId, null, 'the stored row is not changed');
-  assert.equal(numbersCoveredByStay(filled).size, 0);
-  assert.equal(stayIsSpokenFor(filled, spare.id), false);
-
-  // And through the reader every caller uses.
-  world.rowsByEmail = { 'one@example.com': stored };
-  assert.equal(numbersCoveredByStay(await getOwnRowsAcross('one@example.com')).size, 0);
-});
-
-test('filling the kid in does not hide a Stay that does pay for the number', async () => {
-  const paying = stay('2025-03-03');
-  world.rowsByEmail = { 'one@example.com': [paying, holder(648, '2025-03-20', null)] };
-  const rows = await getOwnRowsAcross('one@example.com');
-  assert.equal(numbersCoveredByStay(rows).get(648)?.id, paying.id);
-  assert.equal(stayIsSpokenFor(rows, paying.id), true);
-});
-
-test('a number that cannot be looked up leaves the row as it is', async () => {
-  const unknown = holder(897, '2025-03-20', null);
-  const known = holder(648, '2025-03-20');
-  const filled = await withKidOfNumber([unknown, known]);
-  assert.equal(filled[0], unknown);
-  assert.equal(filled[1], known);
 });

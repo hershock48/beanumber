@@ -20,12 +20,6 @@ const world = {
   childless: null as Row | null,
   ownRows: [] as OwnSponsorshipRow[],
   ownRowsThrow: false,
-  /** Rows per email, for a person the app knows under two. */
-  rowsByEmail: null as Record<string, OwnSponsorshipRow[]> | null,
-  /** mobile_users rows the claim finds for its email. */
-  appUsers: [] as Row[],
-  /** The kid behind a number, where the test needs one. */
-  kidOf: {} as Record<number, string>,
   bound: [] as Row[],
   created: [] as Row[],
 };
@@ -33,9 +27,6 @@ function reset() {
   world.childless = null;
   world.ownRows = [];
   world.ownRowsThrow = false;
-  world.rowsByEmail = null;
-  world.appUsers = [];
-  world.kidOf = {};
   world.bound = [];
   world.created = [];
 }
@@ -43,9 +34,9 @@ function reset() {
 const stubs: Record<string, unknown> = {
   '@/lib/db/queries': {
     findChildlessSponsorshipForEmail: async () => world.childless,
-    getOwnSponsorshipRows: async (email: string) => {
+    getOwnSponsorshipRows: async () => {
       if (world.ownRowsThrow) throw new Error('the database is down');
-      return world.rowsByEmail ? (world.rowsByEmail[email] ?? []) : world.ownRows;
+      return world.ownRows;
     },
   },
   '@/lib/db/mutations': {
@@ -59,22 +50,10 @@ const stubs: Record<string, unknown> = {
     },
   },
   '@/lib/sponsor-codes': { generateUniqueSponsorCode: async () => 'BAN-NEW' },
-  '@/lib/claim-resolve': {
-    resolveShirtNumberForClaim: async (n: number) =>
-      world.kidOf[n] ? { canonicalRow: { id: world.kidOf[n] } } : null,
-  },
+  '@/lib/claim-resolve': { resolveShirtNumberForClaim: async () => null },
   // The follow-up patch on a new Holder row. Not what is under test.
-  // And the read of mobile_users for the other email of the same person.
-  '@/lib/db/client': {
-    db: {
-      update: () => ({ set: () => ({ where: async () => undefined }) }),
-      select: () => ({ from: () => ({ where: async () => world.appUsers }) }),
-    },
-  },
-  '@/lib/db/schema': {
-    sponsorships: { id: 'id' },
-    mobileUsers: { email: 'email', linkedSponsorEmail: 'linked_sponsor_email' },
-  },
+  '@/lib/db/client': { db: { update: () => ({ set: () => ({ where: async () => undefined }) }) } },
+  '@/lib/db/schema': { sponsorships: { id: 'id' } },
 };
 
 const root = path.join(__dirname, '..');
@@ -209,46 +188,4 @@ test('no childless row at all: a Holder row, as before', async () => {
   const result = await claim(750);
   assert.equal(result.via, 'create');
   assert.equal(world.created.length, 1);
-});
-
-test('a hold past the roster with a monthly of its own: the spare Stay still follows the new shirt', async () => {
-  reset();
-  const spare = stay('2025-03-03');
-  world.childless = { id: spare.id, status: 'Active', sponsorCode: 'BAN-STAY' };
-  world.kidOf = { 648: 'kid-a' };
-  world.ownRows = [
-    spare,
-    // The number only, as a claim past the roster writes it.
-    { ...holder(648, '2025-03-20'), childId: null },
-    // The monthly started from that kid's page: the kid id, no number.
-    row({ monthlyAmount: '25.00', childId: 'kid-a', childIdLegacy: 'HSP/BAN-036', sponsorshipStartDate: '2025-03-22' }),
-  ];
-  const result = await claim(750);
-  assert.equal(result.via, 'bind');
-  assert.equal(world.bound[0].sponsorshipId, spare.id);
-  assert.equal(world.created.length, 0);
-});
-
-test('the number under the app sign-in email, the Stay under the purchase email: the Stay is left alone', async () => {
-  const paying = stay('2025-03-03');
-  const twoEmails = () => {
-    reset();
-    world.childless = { id: paying.id, status: 'Active', sponsorCode: 'BAN-STAY' };
-    world.rowsByEmail = {
-      'buyer@example.com': [paying],
-      'signin@example.com': [holder(648, '2025-03-20')],
-    };
-  };
-
-  // The app has not linked the two: the claim reads its own email only.
-  twoEmails();
-  assert.equal((await claim(750)).via, 'bind');
-
-  // Linked: the number and the Stay are one person's, read together.
-  twoEmails();
-  world.appUsers = [{ email: 'SignIn@example.com', linked: 'buyer@example.com' }];
-  const result = await claim(750);
-  assert.equal(result.via, 'create');
-  assert.equal(world.bound.length, 0);
-  assert.equal(world.created[0].sponsorEmail, 'buyer@example.com', 'the hold is still written under the claim email');
 });

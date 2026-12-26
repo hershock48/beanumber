@@ -32,6 +32,16 @@
  * the same UTC day. The row carries nothing that tells that Stay from
  * one bought with a newer shirt.
  *
+ * Known limit: a number is matched to its own monthly by the number or
+ * by the kid id stored on the two rows. A claim past the roster writes
+ * the number and no kid id, and a monthly started from the kid's page
+ * writes the kid id and no number, so the rule cannot see that pair as
+ * the same kid. It only matters when the same person also has a loose
+ * Stay that began before that claim, which the bind in
+ * src/lib/claim-number.ts does not leave behind. Filling the kid id in
+ * from the number was tried and made the readers disagree with each
+ * other, so the rows are read as stored everywhere.
+ *
  * Kept free of the database so it can be tested on its own
  * (tests/stay-for-number.test.ts). The reads live in db/queries.ts.
  */

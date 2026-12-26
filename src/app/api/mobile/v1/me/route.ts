@@ -93,7 +93,15 @@ async function handler(request: NextRequest): Promise<NextResponse> {
   } catch {
     stayPaid = new Map();
   }
-  const stayRowIds = new Set([...stayPaid.values()].map(stay => stay.id));
+  // A Stay is folded into the row of the number it pays for only
+  // when that row is in this list. A hold on a kid who has left is
+  // not listed, and its Stay then stays in the list on its own.
+  const stayRowIds = new Set<string>();
+  for (const r of mine) {
+    const stay =
+      typeof r.claimedShirtNumber === 'number' ? stayPaid.get(r.claimedShirtNumber) : undefined;
+    if (stay) stayRowIds.add(stay.id);
+  }
 
   const sponsorships: MobileMeSponsorship[] = [];
   for (const r of mine) {
