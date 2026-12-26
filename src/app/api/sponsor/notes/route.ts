@@ -41,6 +41,7 @@ import { sendKevinNoteAlert } from '@/lib/email';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { findStayForNumber } from '@/lib/db/queries';
 import { notChristmasCard } from '@/lib/penpal-cycle';
 import { CHRISTMAS, christmasIsOpen } from '@/lib/christmas';
 
@@ -285,6 +286,7 @@ export async function POST(request: NextRequest) {
       // color the Kevin alert email so add-on notes aren't described
       // as coming from the shirt-holder.
       childRevealedAt: sponsorships.childRevealedAt,
+      claimedShirtNumber: sponsorships.claimedShirtNumber,
     })
     .from(sponsorships)
     .where(
@@ -322,10 +324,35 @@ export async function POST(request: NextRequest) {
       )
     );
 
-  const monthlyRow = relatedSponsorships.find(
+  let monthlyRow = relatedSponsorships.find(
     r => Number(r.monthlyAmount ?? 0) > 0
   );
   const holderRow = relatedSponsorships.find(r => !!r.childRevealedAt);
+  // A Stay bought with the shirt that was never tied to the number
+  // (src/lib/stay-for-number.ts). The writer holds the number on a $0
+  // row and pays monthly on a row with no kid on it, so they write as
+  // the monthly sponsor they are. Same rule as the kid page, or the
+  // page would show the composer and this would turn the note away.
+  if (!monthlyRow) {
+    const held = relatedSponsorships.find(
+      r => typeof r.claimedShirtNumber === 'number' && r.claimedShirtNumber > 0
+    );
+    if (held && typeof held.claimedShirtNumber === 'number') {
+      try {
+        const stay = await findStayForNumber(email, held.claimedShirtNumber);
+        if (stay) {
+          monthlyRow = {
+            ...held,
+            id: stay.id,
+            status: 'Active',
+            monthlyAmount: String(stay.monthlyAmount ?? '0'),
+          };
+        }
+      } catch (err) {
+        console.warn('[sponsor/notes] Stay look failed, treating as holder:', err);
+      }
+    }
+  }
   const christmasCard = body.christmasCard === true;
   const kidName = childRow.firstName ?? 'this kid';
 

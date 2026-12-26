@@ -23,8 +23,10 @@ import { PreviewMyCampus } from './PreviewMyCampus';
 import { CampusAtmosphere } from '@/components/CampusAtmosphere';
 import { MilestoneBanner } from '@/components/MilestoneBanner';
 import { getRecentCampusNewsletters } from '@/lib/newsletter-feed';
+import { numbersCoveredByStay } from '@/lib/stay-for-number';
 import {
   getViewerSponsorships,
+  getOwnSponsorshipRows,
   getLatestUpdateForChild,
   listAllChildren,
   getNoteThreadPreviewsForSponsor,
@@ -121,7 +123,7 @@ interface ChildUpdateSnapshot {
 async function fetchSponsorshipsForEmail(email: string): Promise<SponsorshipRow[]> {
   try {
     const rows = await getViewerSponsorships(email);
-    return await Promise.all(rows.map(async r => {
+    const built = await Promise.all(rows.map(async r => {
       const monthlyAmount = Number(r.monthlyAmount ?? 0);
       const monthlyOrHolder: 'monthly' | 'holder' =
         r.status === 'Active' && monthlyAmount > 0 ? 'monthly' : 'holder';
@@ -230,8 +232,43 @@ async function fetchSponsorshipsForEmail(email: string): Promise<SponsorshipRow[
         },
       };
     }));
+    return await countStayAsMonthly(email, built);
   } catch {
     return [];
+  }
+}
+
+/**
+ * A Stay bought with the shirt that was never tied to the number
+ * (src/lib/stay-for-number.ts) is the monthly for that number. The
+ * card here then agrees with the kid page: this person pays for the
+ * kid, so they are not asked to start paying.
+ */
+async function countStayAsMonthly(
+  email: string,
+  rows: SponsorshipRow[]
+): Promise<SponsorshipRow[]> {
+  if (!rows.some(r => r.monthlyOrHolder === 'holder' && r.ownsNumber)) return rows;
+  try {
+    const covered = numbersCoveredByStay(await getOwnSponsorshipRows(email));
+    if (covered.size === 0) return rows;
+    return rows.map(r => {
+      const n = r.child.shirtNumber;
+      const stay =
+        r.monthlyOrHolder === 'holder' && r.ownsNumber && typeof n === 'number'
+          ? covered.get(n)
+          : undefined;
+      if (!stay) return r;
+      return {
+        ...r,
+        status: 'Active',
+        monthlyAmount: Number(stay.monthlyAmount ?? 0),
+        monthlyOrHolder: 'monthly' as const,
+        startDate: stay.sponsorshipStartDate ?? r.startDate,
+      };
+    });
+  } catch {
+    return rows;
   }
 }
 

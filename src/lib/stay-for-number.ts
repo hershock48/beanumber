@@ -1,0 +1,157 @@
+/**
+ * Which number a Stay belongs to when the records never joined them.
+ *
+ * A shirt bought with Stay ($25 a month) makes a paying sponsorship
+ * row at checkout with no kid and no number on it. The buyer has not
+ * met their kid yet, and nobody matches them (CLAUDE.md, rule 1). When
+ * the buyer later enters the number from their shirt, that claim is
+ * meant to land on the paying row (src/lib/claim-number.ts). Claims
+ * made before that was built made a second, $0 Holder row for the
+ * number and left the paying row blank. The person then reads as a
+ * holder on their own kid: asked to sponsor a second time, no penpal,
+ * no report card emails, while paying every month.
+ *
+ * This is the read-side answer. It writes nothing and assigns no kid.
+ * It says only this: the person claimed number N themselves, they have
+ * a Stay that is tied to nothing, and the Stay began on or before the
+ * day they claimed. So the Stay is the one that came with that shirt.
+ *
+ * The order is the one the claim itself uses. Oldest Stay first, and
+ * each Stay goes to the earliest number its owner claimed, on or after
+ * the day the Stay began, that has no monthly of its own. A Stay
+ * bought after a number was claimed belongs to a newer shirt, so it
+ * never reaches back to the older number.
+ *
+ * Kept free of the database so it can be tested on its own
+ * (tests/stay-for-number.test.ts). The reads live in db/queries.ts.
+ */
+export interface OwnSponsorshipRow {
+  id: string;
+  status: string | null;
+  monthlyAmount: string | number | null;
+  childId: string | null;
+  childIdLegacy: string | null;
+  claimedShirtNumber: number | null;
+  /** YYYY-MM-DD. */
+  sponsorshipStartDate: string | null;
+  childRevealedAt: Date | string | null;
+  createdAt: Date | string | null;
+}
+
+const isPaying = (row: OwnSponsorshipRow): boolean =>
+  row.status === 'Active' && Number(row.monthlyAmount ?? 0) > 0;
+
+const legacyOf = (row: OwnSponsorshipRow): string => (row.childIdLegacy || '').trim();
+
+/** The UTC day of a date column or a timestamp. Empty when unknown. */
+function dayOf(value: Date | string | null | undefined): string {
+  if (!value) return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+}
+
+/** A paying row with no kid and no number on it. */
+export function isLooseStay(row: OwnSponsorshipRow): boolean {
+  return (
+    isPaying(row) &&
+    !row.childId &&
+    !legacyOf(row) &&
+    (row.claimedShirtNumber === null || row.claimedShirtNumber === undefined)
+  );
+}
+
+/**
+ * For one person: each number they hold that a loose Stay pays for,
+ * with the Stay. Pass every live (Active or Holder) row of one email.
+ */
+export function numbersCoveredByStay(rows: OwnSponsorshipRow[]): Map<number, OwnSponsorshipRow> {
+  const covered = new Map<number, OwnSponsorshipRow>();
+  const live = rows.filter(row => row.status === 'Active' || row.status === 'Holder');
+
+  const stays = live
+    .filter(isLooseStay)
+    .map(row => ({ row, began: dayOf(row.sponsorshipStartDate) || dayOf(row.createdAt) }))
+    .filter(stay => stay.began)
+    .sort((a, b) => a.began.localeCompare(b.began) || a.row.id.localeCompare(b.row.id));
+  if (stays.length === 0) return covered;
+
+  // The numbers this person holds, and the day they claimed each.
+  const held = new Map<number, { claimed: string; rows: OwnSponsorshipRow[] }>();
+  for (const row of live) {
+    const n = row.claimedShirtNumber;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n <= 0) continue;
+    const claimed =
+      dayOf(row.childRevealedAt) || dayOf(row.sponsorshipStartDate) || dayOf(row.createdAt);
+    const entry = held.get(n);
+    if (!entry) {
+      held.set(n, { claimed, rows: [row] });
+    } else {
+      entry.rows.push(row);
+      if (claimed && (!entry.claimed || claimed < entry.claimed)) entry.claimed = claimed;
+    }
+  }
+
+  // A number is already paid for when a paying row sits on the number
+  // itself, or on the same kid as a row that holds it.
+  const tied = live.filter(row => isPaying(row) && !isLooseStay(row));
+  const paidFor = (n: number, holding: OwnSponsorshipRow[]): boolean =>
+    tied.some(
+      pay =>
+        pay.claimedShirtNumber === n ||
+        holding.some(
+          hold =>
+            (!!hold.childId && pay.childId === hold.childId) ||
+            (!!legacyOf(hold) && legacyOf(pay) === legacyOf(hold))
+        )
+    );
+
+  const open = [...held.entries()]
+    .filter(([n, entry]) => entry.claimed && !paidFor(n, entry.rows))
+    .map(([n, entry]) => ({ n, claimed: entry.claimed }))
+    .sort((a, b) => a.claimed.localeCompare(b.claimed) || a.n - b.n);
+
+  for (const stay of stays) {
+    const at = open.findIndex(number => number.claimed >= stay.began);
+    if (at === -1) continue;
+    covered.set(open[at].n, stay.row);
+    open.splice(at, 1);
+  }
+  return covered;
+}
+
+/** The loose Stay that pays for number N, or null. */
+export function stayForNumber(
+  rows: OwnSponsorshipRow[],
+  shirtNumber: number
+): OwnSponsorshipRow | null {
+  return numbersCoveredByStay(rows).get(shirtNumber) ?? null;
+}
+
+/**
+ * Who else gets a kid's report card or letter email. The email goes to
+ * Active sponsorships of the kid. Someone whose Stay was never tied to
+ * their number holds the number on a Holder row and would be missed.
+ *
+ * `holders` are the Holder rows on this kid that carry a number.
+ * `rowsByEmail` holds every live row of each of those emails, keyed by
+ * the lowercased address. Returns the holder rows to add, one per
+ * person.
+ */
+export function holdersPaidByStay<T extends { sponsorEmail: string | null; claimedShirtNumber: number | null }>(
+  holders: T[],
+  rowsByEmail: Map<string, OwnSponsorshipRow[]>
+): T[] {
+  const out: T[] = [];
+  const seen = new Set<string>();
+  for (const holder of holders) {
+    const email = (holder.sponsorEmail || '').trim().toLowerCase();
+    const n = holder.claimedShirtNumber;
+    if (!email || seen.has(email) || typeof n !== 'number') continue;
+    if (stayForNumber(rowsByEmail.get(email) ?? [], n)) {
+      seen.add(email);
+      out.push(holder);
+    }
+  }
+  return out;
+}
