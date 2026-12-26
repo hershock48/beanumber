@@ -1,27 +1,37 @@
 /**
- * Admin · Roster file upload — attach a report card, letter, or
- * profile photo to a kid.
+ * Admin · Roster file upload: attach a report card, a letter or a
+ * photo to a kid.
  *
  * POST /api/admin/roster/upload
  * Body: {
  *   shirtNumber: number,
- *   kind: 'report_card' | 'letter' | 'photo',
+ *   kind: 'report_card' | 'letter' | 'photo' | 'main_photo',
  *   filename: string,
  *   contentType: string,
  *   data: string (base64, no data: prefix),
  *   skipNotify?: boolean,
  * }
  *
- * Uploads the file to Supabase Storage, then appends the URL to the
- * appropriate jsonb column on the children row:
+ * Or, to email the sponsors once after several files went up:
+ *   { shirtNumber, kind: 'report_card' | 'letter', notifyOnly: true }
+ *
+ * Uploads the file to Supabase Storage, then puts its address on the
+ * children row:
  *   - report_card → reportCardUrls
  *   - letter      → letterUrls
- *   - photo       → photoUrls (and promote to profilePhotoUrl if
- *                   there's no primary yet)
+ *   - photo       → photoUrls, the kid's extra photos. Only the kid's
+ *                   sponsor and the number holder see these, like
+ *                   report cards and letters, so they go up at once
+ *                   for Kevin and for Simon.
+ *   - main_photo  → profilePhotoUrl, the photo the public sees.
+ *                   Kevin's goes live. Simon's waits in pendingDraft
+ *                   for Kevin to approve.
  *
- * For report_card and letter, fires a sponsor notification email to
- * every active sponsor of this child (unless skipNotify is true).
- * Photos never notify.
+ * For report_card and letter, emails every active sponsor of this
+ * child once (unless skipNotify is true). The editor sends several
+ * files with skipNotify and then asks for one email with notifyOnly,
+ * so a two-page report card is one email, not two. Photos never
+ * notify.
  *
  * Auth: cookie or X-Admin-Token.
  */
@@ -37,8 +47,19 @@ import { audit } from '@/lib/db/mutations';
 import { and, eq, or } from 'drizzle-orm';
 import { uploadAttachment } from '@/lib/storage';
 import { getEmailConfig } from '@/lib/env';
+import { cleanPicture } from '@/lib/clean-picture';
+import {
+  MAX_MORE_PHOTOS,
+  distinctRecipients,
+  morePhotosFull,
+  morePhotosOf,
+  withPhotoAdded,
+} from '@/lib/more-photos';
 
 const MAX_BASE64_BYTES = 5 * 1024 * 1024;
+
+type UploadKind = 'report_card' | 'letter' | 'photo' | 'main_photo';
+const KINDS: UploadKind[] = ['report_card', 'letter', 'photo', 'main_photo'];
 
 interface AttachmentMeta {
   url: string;
@@ -51,21 +72,22 @@ export async function POST(request: NextRequest) {
   if (!verifyAdminToken(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  // Distinguish Simon&rsquo;s uploads from Kevin&rsquo;s. Simon&rsquo;s photo writes
-  // land in pendingDraft for Kevin to approve; Simon must not be
-  // able to swap the public-facing primary photo on his own. Reports
-  // and letters are sponsor-only documents the public never sees,
-  // so those still flow through immediately under Simon&rsquo;s session.
+  // Distinguish Simon's uploads from Kevin's. Simon must not be able
+  // to swap the public-facing main photo on his own, so his main
+  // photo lands in pendingDraft for Kevin to approve. Report cards,
+  // letters and extra photos are seen only by the kid's sponsor and
+  // the number holder, so those go up at once under Simon's session.
   const role = await getAdminRole();
   const isSimon = role === 'simon';
 
   let body: {
     shirtNumber?: number;
-    kind?: 'report_card' | 'letter' | 'photo';
+    kind?: UploadKind;
     filename?: string;
     contentType?: string;
     data?: string;
     skipNotify?: boolean;
+    notifyOnly?: boolean;
   };
   try {
     body = await request.json();
@@ -82,12 +104,45 @@ export async function POST(request: NextRequest) {
   if (typeof shirtNumber !== 'number' || !Number.isInteger(shirtNumber)) {
     return NextResponse.json({ error: 'shirtNumber required' }, { status: 400 });
   }
-  if (kind !== 'report_card' && kind !== 'letter' && kind !== 'photo') {
+  if (!kind || !KINDS.includes(kind)) {
     return NextResponse.json(
-      { error: 'kind must be report_card, letter, or photo' },
+      { error: 'kind must be report_card, letter, photo, or main_photo' },
       { status: 400 }
     );
   }
+  const isPicture = kind === 'photo' || kind === 'main_photo';
+
+  // One email for a batch: the editor uploads every file with
+  // skipNotify, then asks for the email once.
+  if (body.notifyOnly) {
+    if (isPicture) {
+      return NextResponse.json({ error: 'Photos do not send an email.' }, { status: 400 });
+    }
+    try {
+      const kid = await kidByShirtNumber(shirtNumber);
+      if (!kid) {
+        return NextResponse.json(
+          { error: `No kid found for shirt #${shirtNumber}` },
+          { status: 404 }
+        );
+      }
+      const list = (kind === 'report_card' ? kid.reportCardUrls : kid.letterUrls) || [];
+      if (list.length === 0) {
+        return NextResponse.json(
+          { error: 'Nothing is uploaded yet, so no email was sent.' },
+          { status: 409 }
+        );
+      }
+      const notify = await notifySponsorsOfDocument({ kid, shirtNumber, kind });
+      return NextResponse.json({ ok: true, kind, notify });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : 'Unexpected error' },
+        { status: 500 }
+      );
+    }
+  }
+
   if (!filename || !contentType || !data) {
     return NextResponse.json(
       { error: 'filename, contentType, and data are required' },
@@ -102,41 +157,69 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const kid = (
-      await db
-        .select()
-        .from(children)
-        .where(eq(children.shirtNumber, shirtNumber))
-        .limit(1)
-    )[0];
+    const kid = await kidByShirtNumber(shirtNumber);
     if (!kid) {
       return NextResponse.json(
         { error: `No kid found for shirt #${shirtNumber}` },
         { status: 404 }
       );
     }
+    const kidName = kid.firstName || 'This kid';
 
-    const kindToStorageKind: Record<typeof kind, string> = {
+    // Refuse a full list before the file is stored, so a refusal
+    // leaves nothing behind.
+    if (kind === 'photo' && morePhotosFull(kid.photoUrls, kid.profilePhotoUrl)) {
+      return NextResponse.json(
+        {
+          error: `${kidName} already has ${MAX_MORE_PHOTOS} photos. Remove one before adding another.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Every photo is saved again as a plain JPEG first: right way up,
+    // 1600px at most, and without what the phone wrote into the file,
+    // the GPS location of the campus included.
+    let uploadData = data;
+    let uploadName = filename;
+    let uploadType = contentType;
+    if (isPicture) {
+      try {
+        const clean = await cleanPicture(Buffer.from(data, 'base64'));
+        uploadData = clean.toString('base64');
+        uploadName = filename.replace(/\.[^./\\]+$/, '') + '.jpg';
+        uploadType = 'image/jpeg';
+      } catch {
+        return NextResponse.json(
+          { error: `${filename} is not a photo we can open. Use a JPG or PNG.` },
+          { status: 400 }
+        );
+      }
+    }
+
+    const kindToStorageKind: Record<UploadKind, string> = {
       report_card: 'report-cards',
       letter: 'letters',
-      photo: 'profile-photos',
+      photo: 'more-photos',
+      main_photo: 'profile-photos',
     };
     const uploadResult = await uploadAttachment({
       kind: kindToStorageKind[kind],
       scope: kid.id,
-      filename,
-      contentType,
-      data,
+      filename: uploadName,
+      contentType: uploadType,
+      data: uploadData,
     });
 
     const patch: Record<string, unknown> = { updatedAt: new Date() };
-    const newSize = Buffer.byteLength(data, 'base64');
     const attachment: AttachmentMeta = {
       url: uploadResult.publicUrl,
-      filename,
-      size: newSize,
-      type: contentType,
+      filename: uploadName,
+      size: Buffer.byteLength(uploadData, 'base64'),
+      type: uploadType,
     };
+    // True when the file is waiting for Kevin and is not on the page yet.
+    let pending = false;
 
     if (kind === 'report_card') {
       const existing = (kid.reportCardUrls || []) as AttachmentMeta[];
@@ -144,37 +227,47 @@ export async function POST(request: NextRequest) {
     } else if (kind === 'letter') {
       const existing = (kid.letterUrls || []) as AttachmentMeta[];
       patch.letterUrls = [...existing, attachment];
-    } else {
-      // photo upload behavior depends on role.
-      //
-      //   role=admin (Kevin): append to photoUrls; promote to
-      //     profilePhotoUrl if no primary exists. Goes live
-      //     immediately.
-      //
-      //   role=simon: park in pendingDraft.profilePhotoUrl. Kevin
-      //     promotes via the review queue. Photos never go live
-      //     under Simon&rsquo;s session — same gate as text fields. The
-      //     `pendingFields` array gets `ProfilePhoto` added so
-      //     the review page surfaces the change.
-      if (isSimon) {
-        const draft = (kid.pendingDraft || {}) as Record<string, unknown>;
-        const existingFields = (kid.pendingFields || []) as string[];
-        patch.pendingDraft = {
-          ...draft,
-          profilePhotoUrl: uploadResult.publicUrl,
-        };
-        const option = FIELD_TO_PENDING_OPTION.profilePhotoUrl;
-        patch.pendingFields = existingFields.includes(option)
-          ? existingFields
-          : [...existingFields, option];
-        patch.lastEditedBySimon = new Date();
-      } else {
-        const existing = (kid.photoUrls || []) as string[];
-        patch.photoUrls = [...existing, uploadResult.publicUrl];
-        if (!kid.profilePhotoUrl) {
-          patch.profilePhotoUrl = uploadResult.publicUrl;
-        }
+    } else if (kind === 'photo') {
+      // An extra photo. Same for Kevin and for Simon: it joins the
+      // kid's other photos, which only the sponsor and the number
+      // holder see. Each one is added to the list, so several in a row
+      // all stay.
+      const added = withPhotoAdded(kid.photoUrls, uploadResult.publicUrl, kid.profilePhotoUrl);
+      if (!added.ok) {
+        return NextResponse.json(
+          {
+            error: `${kidName} already has ${MAX_MORE_PHOTOS} photos. Remove one before adding another.`,
+          },
+          { status: 409 }
+        );
       }
+      patch.photoUrls = added.next;
+    } else if (isSimon) {
+      // Simon's main photo parks in pendingDraft.profilePhotoUrl.
+      // Kevin promotes it from the review queue. The public photo
+      // never changes under Simon's session, the same gate as the
+      // text fields. `pendingFields` gets `ProfilePhoto` so the
+      // review page shows the change.
+      const draft = (kid.pendingDraft || {}) as Record<string, unknown>;
+      const existingFields = (kid.pendingFields || []) as string[];
+      patch.pendingDraft = {
+        ...draft,
+        profilePhotoUrl: uploadResult.publicUrl,
+      };
+      const option = FIELD_TO_PENDING_OPTION.profilePhotoUrl;
+      patch.pendingFields = existingFields.includes(option)
+        ? existingFields
+        : [...existingFields, option];
+      patch.lastEditedBySimon = new Date();
+      pending = true;
+    } else {
+      // Kevin's main photo goes live. The one it replaces is kept
+      // with the kid's other photos, so replacing never loses a
+      // picture.
+      patch.profilePhotoUrl = uploadResult.publicUrl;
+      const others = morePhotosOf(kid.photoUrls, uploadResult.publicUrl);
+      const old = kid.profilePhotoUrl;
+      patch.photoUrls = old && !others.includes(old) ? [...others, old] : others;
     }
 
     await db.update(children).set(patch).where(eq(children.id, kid.id));
@@ -194,7 +287,7 @@ export async function POST(request: NextRequest) {
       sent: 0,
       failed: 0,
     };
-    if (body.skipNotify || kind === 'photo') {
+    if (body.skipNotify || isPicture) {
       notifyResult = { sent: 0, failed: 0, skipped: true };
     } else {
       try {
@@ -212,6 +305,7 @@ export async function POST(request: NextRequest) {
       ok: true,
       kind,
       url: uploadResult.publicUrl,
+      pending,
       notify: notifyResult,
     });
   } catch (err) {
@@ -222,13 +316,22 @@ export async function POST(request: NextRequest) {
   }
 }
 
+async function kidByShirtNumber(shirtNumber: number) {
+  const rows = await db
+    .select()
+    .from(children)
+    .where(eq(children.shirtNumber, shirtNumber))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 async function notifySponsorsOfDocument(opts: {
   kid: typeof children.$inferSelect;
   shirtNumber: number;
   kind: 'report_card' | 'letter';
 }): Promise<{ sent: number; failed: number }> {
   const { kid, shirtNumber, kind } = opts;
-  const sponsors = await db
+  const rows = await db
     .select({
       sponsorEmail: sponsorships.sponsorEmail,
       sponsorName: sponsorships.sponsorName,
@@ -243,6 +346,9 @@ async function notifySponsorsOfDocument(opts: {
         )
       )
     );
+  // One email per person. Someone with two sponsorships of this kid
+  // got the same email twice before 2026-12-26.
+  const sponsors = distinctRecipients(rows);
 
   if (sponsors.length === 0) return { sent: 0, failed: 0 };
 
