@@ -68,6 +68,7 @@ import {
   getDonorByStripeCustomerId,
   getSotmHistoryForChild,
   getNoteThreadForSponsorAndChild,
+  findStayForNumber,
   numberHolding,
   type SotmHistoryEntry,
   type NoteThreadEntry,
@@ -906,6 +907,36 @@ const getChildByShirtNumber = cache(async function getChildByShirtNumber(shirtNu
           canonicalLegacyId: cycleCanonicalRow?.childId ?? null,
         }
       );
+    }
+
+    // A Stay bought with the shirt that was never tied to the number
+    // (src/lib/stay-for-number.ts). The viewer holds this number on a
+    // $0 row and pays monthly on a row with no kid on it. Without this
+    // they read as a holder on their own kid and are asked to sponsor
+    // a second time. Nothing is written here: their own claim is read
+    // as the paying sponsorship it is.
+    if (
+      viewerEmail &&
+      emailMatchedSponsorship &&
+      !(
+        emailMatchedSponsorship.Status === 'Active' &&
+        Number(emailMatchedSponsorship.MonthlyAmount ?? 0) > 0
+      )
+    ) {
+      try {
+        const stay = await findStayForNumber(viewerEmail, shirtNumber);
+        if (stay) {
+          emailMatchedSponsorship = {
+            ...emailMatchedSponsorship,
+            Status: 'Active',
+            MonthlyAmount: Number(stay.monthlyAmount ?? 0),
+            SponsorshipStartDate:
+              stay.sponsorshipStartDate ?? emailMatchedSponsorship.SponsorshipStartDate,
+          };
+        }
+      } catch {
+        // The look is optional. A failure leaves the holder view.
+      }
     }
 
     // Only trust ChildAge when it looks like a real age. Legacy

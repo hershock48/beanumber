@@ -17,6 +17,7 @@
 import { and, desc, eq, inArray, isNotNull, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import { db } from './client';
 import { BAN_INBOX_EMAILS } from '../number-status-rules';
+import { stayForNumber, type OwnSponsorshipRow } from '../stay-for-number';
 import {
   children,
   childUpdates,
@@ -659,6 +660,47 @@ export async function findChildlessSponsorshipForEmail(viewerEmail: string) {
     )
     .limit(1);
   return rows[0] ?? null;
+}
+
+/**
+ * Every live (Active or Holder) sponsorship row of one email, in the
+ * shape the Stay rule reads (src/lib/stay-for-number.ts).
+ */
+export async function getOwnSponsorshipRows(viewerEmail: string): Promise<OwnSponsorshipRow[]> {
+  const emailLower = (viewerEmail || '').trim().toLowerCase();
+  if (!emailLower) return [];
+  return db
+    .select({
+      id: sponsorships.id,
+      status: sponsorships.status,
+      monthlyAmount: sponsorships.monthlyAmount,
+      childId: sponsorships.childId,
+      childIdLegacy: sponsorships.childIdLegacy,
+      claimedShirtNumber: sponsorships.claimedShirtNumber,
+      sponsorshipStartDate: sponsorships.sponsorshipStartDate,
+      childRevealedAt: sponsorships.childRevealedAt,
+      createdAt: sponsorships.createdAt,
+    })
+    .from(sponsorships)
+    .where(
+      and(
+        sql`lower(${sponsorships.sponsorEmail}) = ${emailLower}`,
+        or(eq(sponsorships.status, 'Active'), eq(sponsorships.status, 'Holder'))
+      )
+    );
+}
+
+/**
+ * The Stay that came with the shirt for number N, when this email
+ * claimed N and the Stay was never tied to it. Null for everyone else.
+ * Reads only: no row is changed and no kid is assigned.
+ */
+export async function findStayForNumber(
+  viewerEmail: string,
+  shirtNumber: number
+): Promise<OwnSponsorshipRow | null> {
+  if (!viewerEmail || !Number.isInteger(shirtNumber) || shirtNumber <= 0) return null;
+  return stayForNumber(await getOwnSponsorshipRows(viewerEmail), shirtNumber);
 }
 
 /**

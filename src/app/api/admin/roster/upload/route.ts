@@ -48,7 +48,8 @@ import { sendEmail } from '@/lib/email';
 import { db } from '@/lib/db/client';
 import { auditLog, children, sponsorships } from '@/lib/db/schema';
 import { audit } from '@/lib/db/mutations';
-import { and, eq, gte, or } from 'drizzle-orm';
+import { and, eq, gte, or, sql } from 'drizzle-orm';
+import { holdersPaidByStay, type OwnSponsorshipRow } from '@/lib/stay-for-number';
 import { uploadAttachment } from '@/lib/storage';
 import { getEmailConfig } from '@/lib/env';
 import { cleanPicture } from '@/lib/clean-picture';
@@ -373,6 +374,71 @@ async function notifyOnce(opts: {
   return result;
 }
 
+/**
+ * Holders of this kid's number whose monthly is a Stay that was never
+ * tied to the number (src/lib/stay-for-number.ts). They pay for this
+ * kid on a row with no kid on it, so the Active look below misses
+ * them and they would never hear about a report card. A failed look
+ * adds nobody and never stops the email to the others.
+ */
+async function holdersPaidByStayOf(
+  kid: typeof children.$inferSelect
+): Promise<{ sponsorEmail: string | null; sponsorName: string | null }[]> {
+  try {
+    const holders = await db
+      .select({
+        sponsorEmail: sponsorships.sponsorEmail,
+        sponsorName: sponsorships.sponsorName,
+        claimedShirtNumber: sponsorships.claimedShirtNumber,
+      })
+      .from(sponsorships)
+      .where(
+        and(
+          eq(sponsorships.status, 'Holder'),
+          or(
+            eq(sponsorships.childId, kid.id),
+            eq(sponsorships.childIdLegacy, kid.childId)
+          )
+        )
+      );
+    const numbered = holders.filter(
+      h => typeof h.claimedShirtNumber === 'number' && !!(h.sponsorEmail || '').trim()
+    );
+    if (numbered.length === 0) return [];
+    const rowsByEmail = new Map<string, OwnSponsorshipRow[]>();
+    for (const holder of numbered) {
+      const email = (holder.sponsorEmail || '').trim().toLowerCase();
+      if (rowsByEmail.has(email)) continue;
+      rowsByEmail.set(
+        email,
+        await db
+          .select({
+            id: sponsorships.id,
+            status: sponsorships.status,
+            monthlyAmount: sponsorships.monthlyAmount,
+            childId: sponsorships.childId,
+            childIdLegacy: sponsorships.childIdLegacy,
+            claimedShirtNumber: sponsorships.claimedShirtNumber,
+            sponsorshipStartDate: sponsorships.sponsorshipStartDate,
+            childRevealedAt: sponsorships.childRevealedAt,
+            createdAt: sponsorships.createdAt,
+          })
+          .from(sponsorships)
+          .where(
+            and(
+              sql`lower(${sponsorships.sponsorEmail}) = ${email}`,
+              or(eq(sponsorships.status, 'Active'), eq(sponsorships.status, 'Holder'))
+            )
+          )
+      );
+    }
+    return holdersPaidByStay(numbered, rowsByEmail);
+  } catch (err) {
+    console.warn('[roster/upload] Stay look failed, emailing Active sponsors only:', err);
+    return [];
+  }
+}
+
 async function notifySponsorsOfDocument(opts: {
   kid: typeof children.$inferSelect;
   shirtNumber: number;
@@ -396,7 +462,7 @@ async function notifySponsorsOfDocument(opts: {
     );
   // One email per person. Someone with two sponsorships of this kid
   // got the same email twice before 2026-12-26.
-  const sponsors = distinctRecipients(rows);
+  const sponsors = distinctRecipients([...rows, ...(await holdersPaidByStayOf(kid))]);
 
   if (sponsors.length === 0) return { sent: 0, failed: 0 };
 

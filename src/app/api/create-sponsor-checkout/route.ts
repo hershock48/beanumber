@@ -3,7 +3,12 @@ import type Stripe from 'stripe';
 import { z } from 'zod';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
-import { findSponsorshipForEmailAndChild, findSponsorshipForEmailAndClaimedNumber } from '@/lib/db/queries';
+import {
+  findSponsorshipForEmailAndChild,
+  findSponsorshipForEmailAndClaimedNumber,
+  getOwnSponsorshipRows,
+} from '@/lib/db/queries';
+import { numbersCoveredByStay } from '@/lib/stay-for-number';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import {
   CHECKOUT_BROWSER_COOKIE,
@@ -203,6 +208,25 @@ export async function POST(request: NextRequest) {
             childId: effChildId,
           });
           already = isPayingRow(row);
+          if (!already) {
+            // The Stay that came with their shirt already pays for
+            // this kid (src/lib/stay-for-number.ts): they hold the
+            // number on a $0 row and pay on a row with no kid on it.
+            // Our records show no monthly for the kid, so without this
+            // look a second $25 a month would start.
+            const covered = numbersCoveredByStay(await getOwnSponsorshipRows(provenEmail));
+            for (const n of covered.keys()) {
+              if (n === returnNumber) {
+                already = true;
+                break;
+              }
+              const held = await resolveShirtNumberForClaim(n);
+              if (held && held.canonicalRow.id === effChildRecordId) {
+                already = true;
+                break;
+              }
+            }
+          }
         } catch (err) {
           console.warn('[Sponsor Checkout] already-sponsoring record look failed:', err);
         }

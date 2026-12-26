@@ -26,7 +26,7 @@ import { getViewerEmails } from '@/lib/mobile-viewer';
 import { db } from '@/lib/db/client';
 import { kidMessages, sponsorships } from '@/lib/db/schema';
 import { notChristmasCard } from '@/lib/penpal-cycle';
-import { getNoteThreadForSponsorAndChild } from '@/lib/db/queries';
+import { findStayForNumber, getNoteThreadForSponsorAndChild } from '@/lib/db/queries';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
 import { sendKevinNoteAlert } from '@/lib/email';
 import type { Child } from '@/lib/db/schema';
@@ -172,6 +172,7 @@ async function resolveMonthlyOrLocked(args: {
       status: sponsorships.status,
       monthlyAmount: sponsorships.monthlyAmount,
       childRevealedAt: sponsorships.childRevealedAt,
+      claimedShirtNumber: sponsorships.claimedShirtNumber,
     })
     .from(sponsorships)
     .where(
@@ -184,9 +185,31 @@ async function resolveMonthlyOrLocked(args: {
       )
     )
     .limit(5);
-  const monthly = rows.find(
+  let monthly = rows.find(
     r => r.status === 'Active' && Number(r.monthlyAmount ?? 0) > 0
   );
+  // A Stay bought with the shirt that was never tied to the number
+  // (src/lib/stay-for-number.ts): the person who holds this number
+  // and pays on a row with no kid on it writes as the monthly sponsor.
+  // Same rule as the web gate at /api/sponsor/notes.
+  if (!monthly) {
+    const held = rows.find(r => r.claimedShirtNumber === args.shirtNumber && !!r.sponsorEmail);
+    if (held?.sponsorEmail) {
+      try {
+        const stay = await findStayForNumber(held.sponsorEmail, args.shirtNumber);
+        if (stay) {
+          monthly = {
+            ...held,
+            id: stay.id,
+            status: 'Active',
+            monthlyAmount: String(stay.monthlyAmount ?? '0'),
+          };
+        }
+      } catch {
+        // The look is optional. A failure leaves the holder tier.
+      }
+    }
+  }
   if (monthly) {
     return {
       locked: false,
