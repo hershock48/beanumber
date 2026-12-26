@@ -43,6 +43,7 @@ import { kidMessages } from '@/lib/db/schema';
 import { notChristmasCard } from '@/lib/penpal-cycle';
 import { getViewerEmails } from '@/lib/mobile-viewer';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { findStayForKid } from '@/lib/stay-for-kid';
 import { getNumberLock } from '@/lib/number-lock';
 import { sponsorGradeLabel, ageYearsFromDob } from '@/lib/mobile/format';
 
@@ -198,7 +199,10 @@ async function handler(
       sponsoredSince = byNumber.sponsorshipStartDate ?? null;
       matched = true;
       if (roleForKid === 'monthly') break;
-      continue;
+      // No `continue` here. A holder of the number who went monthly
+      // from the kid's page pays on a second row with no number on it,
+      // and the look by kid below is what finds that row. Skipping it
+      // left a paying sponsor on the holder tier in the app.
     }
     const summary = await getViewerSponsorshipForChild(email, {
       id: child.id,
@@ -206,13 +210,34 @@ async function handler(
     });
     if (summary) {
       const kind = summary.kind === 'sponsor' ? 'monthly' : 'holder';
-      // Don't demote a monthly found under another email.
-      if (roleForKid !== 'monthly') {
+      // Don't demote a monthly found under another email. And when
+      // this email holds the number, only a monthly found by kid
+      // replaces what the number's own row said: another $0 row on
+      // the same kid must not change the "since" date.
+      if (roleForKid !== 'monthly' && (kind === 'monthly' || !byNumber)) {
         roleForKid = kind;
         sponsoredSince = summary.sponsorshipStartDate ?? null;
       }
       matched = true;
       if (kind === 'monthly') break;
+    }
+  }
+
+  // A Stay bought with the shirt that was never tied to the number
+  // (src/lib/stay-for-number.ts). The viewer holds one of this kid's
+  // numbers on a $0 row and pays monthly on a row with no kid on it.
+  // The app decides the write button and the "$25 a month" card from
+  // this role, so without the look a paying sponsor is locked out and
+  // asked to pay again. Same rule as the web kid page.
+  if (matched && roleForKid === 'holder') {
+    try {
+      const found = await findStayForKid(emails, { recordId: child.id, shirtNumber });
+      if (found) {
+        roleForKid = 'monthly';
+        sponsoredSince = found.stay.sponsorshipStartDate ?? sponsoredSince;
+      }
+    } catch {
+      // The look is optional. A failure leaves the holder tier.
     }
   }
 

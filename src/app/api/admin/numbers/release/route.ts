@@ -24,6 +24,7 @@ import { requireAdminAuth } from '@/lib/auth';
 import { getAdminRole } from '@/lib/admin-session';
 import { isReleasable, lookupNumber } from '@/lib/number-status';
 import { releaseNumberHold } from '@/lib/number-release';
+import { findStayForNumber } from '@/lib/db/queries';
 
 export async function POST(request: NextRequest) {
   try {
@@ -64,6 +65,24 @@ export async function POST(request: NextRequest) {
       },
       { status: 409 }
     );
+  }
+
+  // A Stay that came with the shirt pays for this number on a row with
+  // no kid on it (src/lib/stay-for-number.ts). The hold itself reads
+  // $0, so the check above lets it through, and releasing it would
+  // take the number from someone who pays every month.
+  try {
+    const stay = await findStayForNumber(hold.email, n);
+    if (stay) {
+      return NextResponse.json(
+        {
+          error: `${hold.email} pays $${Number(stay.monthlyAmount ?? 0)} a month for this kid, on the monthly that came with their shirt. Moving them changes who they sponsor, so that one is done by hand.`,
+        },
+        { status: 409 }
+      );
+    }
+  } catch (err) {
+    console.warn('[admin/numbers/release] Stay look failed, releasing as before:', err);
   }
 
   const row = await releaseNumberHold({

@@ -41,7 +41,7 @@ import { sendKevinNoteAlert } from '@/lib/email';
 import { getViewerEmail } from '@/lib/sponsor-session';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
-import { findStayForNumber } from '@/lib/db/queries';
+import { findStayForKid } from '@/lib/stay-for-kid';
 import { notChristmasCard } from '@/lib/penpal-cycle';
 import { CHRISTMAS, christmasIsOpen } from '@/lib/christmas';
 
@@ -237,8 +237,17 @@ export async function POST(request: NextRequest) {
     const n = m ? parseInt(m[1], 10) : null;
     return n && n > CANONICAL_ROSTER_MAX ? n : null;
   })();
-  if (!childRow && cycleNumberFromLegacy) {
-    const identity = await resolveShirtNumberForClaim(cycleNumberFromLegacy);
+  // The number has to be one of THIS kid's numbers. The kid can come
+  // from the uuid while the number comes from the legacy id, and a
+  // request that mixed the two (one kid's uuid, the number of a shirt
+  // the writer holds for another kid) was matched to the writer's own
+  // row and let through. A number that points at another kid is
+  // dropped. One that cannot be looked up right now is used as sent,
+  // as it was before this check: a lookup that fails must not turn a
+  // real writer away with "you need to hold this shirt".
+  let cycleNumber: number | null = cycleNumberFromLegacy;
+  if (!childRow && cycleNumber) {
+    const identity = await resolveShirtNumberForClaim(cycleNumber);
     if (identity) {
       const c = identity.canonicalRow;
       childRow = {
@@ -248,6 +257,13 @@ export async function POST(request: NextRequest) {
         shirtNumber: c.shirtNumber,
         childId: c.childId,
       };
+    }
+  } else if (childRow && cycleNumber) {
+    try {
+      const identity = await resolveShirtNumberForClaim(cycleNumber);
+      if (identity && identity.canonicalRow.id !== childRow.id) cycleNumber = null;
+    } catch (err) {
+      console.warn('[sponsor/notes] could not check the shirt number against the kid, using it as sent:', err);
     }
   }
   if (!childRow) {
@@ -308,11 +324,11 @@ export async function POST(request: NextRequest) {
           // ids. Without these branches a cycle-number holder or
           // sponsor 403'd on the letter the shirt insert promised
           // them.
-          cycleNumberFromLegacy && body.childIdLegacy
+          cycleNumber && body.childIdLegacy
             ? eq(sponsorships.childIdLegacy, body.childIdLegacy)
             : sql`false`,
-          cycleNumberFromLegacy
-            ? eq(sponsorships.claimedShirtNumber, cycleNumberFromLegacy)
+          cycleNumber
+            ? eq(sponsorships.claimedShirtNumber, cycleNumber)
             : sql`false`
         ),
         // Include both 'Active' and 'Holder' statuses. Fresh shirt
@@ -333,24 +349,29 @@ export async function POST(request: NextRequest) {
   // row and pays monthly on a row with no kid on it, so they write as
   // the monthly sponsor they are. Same rule as the kid page, or the
   // page would show the composer and this would turn the note away.
-  if (!monthlyRow) {
-    const held = relatedSponsorships.find(
-      r => typeof r.claimedShirtNumber === 'number' && r.claimedShirtNumber > 0
-    );
-    if (held && typeof held.claimedShirtNumber === 'number') {
-      try {
-        const stay = await findStayForNumber(email, held.claimedShirtNumber);
-        if (stay) {
-          monthlyRow = {
-            ...held,
-            id: stay.id,
-            status: 'Active',
-            monthlyAmount: String(stay.monthlyAmount ?? '0'),
-          };
-        }
-      } catch (err) {
-        console.warn('[sponsor/notes] Stay look failed, treating as holder:', err);
+  //
+  // The Stay has to pay for THIS kid: the number the request is about,
+  // or another number the writer holds that points at the same kid.
+  // Only a writer who already has a row on this kid is looked up.
+  if (!monthlyRow && relatedSponsorships.length > 0) {
+    try {
+      const found = await findStayForKid(email, {
+        recordId: childRow.id,
+        shirtNumber: cycleNumber ?? childRow.shirtNumber,
+      });
+      if (found) {
+        const held =
+          relatedSponsorships.find(r => r.claimedShirtNumber === found.shirtNumber) ??
+          relatedSponsorships[0];
+        monthlyRow = {
+          ...held,
+          id: found.stay.id,
+          status: 'Active',
+          monthlyAmount: String(found.stay.monthlyAmount ?? '0'),
+        };
       }
+    } catch (err) {
+      console.warn('[sponsor/notes] Stay look failed, treating as holder:', err);
     }
   }
   const christmasCard = body.christmasCard === true;

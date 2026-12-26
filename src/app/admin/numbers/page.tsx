@@ -22,6 +22,7 @@ import {
   recentNumberReports,
 } from '@/lib/number-status';
 import { ReleaseButton } from './ReleaseButton';
+import { findStayForNumber } from '@/lib/db/queries';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -43,6 +44,23 @@ export default async function NumbersPage({
   const n = Number(nParam);
   const lookup = Number.isInteger(n) && n >= 1 ? await lookupNumber(n) : null;
   const reports = lookup ? [] : await recentNumberReports();
+
+  // A hold that reads $0 can still be paid for: the Stay that came
+  // with the shirt sits on a row with no kid on it
+  // (src/lib/stay-for-number.ts). Those get the same stop as a $25 a
+  // month row. The release route refuses them too.
+  const stayPays = new Map<string, number>();
+  if (lookup) {
+    for (const h of lookup.holds) {
+      if (!isReleasable(h) || h.status === 'Cancelled') continue;
+      try {
+        const stay = await findStayForNumber(h.email, lookup.number);
+        if (stay) stayPays.set(h.sponsorshipId, Number(stay.monthlyAmount ?? 0));
+      } catch {
+        // The look is optional. The release route checks again.
+      }
+    }
+  }
 
   return (
     <AdminShell activeTab="home" role={role}>
@@ -97,6 +115,7 @@ export default async function NumbersPage({
                         {h.name ? `${h.name} · ` : ''}
                         {h.status}
                         {h.monthlyAmount > 0 ? ` · $${h.monthlyAmount}/mo` : ''}
+                        {stayPays.has(h.sponsorshipId) ? ` · pays $${stayPays.get(h.sponsorshipId)}/mo with the shirt` : ''}
                         {h.createdAt ? ` · since ${day(h.createdAt)}` : ''}
                       </p>
                       {!h.blocksClaim ? (
@@ -109,7 +128,12 @@ export default async function NumbersPage({
                         </p>
                       ) : null}
                     </div>
-                    {isReleasable(h) ? (
+                    {stayPays.has(h.sponsorshipId) ? (
+                      <p className="text-xs text-[#777] max-w-[12rem] text-right">
+                        Pays ${stayPays.get(h.sponsorshipId)} a month for this kid, on the monthly that came
+                        with their shirt. Moving them changes who they sponsor, so do it by hand.
+                      </p>
+                    ) : isReleasable(h) ? (
                       <ReleaseButton sponsorshipId={h.sponsorshipId} number={lookup.number} email={h.email} />
                     ) : (
                       <p className="text-xs text-[#777] max-w-[12rem] text-right">

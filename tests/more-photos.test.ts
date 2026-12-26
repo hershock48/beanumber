@@ -133,12 +133,18 @@ const world = {
   role: 'simon' as 'admin' | 'simon' | null,
   kid: null as Row | null,
   sponsors: [] as Row[],
+  /** Holder rows on the kid (the read that asks for the number, not the id). */
+  holders: [] as Row[],
+  /** Every live row of a holder email (the read that asks for the id). */
+  ownRows: [] as Row[],
   stored: [] as Array<{ kind: string; scope: string; filename: string; contentType: string; data: string }>,
   writes: [] as Row[],
   audits: 0,
   /** Rows that remember a sponsor email went out for the kid. */
   notices: [] as Row[],
   sent: [] as string[],
+  /** The name each email was addressed to, in the same order. */
+  sentNames: [] as string[],
 };
 function reset(role: 'admin' | 'simon' | null = 'simon') {
   world.authed = true;
@@ -157,17 +163,26 @@ function reset(role: 'admin' | 'simon' | null = 'simon') {
     pendingFields: [],
   };
   world.sponsors = [];
+  world.holders = [];
+  world.ownRows = [];
   world.stored = [];
   world.writes = [];
   world.audits = 0;
   world.notices = [];
   world.sent = [];
+  world.sentNames = [];
 }
 
 /** Enough of Drizzle's query builder for these two routes. */
 const fakeDb = {
-  select: () => {
+  select: (fields?: Row) => {
     let table: unknown = null;
+    const sponsorRows = () =>
+      fields && 'id' in fields
+        ? world.ownRows
+        : fields && 'claimedShirtNumber' in fields
+          ? world.holders
+          : world.sponsors;
     const q: any = {
       from: (t: unknown) => {
         table = t;
@@ -180,7 +195,7 @@ const fakeDb = {
           table === schema.auditLog
             ? world.notices
             : table === schema.sponsorships
-              ? world.sponsors
+              ? sponsorRows()
               : world.kid
                 ? [{ ...world.kid }]
                 : []
@@ -217,8 +232,9 @@ const stubs: Record<string, unknown> = {
     },
   },
   '@/lib/email': {
-    sendEmail: async (o: { to: { email: string } }) => {
+    sendEmail: async (o: { to: { email: string; name?: string } }) => {
       world.sent.push(o.to.email);
+      world.sentNames.push(o.to.name ?? '');
       return { success: true };
     },
   },
@@ -426,6 +442,47 @@ test('one report card on its own still emails, once per person', async () => {
   ];
   const res = await call(upload, pageBody('letter', 'letter.pdf'));
   assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(world.sent, ['pat@example.com']);
+});
+
+// A Stay bought with the shirt that was never tied to the number: the
+// person holds the kid's number on a $0 row and pays on a row with no
+// kid on it. The Active look alone would never email them.
+const stayRow = { id: 'stay-1', status: 'Active', monthlyAmount: '25.00', childId: null, childIdLegacy: null, claimedShirtNumber: null, sponsorshipStartDate: '2025-03-03', childRevealedAt: null, createdAt: '2025-03-03T12:00:00.000Z', sponsorName: 'Robin Stay' };
+const holdRow = { id: 'hold-1', status: 'Holder', monthlyAmount: '0.00', childId: 'kid-1', childIdLegacy: 'HSP/BAN-900', claimedShirtNumber: 804, sponsorshipStartDate: '2025-03-20', childRevealedAt: null, createdAt: '2025-03-20T12:00:00.000Z', sponsorName: null };
+
+test('a holder whose Stay pays for the number gets the report card email, once', async () => {
+  reset('simon');
+  world.sponsors = [{ sponsorEmail: 'pat@example.com', sponsorName: 'Pat Sponsor' }];
+  world.holders = [{ sponsorEmail: 'Robin@example.com', sponsorName: null, claimedShirtNumber: 804 }];
+  // The same inbox also pays for another kid under another name, and
+  // that row comes back first. The email still opens with the name on
+  // the Stay that pays for this number.
+  const otherKid = { ...stayRow, id: 'other-1', childId: 'kid-2', childIdLegacy: 'HSP/BAN-901', sponsorName: 'Sam Household' };
+  world.ownRows = [otherKid, stayRow, holdRow];
+  const res = await call(upload, pageBody('report_card', 'term-2.pdf'));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.notify, { sent: 2, failed: 0 });
+  assert.deepEqual(world.sent.map(e => e.toLowerCase()).sort(), ['pat@example.com', 'robin@example.com']);
+  const at = world.sent.findIndex(e => e.toLowerCase() === 'robin@example.com');
+  assert.equal(world.sentNames[at], 'Robin Stay');
+});
+
+test('a holder with no Stay, or a Stay from a newer shirt, gets no report card email', async () => {
+  reset('simon');
+  world.sponsors = [{ sponsorEmail: 'pat@example.com', sponsorName: 'Pat Sponsor' }];
+  world.holders = [{ sponsorEmail: 'robin@example.com', sponsorName: null, claimedShirtNumber: 804 }];
+  world.ownRows = [holdRow];
+  let res = await call(upload, pageBody('report_card', 'term-2.pdf'));
+  assert.deepEqual(res.body.notify, { sent: 1, failed: 0 });
+  assert.deepEqual(world.sent, ['pat@example.com']);
+
+  reset('simon');
+  world.sponsors = [{ sponsorEmail: 'pat@example.com', sponsorName: 'Pat Sponsor' }];
+  world.holders = [{ sponsorEmail: 'robin@example.com', sponsorName: null, claimedShirtNumber: 804 }];
+  world.ownRows = [{ ...stayRow, sponsorshipStartDate: '2025-06-01' }, holdRow];
+  res = await call(upload, pageBody('report_card', 'term-2.pdf'));
+  assert.deepEqual(res.body.notify, { sent: 1, failed: 0 });
   assert.deepEqual(world.sent, ['pat@example.com']);
 });
 

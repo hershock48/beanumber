@@ -26,6 +26,8 @@ import {
 } from '@/lib/db/queries';
 import { getViewerEmails } from '@/lib/mobile-viewer';
 import { resolveShirtNumberForClaim } from '@/lib/claim-resolve';
+import { getOwnRowsAcross } from '@/lib/stay-for-kid';
+import { numbersCoveredByStay, type OwnSponsorshipRow } from '@/lib/stay-for-number';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -80,16 +82,41 @@ async function handler(request: NextRequest): Promise<NextResponse> {
   const purchases = purchasesPerEmail.flat();
   const donor = donorsPerEmail.find(Boolean) ?? null;
 
+  // Numbers a Stay pays for when the Stay was never tied to the number
+  // (src/lib/stay-for-number.ts). The person holds the number on a $0
+  // row and pays on a row with no kid on it. Without this look the
+  // list said "sponsored by someone else, $0" for the kid and showed
+  // the Stay as a second entry with no kid. Same look as the kid list.
+  let stayPaid = new Map<number, OwnSponsorshipRow>();
+  try {
+    stayPaid = numbersCoveredByStay(await getOwnRowsAcross(emails));
+  } catch {
+    stayPaid = new Map();
+  }
+  // A Stay is folded into the row of the number it pays for only
+  // when that row is in this list. A hold on a kid who has left is
+  // not listed, and its Stay then stays in the list on its own.
+  const stayRowIds = new Set<string>();
+  for (const r of mine) {
+    const stay =
+      typeof r.claimedShirtNumber === 'number' ? stayPaid.get(r.claimedShirtNumber) : undefined;
+    if (stay) stayRowIds.add(stay.id);
+  }
+
   const sponsorships: MobileMeSponsorship[] = [];
   for (const r of mine) {
-    const monthly = Number(r.monthlyAmount ?? 0);
+    // The Stay is shown on the number it pays for, not on its own.
+    if (stayRowIds.has(r.sponsorshipId)) continue;
+    const stay =
+      typeof r.claimedShirtNumber === 'number' ? stayPaid.get(r.claimedShirtNumber) : undefined;
+    const monthly = stay ? Number(stay.monthlyAmount ?? 0) : Number(r.monthlyAmount ?? 0);
     // "You sponsor" applies when the viewer's own sponsorship is
     // Active + $25/mo. "Someone else sponsors" applies when the row
     // is holder-only (they own the shirt but haven't converted to
     // monthly — the kid may or may not have a co-sponsor covering the
     // $25/mo; the mobile UI surfaces the holder framing regardless).
     const sponsoredBy: 'you' | 'someoneElse' =
-      r.status === 'Active' && monthly > 0 ? 'you' : 'someoneElse';
+      (r.status === 'Active' && monthly > 0) || stay ? 'you' : 'someoneElse';
     // Cycle-number rows (claimed #54+) come back name-less from the
     // join — no children row carries their number. Resolve the
     // canonical kid so the Me list shows a name, not "them".

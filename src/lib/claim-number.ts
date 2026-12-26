@@ -20,6 +20,23 @@
  * hand; a user with no way in is not. A create failure throws; the
  * caller decides what the user sees.
  *
+ * One childless row is never bound: a Stay that already pays for a
+ * number this person holds (src/lib/stay-for-number.ts). Claims made
+ * before the bind existed left such a Stay with no kid on it, and the
+ * pages read it as the monthly for that older number. Binding it to
+ * the NEW number would move one $25 a month to a different kid as a
+ * side effect of claiming a second shirt. That claim gets a Holder
+ * row like any other shirt with no Stay.
+ *
+ * The look reads the emails the caller hands in. The web claim hands
+ * in the claim email. The app hands in both emails of an app user (the
+ * sign-in email and the purchase email linked to it). So a person who
+ * holds a number under the app sign-in email and claims a second shirt
+ * on the website with the purchase email still has the Stay bound to
+ * the new number, as before. Reading the linked email on the web claim
+ * alone left the Stay loose beside the new hold, where every web page
+ * (one email each) read it as paying for the NEW number.
+ *
  * Callers are responsible for the checks BEFORE this runs: the number
  * is not already held by this email (that is sign-in, not a claim),
  * it is not claimed by another email, and the second-claim guard
@@ -28,12 +45,32 @@
  */
 import type { ClaimIdentity } from '@/lib/claim-resolve';
 import { findChildlessSponsorshipForEmail } from '@/lib/db/queries';
+import { getOwnRowsAcross } from '@/lib/stay-for-kid';
+import { stayIsSpokenFor } from '@/lib/stay-for-number';
 import { bindSponsorshipToChild, createSponsorship } from '@/lib/db/mutations';
 import { generateUniqueSponsorCode } from '@/lib/sponsor-codes';
 
 export interface ClaimWriteResult {
   sponsorCode: string;
   via: 'bind' | 'create';
+}
+
+/**
+ * True when this childless row is a Stay that already pays for a
+ * number these emails hold, so a claim of another number leaves it
+ * alone. A failed look answers false: the bind goes ahead as before.
+ */
+export async function stayAlreadyPaysForAHeldNumber(
+  emails: string | string[],
+  sponsorshipId: string,
+  logPrefix = '[Recovery]'
+): Promise<boolean> {
+  try {
+    return stayIsSpokenFor(await getOwnRowsAcross(emails), sponsorshipId);
+  } catch (err) {
+    console.warn(`${logPrefix} Stay look before bind failed, binding as before:`, err);
+    return false;
+  }
 }
 
 export async function bindOrCreateHolderClaim(
@@ -45,7 +82,16 @@ export async function bindOrCreateHolderClaim(
 
   // 1. BIND PATH.
   try {
-    const childless = await findChildlessSponsorshipForEmail(email);
+    const found = await findChildlessSponsorshipForEmail(email);
+    const childless =
+      found && (await stayAlreadyPaysForAHeldNumber(email, found.id, logPrefix)) ? null : found;
+    if (found && !childless) {
+      console.log(
+        `${logPrefix} Left Stay`,
+        found.sponsorCode,
+        `where it is: it already pays for a number ${email} holds. #${shirtNumber} gets a Holder row.`
+      );
+    }
     if (childless) {
       const bound = await bindSponsorshipToChild({
         sponsorshipId: childless.id,

@@ -8,7 +8,7 @@ import {
   findSponsorshipForEmailAndClaimedNumber,
   getOwnSponsorshipRows,
 } from '@/lib/db/queries';
-import { numbersCoveredByStay } from '@/lib/stay-for-number';
+import { paysForKidByNumber, stayForKidInRows } from '@/lib/stay-for-kid';
 import { CANONICAL_ROSTER_MAX } from '@/lib/roster-config';
 import {
   CHECKOUT_BROWSER_COOKIE,
@@ -214,18 +214,16 @@ export async function POST(request: NextRequest) {
             // number on a $0 row and pay on a row with no kid on it.
             // Our records show no monthly for the kid, so without this
             // look a second $25 a month would start.
-            const covered = numbersCoveredByStay(await getOwnSponsorshipRows(provenEmail));
-            for (const n of covered.keys()) {
-              if (n === returnNumber) {
-                already = true;
-                break;
-              }
-              const held = await resolveShirtNumberForClaim(n);
-              if (held && held.canonicalRow.id === effChildRecordId) {
-                already = true;
-                break;
-              }
-            }
+            const own = await getOwnSponsorshipRows(provenEmail);
+            already =
+              !!(await stayForKidInRows(own, {
+                recordId: effChildRecordId,
+                shirtNumber: returnNumber,
+              })) ||
+              // A monthly claimed on a number past the roster names the
+              // kid only by that number. The look by kid id above does
+              // not find it from the kid's roster page or /meet.
+              (await paysForKidByNumber(own, effChildRecordId));
           }
         } catch (err) {
           console.warn('[Sponsor Checkout] already-sponsoring record look failed:', err);
