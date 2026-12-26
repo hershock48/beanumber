@@ -336,7 +336,11 @@ export async function upsertSubscription(input: UpsertSubscriptionInput) {
       .update(subscriptions)
       .set({
         donorId: input.donorId,
-        status: input.status,
+        // Canceled is final in Stripe: a monthly that ended is never
+        // reopened, a new one is made. Stripe does not promise event
+        // order, so an older "active" update that lands after the
+        // cancel must not bring the row back.
+        status: before.status === 'canceled' ? 'canceled' : input.status,
         amount: String(input.amount),
         frequency: input.frequency ?? before.frequency ?? 'monthly',
         startDate: input.startDate ?? before.startDate,
@@ -774,6 +778,40 @@ export async function materializeHolderSponsorshipsForBuyer(
   // for backfills without breaking source stability.
   void opts.actorType;
   return result;
+}
+
+/**
+ * Mark the subscriptions row for a Stripe subscription as canceled.
+ * Stripe sends `customer.subscription.deleted` when a monthly ends
+ * and nothing updates this row after that, so without this it keeps
+ * its last status (usually `active`) and the person still reads as
+ * paying monthly to anything that asks (drip-facts.ts does).
+ * Idempotent. Returns the number of rows changed.
+ */
+export async function markSubscriptionCanceled(stripeSubscriptionId: string) {
+  const matches = await db
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.stripeSubscriptionId, stripeSubscriptionId));
+  let n = 0;
+  for (const before of matches) {
+    if (before.status === 'canceled') continue;
+    const updated = await db
+      .update(subscriptions)
+      .set({ status: 'canceled', updatedAt: new Date() })
+      .where(eq(subscriptions.id, before.id))
+      .returning();
+    await audit({
+      table: 'subscriptions',
+      recordId: before.id,
+      action: 'UPDATE',
+      actorType: 'webhook',
+      before: before as Record<string, unknown>,
+      after: updated[0] as Record<string, unknown>,
+    });
+    n++;
+  }
+  return n;
 }
 
 /**

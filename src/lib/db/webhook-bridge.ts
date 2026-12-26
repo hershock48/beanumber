@@ -38,6 +38,7 @@ import {
   cancelSponsorshipsBySubscription,
   createSponsorship,
   markDonationRefunded,
+  markSubscriptionCanceled,
   recordDonation,
   upsertDonorByEmail,
   upsertSubscription,
@@ -343,7 +344,20 @@ export async function mirrorSubscription(args: MirrorSubscriptionArgs) {
 export async function mirrorSubscriptionDeleted(
   stripeSubscriptionId: string
 ) {
-  return await cancelSponsorshipsBySubscription(stripeSubscriptionId);
+  // Two records say a monthly is running: the sponsorship rows and
+  // the subscriptions row. Close both. A failure on the first must
+  // not leave the second saying "active", so it is closed either way
+  // and the failure is passed on afterwards.
+  let failed: unknown = null;
+  let n = 0;
+  try {
+    n = await cancelSponsorshipsBySubscription(stripeSubscriptionId);
+  } catch (err) {
+    failed = err;
+  }
+  await markSubscriptionCanceled(stripeSubscriptionId);
+  if (failed) throw failed;
+  return n;
 }
 
 // ─── Charge refunded ─────────────────────────────────────────────
