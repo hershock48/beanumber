@@ -21,6 +21,11 @@
 const MAX_DIMENSION = 1600;
 const TARGET_MAX_BYTES = 2_800_000; // ~2.8 MB raw, well under Airtable's cap
 const QUALITY_LEVELS = [0.85, 0.75, 0.6, 0.45];
+// A picture over this size is re-saved even when it is not too wide.
+// The server stores 1600px JPEGs either way, so sending a 2.5 MB
+// original over a slow connection bought nothing: ten photos were
+// about 30 MB of upload. Re-saved, a phone photo is around 0.4 MB.
+const SHRINK_OVER_BYTES = 600_000;
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -60,8 +65,8 @@ function withJpgExtension(filename: string): string {
 export async function compressImageIfNeeded(file: File): Promise<File> {
   // Non-image files (PDFs, etc.) pass through untouched.
   if (!file.type.startsWith('image/')) return file;
-  // Already small enough — no work.
-  if (file.size <= TARGET_MAX_BYTES) return file;
+  // An animated GIF would lose its animation on a canvas.
+  if (file.type === 'image/gif' && file.size <= TARGET_MAX_BYTES) return file;
 
   let img: HTMLImageElement;
   try {
@@ -74,7 +79,10 @@ export async function compressImageIfNeeded(file: File): Promise<File> {
   }
 
   let { width, height } = img;
-  if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
+  const tooWide = width > MAX_DIMENSION || height > MAX_DIMENSION;
+  // Already small in both senses: no work.
+  if (!tooWide && file.size <= SHRINK_OVER_BYTES) return file;
+  if (tooWide) {
     const ratio = Math.min(MAX_DIMENSION / width, MAX_DIMENSION / height);
     width = Math.round(width * ratio);
     height = Math.round(height * ratio);
@@ -95,6 +103,9 @@ export async function compressImageIfNeeded(file: File): Promise<File> {
     try {
       const blob = await canvasToBlob(canvas, quality);
       lastBlob = blob;
+      // Re-saving a picture that was not resized can come out bigger
+      // than it went in. Keep the original then.
+      if (!tooWide && blob.size >= file.size && file.size <= TARGET_MAX_BYTES) return file;
       if (blob.size <= TARGET_MAX_BYTES) {
         return new File([blob], withJpgExtension(file.name), {
           type: 'image/jpeg',

@@ -104,6 +104,10 @@ export async function POST(request: NextRequest) {
       // of the extra photos is moved up: only a sponsor or number
       // holder sees those, and the main photo is public.
       patch.profilePhotoUrl = null;
+      // An older upload could leave the same picture in the extra
+      // photos as well. It goes from there too, or the photo just
+      // removed would show up again among the kid's other photos.
+      if (removed) patch.photoUrls = withoutPhoto(kid.photoUrls, target).next;
     } else if (kind === 'report_card') {
       const result = withoutFile(kid.reportCardUrls, target);
       removed = result.removed;

@@ -24,14 +24,18 @@
  *                   report cards and letters, so they go up at once
  *                   for Kevin and for Simon.
  *   - main_photo  → profilePhotoUrl, the photo the public sees.
- *                   Kevin's goes live. Simon's waits in pendingDraft
- *                   for Kevin to approve.
+ *                   It goes live for either login (Kevin, 2026-12-26:
+ *                   nothing from the campus waits on him). The photo
+ *                   it replaces is kept with the extra photos.
  *
  * For report_card and letter, emails every active sponsor of this
- * child once (unless skipNotify is true). The editor sends several
- * files with skipNotify and then asks for one email with notifyOnly,
- * so a two-page report card is one email, not two. Photos never
- * notify.
+ * child, once per kid in twelve hours. The email goes with the first
+ * file and the server remembers it went, so several pages, a second
+ * try, or a phone that drops the connection halfway neither repeat
+ * the email nor lose it. Photos never notify.
+ *
+ * A picture sent as a report card or a letter is cleaned the same way
+ * as a photo, so it does not carry the phone's location either.
  *
  * Auth: cookie or X-Admin-Token.
  */
@@ -42,9 +46,9 @@ import { getAdminRole } from '@/lib/admin-session';
 import { FIELD_TO_PENDING_OPTION } from '@/lib/admin/pending-draft';
 import { sendEmail } from '@/lib/email';
 import { db } from '@/lib/db/client';
-import { children, sponsorships } from '@/lib/db/schema';
+import { auditLog, children, sponsorships } from '@/lib/db/schema';
 import { audit } from '@/lib/db/mutations';
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, gte, or } from 'drizzle-orm';
 import { uploadAttachment } from '@/lib/storage';
 import { getEmailConfig } from '@/lib/env';
 import { cleanPicture } from '@/lib/clean-picture';
@@ -57,6 +61,11 @@ import {
 } from '@/lib/more-photos';
 
 const MAX_BASE64_BYTES = 5 * 1024 * 1024;
+
+/** The audit rows that remember a sponsor email went out for a kid. */
+const NOTICE_TABLE = 'document_notice';
+/** One sponsor email per kid in this long, however the files arrive. */
+const NOTICE_WINDOW_MS = 12 * 60 * 60 * 1000;
 
 type UploadKind = 'report_card' | 'letter' | 'photo' | 'main_photo';
 const KINDS: UploadKind[] = ['report_card', 'letter', 'photo', 'main_photo'];
@@ -72,13 +81,9 @@ export async function POST(request: NextRequest) {
   if (!verifyAdminToken(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  // Distinguish Simon's uploads from Kevin's. Simon must not be able
-  // to swap the public-facing main photo on his own, so his main
-  // photo lands in pendingDraft for Kevin to approve. Report cards,
-  // letters and extra photos are seen only by the kid's sponsor and
-  // the number holder, so those go up at once under Simon's session.
+  // Either login uploads the same way and nothing waits for approval.
+  // The role is kept for the audit row.
   const role = await getAdminRole();
-  const isSimon = role === 'simon';
 
   let body: {
     shirtNumber?: number;
@@ -112,8 +117,9 @@ export async function POST(request: NextRequest) {
   }
   const isPicture = kind === 'photo' || kind === 'main_photo';
 
-  // One email for a batch: the editor uploads every file with
-  // skipNotify, then asks for the email once.
+  // A tab opened before 2026-12-26 uploads every file with skipNotify
+  // and then asks for the email here. It goes through the same
+  // once-per-kid rule, so it cannot send a second one.
   if (body.notifyOnly) {
     if (isPicture) {
       return NextResponse.json({ error: 'Photos do not send an email.' }, { status: 400 });
@@ -133,7 +139,7 @@ export async function POST(request: NextRequest) {
           { status: 409 }
         );
       }
-      const notify = await notifySponsorsOfDocument({ kid, shirtNumber, kind });
+      const notify = await notifyOnce({ kid, shirtNumber, kind, actor: role || 'admin' });
       return NextResponse.json({ ok: true, kind, notify });
     } catch (err) {
       return NextResponse.json(
@@ -177,13 +183,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Every photo is saved again as a plain JPEG first: right way up,
-    // 1600px at most, and without what the phone wrote into the file,
-    // the GPS location of the campus included.
+    // Every picture is saved again as a plain JPEG first: right way
+    // up, 1600px at most, and without what the phone wrote into the
+    // file, the GPS location of the campus included. That covers a
+    // photographed report card or letter too: every report card on
+    // file is a phone picture.
+    const isImageUpload =
+      contentType.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(filename);
     let uploadData = data;
     let uploadName = filename;
     let uploadType = contentType;
-    if (isPicture) {
+    if (isPicture || isImageUpload) {
       try {
         const clean = await cleanPicture(Buffer.from(data, 'base64'));
         uploadData = clean.toString('base64');
@@ -218,9 +228,6 @@ export async function POST(request: NextRequest) {
       size: Buffer.byteLength(uploadData, 'base64'),
       type: uploadType,
     };
-    // True when the file is waiting for Kevin and is not on the page yet.
-    let pending = false;
-
     if (kind === 'report_card') {
       const existing = (kid.reportCardUrls || []) as AttachmentMeta[];
       patch.reportCardUrls = [...existing, attachment];
@@ -242,32 +249,26 @@ export async function POST(request: NextRequest) {
         );
       }
       patch.photoUrls = added.next;
-    } else if (isSimon) {
-      // Simon's main photo parks in pendingDraft.profilePhotoUrl.
-      // Kevin promotes it from the review queue. The public photo
-      // never changes under Simon's session, the same gate as the
-      // text fields. `pendingFields` gets `ProfilePhoto` so the
-      // review page shows the change.
-      const draft = (kid.pendingDraft || {}) as Record<string, unknown>;
-      const existingFields = (kid.pendingFields || []) as string[];
-      patch.pendingDraft = {
-        ...draft,
-        profilePhotoUrl: uploadResult.publicUrl,
-      };
-      const option = FIELD_TO_PENDING_OPTION.profilePhotoUrl;
-      patch.pendingFields = existingFields.includes(option)
-        ? existingFields
-        : [...existingFields, option];
-      patch.lastEditedBySimon = new Date();
-      pending = true;
     } else {
-      // Kevin's main photo goes live. The one it replaces is kept
-      // with the kid's other photos, so replacing never loses a
-      // picture.
+      // The main photo goes live. The one it replaces is kept with
+      // the kid's other photos, so replacing never loses a picture.
       patch.profilePhotoUrl = uploadResult.publicUrl;
       const others = morePhotosOf(kid.photoUrls, uploadResult.publicUrl);
       const old = kid.profilePhotoUrl;
       patch.photoUrls = old && !others.includes(old) ? [...others, old] : others;
+      // A main photo left waiting from before 2026-12-26 is replaced
+      // by this one, so the old draft is dropped.
+      const draft = { ...((kid.pendingDraft || {}) as Record<string, unknown>) };
+      if (draft.profilePhotoUrl !== undefined) {
+        delete draft.profilePhotoUrl;
+        const option = FIELD_TO_PENDING_OPTION.profilePhotoUrl;
+        const left = ((kid.pendingFields || []) as string[]).filter(
+          field => field !== option && field !== 'profilePhotoUrl'
+        );
+        patch.pendingDraft = Object.keys(draft).length > 0 ? draft : null;
+        patch.pendingFields = left;
+        if (left.length === 0) patch.lastEditedBySimon = null;
+      }
     }
 
     await db.update(children).set(patch).where(eq(children.id, kid.id));
@@ -283,7 +284,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Sponsor notification.
-    let notifyResult: { sent: number; failed: number; skipped?: boolean } = {
+    let notifyResult: { sent: number; failed: number; skipped?: boolean; already?: boolean } = {
       sent: 0,
       failed: 0,
     };
@@ -291,10 +292,11 @@ export async function POST(request: NextRequest) {
       notifyResult = { sent: 0, failed: 0, skipped: true };
     } else {
       try {
-        notifyResult = await notifySponsorsOfDocument({
+        notifyResult = await notifyOnce({
           kid,
           shirtNumber,
           kind,
+          actor: role || 'admin',
         });
       } catch (err) {
         console.warn('[roster/upload] notification failed (non-fatal):', err);
@@ -305,7 +307,9 @@ export async function POST(request: NextRequest) {
       ok: true,
       kind,
       url: uploadResult.publicUrl,
-      pending,
+      // Always false now. Kept so a tab opened before this change
+      // still reads a value.
+      pending: false,
       notify: notifyResult,
     });
   } catch (err) {
@@ -323,6 +327,50 @@ async function kidByShirtNumber(shirtNumber: number) {
     .where(eq(children.shirtNumber, shirtNumber))
     .limit(1);
   return rows[0] ?? null;
+}
+
+/**
+ * Email the kid's sponsors unless they were emailed about this kid in
+ * the last twelve hours. The server decides, so the email does not
+ * depend on the phone finishing a batch or on which tab asked.
+ */
+async function notifyOnce(opts: {
+  kid: typeof children.$inferSelect;
+  shirtNumber: number;
+  kind: 'report_card' | 'letter';
+  actor: string;
+}): Promise<{ sent: number; failed: number; already?: boolean }> {
+  const { kid, shirtNumber, kind, actor } = opts;
+  try {
+    const recent = await db
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.tableName, NOTICE_TABLE),
+          eq(auditLog.recordId, kid.id),
+          gte(auditLog.occurredAt, new Date(Date.now() - NOTICE_WINDOW_MS))
+        )
+      )
+      .limit(1);
+    if (recent.length > 0) return { sent: 0, failed: 0, already: true };
+  } catch (err) {
+    // If the record cannot be read, telling the sponsor wins over
+    // the chance of a second email.
+    console.warn('[roster/upload] notice lookup failed, sending anyway:', err);
+  }
+  const result = await notifySponsorsOfDocument({ kid, shirtNumber, kind });
+  if (result.sent > 0) {
+    await audit({
+      table: NOTICE_TABLE,
+      recordId: kid.id,
+      action: 'INSERT',
+      actorType: 'admin',
+      actorId: actor,
+      after: { kind, sent: result.sent, failed: result.failed },
+    });
+  }
+  return result;
 }
 
 async function notifySponsorsOfDocument(opts: {

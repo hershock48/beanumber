@@ -4,14 +4,12 @@
  * POST /api/admin/sotm
  *   Body: { action: 'nominate' | 'approve' | 'clear', shirtNumber?: number, reason?: string }
  *
- *   - nominate (Simon or Kevin):
- *       Sets the picked kid's pendingSOTMMonth to the current month
- *       label ("May 2026"). Clears any other same-grade kid's pending
- *       pick so only one nomination is live per grade. Doesn't touch
- *       the published studentOfMonthMonth field — Kevin still approves.
- *   - approve (Kevin only):
- *       Promotes the pending pick to studentOfMonthMonth, clearing
- *       same-grade other winners' published award.
+ *   - nominate or approve (Simon or Kevin):
+ *       The pick is the award. Kevin, 2026-12-26: nothing from the
+ *       campus waits on him, so the campus screen's 'nominate' and
+ *       Kevin's 'approve' do the same thing: publish the kid as this
+ *       month's winner for their grade and clear the grade's other
+ *       winner and any pick left waiting.
  *   - clear (Kevin only):
  *       Clears both published and pending for all kids.
  *
@@ -98,9 +96,9 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
-  if ((action === 'approve' || action === 'clear') && role !== 'admin') {
+  if (action === 'clear' && role !== 'admin') {
     return NextResponse.json(
-      { error: 'Only Kevin can approve or clear an award' },
+      { error: 'Only Kevin can clear every award at once' },
       { status: 403 }
     );
   }
@@ -146,40 +144,7 @@ export async function POST(request: NextRequest) {
 
     const targetGradeKey = gradeBucket(target.gradeClass);
 
-    if (action === 'nominate') {
-      // Clear other same-grade pending picks.
-      const allPending = await db
-        .select({ id: children.id, gradeClass: children.gradeClass })
-        .from(children)
-        .where(isNotNull(children.pendingSOTMMonth));
-      const otherIds = allPending
-        .filter(
-          r =>
-            r.id !== target.id && gradeBucket(r.gradeClass) === targetGradeKey
-        )
-        .map(r => r.id);
-      for (const id of otherIds) {
-        await db
-          .update(children)
-          .set({
-            pendingSOTMMonth: null,
-            pendingSOTMReason: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(children.id, id));
-      }
-      await db
-        .update(children)
-        .set({
-          pendingSOTMMonth: month,
-          pendingSOTMReason: reason || null,
-          updatedAt: new Date(),
-        })
-        .where(eq(children.id, target.id));
-      return NextResponse.json({ ok: true, action, shirtNumber, month, reason });
-    }
-
-    // approve — same-grade winner cleanup.
+    // 'nominate' and 'approve' both publish from here on.
     const existingPendingReason = target.pendingSOTMReason || '';
     const reasonToPublish = reason || existingPendingReason;
 

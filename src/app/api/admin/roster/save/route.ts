@@ -6,6 +6,7 @@
  *   shirtNumber: number,
  *   fields: {
  *     nameMeaning?, familyContext?, loves?, childQuote?, notes?,
+ *     homeVillage?, teacherName?, teacherQuote?,
  *     intakeFromCampus?, studentOfMonth?  // studentOfMonth is a
  *                                          // month-label string here,
  *                                          // stored in studentOfMonthMonth.
@@ -14,12 +15,12 @@
  * }
  *
  * Behavior:
- *  - simon edits to the gated fields go into pendingDraft (jsonb),
- *    not the public field. lastEditedBySimon = now, pendingFields
- *    array updated.
- *  - admin edits write straight to the public field AND remove that
- *    key from pendingDraft + pendingFields. clearSimonFlag wipes
- *    pending state entirely.
+ *  - Kevin, 2026-12-26: nothing from the campus waits on him. Both
+ *    logins write straight to the public field. The audit row keeps
+ *    the before and after of every field, and who changed it.
+ *  - A field that still had a draft waiting from before that date
+ *    drops the draft when either login saves a newer value.
+ *  - clearSimonFlag (Kevin only) wipes whatever drafts are left.
  *
  * Auth: cookie or X-Admin-Token.
  */
@@ -29,7 +30,6 @@ import { verifyAdminToken } from '@/lib/auth';
 import { getAdminRole } from '@/lib/admin-session';
 import {
   parsePendingDraft,
-  GATED_FIELDS,
   FIELD_TO_PENDING_OPTION,
   type PendingDraft,
 } from '@/lib/admin/pending-draft';
@@ -51,6 +51,9 @@ export async function POST(request: NextRequest) {
       loves?: string;
       childQuote?: string;
       notes?: string;
+      homeVillage?: string;
+      teacherName?: string;
+      teacherQuote?: string;
       intakeFromCampus?: string;
       studentOfMonth?: string;
       // Canonical grade code (LK, UK, P1–P5) — factual roster data,
@@ -95,6 +98,9 @@ export async function POST(request: NextRequest) {
       | 'loves'
       | 'childQuote'
       | 'notes'
+      | 'homeVillage'
+      | 'teacherName'
+      | 'teacherQuote'
       | 'intakeFromCampus'
       | 'studentOfMonth'
       | 'gradeClass';
@@ -104,6 +110,11 @@ export async function POST(request: NextRequest) {
       loves: kid.loves || '',
       childQuote: kid.childQuote || '',
       notes: kid.notes || '',
+      // These three sit in the editor and were never read here, so a
+      // typed village or teacher said Saved and was dropped.
+      homeVillage: kid.homeVillage || '',
+      teacherName: kid.teacherName || '',
+      teacherQuote: kid.teacherQuote || '',
       intakeFromCampus: kid.intakeFromCampus || '',
       // studentOfMonth comes in as a month-label string and is stored
       // in studentOfMonthMonth in Postgres.
@@ -134,62 +145,34 @@ export async function POST(request: NextRequest) {
           : ''
     );
 
-    if (role === 'simon') {
-      // Simon's structured-field edits go into pendingDraft, NOT the
-      // public field. intakeFromCampus + studentOfMonth (month label)
-      // write directly — the first is already non-public, the second
-      // has its own pending pattern via pendingSOTMMonth.
+    if (role === 'admin' && body.clearSimonFlag) {
+      // Kevin hit "Mark all reviewed": wipe the drafts left waiting
+      // from before 2026-12-26. Public fields are NOT touched.
+      nextPending = new Set();
+      nextDraft = {};
+      patch.pendingDraft = null;
+      patch.lastEditedBySimon = null;
+    } else if (role === 'admin' || role === 'simon') {
+      // Either login writes straight to the public column.
       for (const key of changedKeys) {
-        if (GATED_FIELDS.has(key as keyof PendingDraft)) {
-          (nextDraft as Record<string, string>)[key] = incoming[key] || '';
-          const option = FIELD_TO_PENDING_OPTION[key as keyof PendingDraft];
-          if (option) nextPending.add(option);
-        } else if (key === 'intakeFromCampus') {
-          patch.intakeFromCampus = incoming[key];
-        } else if (key === 'studentOfMonth') {
+        if (key === 'studentOfMonth') {
           patch.studentOfMonthMonth = incoming[key] || null;
         } else if (key === 'gradeClass') {
-          // Factual roster field; Simon writes directly. Null out
-          // when the incoming value is an empty string so the
-          // database stores null rather than "".
+          // An empty grade is stored as null, not "".
           patch.gradeClass = incoming[key] || null;
+        } else {
+          (patch as Record<string, unknown>)[key] = incoming[key];
         }
-      }
-      // Only a change that waits on Kevin marks the kid for review. A
-      // grade saves straight through and leaves nothing to approve.
-      if (changedKeys.some(k => k !== 'gradeClass')) {
-        patch.lastEditedBySimon = new Date();
+        // A newer value replaces a draft still waiting for this field.
+        const option = FIELD_TO_PENDING_OPTION[key as keyof PendingDraft];
+        if (option) nextPending.delete(option);
+        if ((nextDraft as Record<string, unknown>)[key] !== undefined) {
+          delete (nextDraft as Record<string, unknown>)[key];
+        }
       }
       patch.pendingDraft = Object.keys(nextDraft).length > 0 ? nextDraft : null;
-    } else if (role === 'admin') {
-      if (body.clearSimonFlag) {
-        // Kevin hit "Mark all reviewed" — wipe pending state. Public
-        // fields are NOT touched.
-        nextPending = new Set();
-        nextDraft = {};
-        patch.pendingDraft = null;
+      if (nextPending.size === 0) {
         patch.lastEditedBySimon = null;
-      } else {
-        for (const key of changedKeys) {
-          // Kevin's edits go straight to the public column.
-          if (key === 'studentOfMonth') {
-            patch.studentOfMonthMonth = incoming[key] || null;
-          } else if (key === 'gradeClass') {
-            patch.gradeClass = incoming[key] || null;
-          } else {
-            (patch as Record<string, unknown>)[key] = incoming[key];
-          }
-          // Clear this key from pending if present.
-          const option = FIELD_TO_PENDING_OPTION[key as keyof PendingDraft];
-          if (option) nextPending.delete(option);
-          if ((nextDraft as Record<string, unknown>)[key] !== undefined) {
-            delete (nextDraft as Record<string, unknown>)[key];
-          }
-        }
-        patch.pendingDraft = Object.keys(nextDraft).length > 0 ? nextDraft : null;
-        if (nextPending.size === 0) {
-          patch.lastEditedBySimon = null;
-        }
       }
     }
 

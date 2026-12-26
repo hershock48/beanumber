@@ -4,8 +4,9 @@
  * The first half pins the plain rules in src/lib/more-photos.ts. The
  * second half drives the real upload and remove routes with a stand-in
  * database, file store and mail sender, and reads what they wrote.
- * Pins: several photos in a row all stay; the campus's extra photos go
- * up at once but its main photo waits for approval; a photo loses its
+ * Pins: several photos in a row all stay; the campus's photos go up at
+ * once, the main photo included (nothing waits for approval); a photo
+ * loses its
  * location before it is stored; a batch of report card pages sends one
  * email per person; removing one photo removes only that photo.
  */
@@ -135,6 +136,8 @@ const world = {
   stored: [] as Array<{ kind: string; scope: string; filename: string; contentType: string; data: string }>,
   writes: [] as Row[],
   audits: 0,
+  /** Rows that remember a sponsor email went out for the kid. */
+  notices: [] as Row[],
   sent: [] as string[],
 };
 function reset(role: 'admin' | 'simon' | null = 'simon') {
@@ -157,6 +160,7 @@ function reset(role: 'admin' | 'simon' | null = 'simon') {
   world.stored = [];
   world.writes = [];
   world.audits = 0;
+  world.notices = [];
   world.sent = [];
 }
 
@@ -173,7 +177,13 @@ const fakeDb = {
       limit: () => q,
       then: (ok: (v: unknown[]) => unknown, bad?: (e: unknown) => unknown) =>
         Promise.resolve(
-          table === schema.sponsorships ? world.sponsors : world.kid ? [{ ...world.kid }] : []
+          table === schema.auditLog
+            ? world.notices
+            : table === schema.sponsorships
+              ? world.sponsors
+              : world.kid
+                ? [{ ...world.kid }]
+                : []
         ).then(ok, bad),
     };
     return q;
@@ -194,8 +204,9 @@ const stubs: Record<string, unknown> = {
   '@/lib/admin-session': { getAdminRole: async () => world.role },
   '@/lib/db/client': { db: fakeDb },
   '@/lib/db/mutations': {
-    audit: async () => {
-      world.audits++;
+    audit: async (row: Row) => {
+      if (row.table === 'document_notice') world.notices.push(row);
+      else world.audits++;
     },
   },
   '@/lib/storage': {
@@ -340,17 +351,34 @@ test('a kid with a full set of photos refuses one more, and nothing is stored', 
   assert.equal(world.writes.length, 0);
 });
 
-test('a main photo from the campus waits for approval and the public photo stays', async () => {
+test('a main photo from the campus goes live at once and the old one is kept', async () => {
   reset('simon');
+  (world.kid as Row).photoUrls = [at(1)];
   const res = await call(upload, await photoBody('main_photo'));
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.equal(res.body.pending, true);
+  assert.equal(res.body.pending, false);
   const kid = world.kid as Row;
-  assert.equal(kid.profilePhotoUrl, MAIN);
-  assert.equal(kid.pendingDraft.profilePhotoUrl, res.body.url);
-  assert.deepEqual(kid.pendingFields, [FIELD_TO_PENDING_OPTION.profilePhotoUrl]);
-  assert.deepEqual(kid.photoUrls, []);
+  assert.equal(kid.profilePhotoUrl, res.body.url);
+  assert.deepEqual(kid.photoUrls, [at(1), MAIN]);
+  assert.equal(kid.pendingDraft, null);
+  assert.deepEqual(kid.pendingFields, []);
   assert.equal(world.stored[0].kind, 'profile-photos');
+  assert.equal(world.audits, 1, 'the change is written to the change log');
+});
+
+test('a main photo left waiting from before is dropped when a new one goes up', async () => {
+  reset('simon');
+  const kid = world.kid as Row;
+  const waiting = `${BASE}/profile-photos/kid-1/1764000000000-waiting.jpg`;
+  kid.pendingDraft = { profilePhotoUrl: waiting, loves: 'an older draft' };
+  kid.pendingFields = [FIELD_TO_PENDING_OPTION.profilePhotoUrl, FIELD_TO_PENDING_OPTION.loves];
+  kid.lastEditedBySimon = new Date('2026-08-21T00:00:00Z');
+  const res = await call(upload, await photoBody('main_photo'));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(kid.profilePhotoUrl, res.body.url);
+  assert.deepEqual(kid.pendingDraft, { loves: 'an older draft' }, 'other drafts are left alone');
+  assert.deepEqual(kid.pendingFields, [FIELD_TO_PENDING_OPTION.loves]);
+  assert.ok(kid.lastEditedBySimon, 'still marked while another draft waits');
 });
 
 test('an admin main photo goes live and the old one is kept with the other photos', async () => {
@@ -465,4 +493,76 @@ test('the campus removes a wrong report card page', async () => {
     (world.kid as Row).reportCardUrls.map((f: Row) => f.filename),
     ['page-1.jpg']
   );
+});
+
+// ─── Found on the second read, 2026-12-26 ────────────────────────
+
+const twoSponsors = () => [
+  { sponsorEmail: 'pat@example.com', sponsorName: 'Pat Sponsor' },
+  { sponsorEmail: 'sam@example.com', sponsorName: 'Sam Sponsor' },
+];
+
+test('the sponsor email goes with the first page, so a batch cut off halfway has still told them', async () => {
+  reset('simon');
+  world.sponsors = twoSponsors();
+  // The editor now sends each page with no flags. The phone drops
+  // after page 1: nothing else is ever sent.
+  const res = await call(upload, pageBody('report_card', 'page-1.pdf'));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(world.sent, ['pat@example.com', 'sam@example.com']);
+  assert.equal(world.notices.length, 1, 'the server remembers the email went');
+});
+
+test('the pages that follow, a second try, and an old tab asking again send no second email', async () => {
+  reset('simon');
+  world.sponsors = twoSponsors();
+  await call(upload, pageBody('report_card', 'page-1.pdf'));
+  const second = await call(upload, pageBody('report_card', 'page-2.pdf'));
+  assert.equal(second.body.notify.already, true);
+  const letter = await call(upload, pageBody('letter', 'letter.pdf'));
+  assert.equal(letter.body.notify.already, true, 'one email per kid, whatever the file');
+  const oldTab = await call(upload, { shirtNumber: 900, kind: 'report_card', notifyOnly: true });
+  assert.equal(oldTab.status, 200);
+  assert.equal(oldTab.body.notify.already, true);
+  assert.deepEqual(world.sent, ['pat@example.com', 'sam@example.com']);
+  assert.equal((world.kid as Row).reportCardUrls.length, 2, 'every page is still saved');
+});
+
+test('a kid with no sponsor yet leaves nothing remembered, so the first sponsor still hears', async () => {
+  reset('simon');
+  await call(upload, pageBody('report_card', 'page-1.pdf'));
+  assert.equal(world.notices.length, 0);
+  world.sponsors = twoSponsors();
+  await call(upload, pageBody('report_card', 'page-2.pdf'));
+  assert.equal(world.sent.length, 2);
+});
+
+test('a photographed report card loses its location like any other photo', async () => {
+  reset('simon');
+  const res = await call(upload, await photoBody('report_card', 'report.JPG'));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const stored = world.stored[0];
+  assert.equal(stored.kind, 'report-cards');
+  assert.equal(stored.contentType, 'image/jpeg');
+  const meta = await sharp(Buffer.from(stored.data, 'base64')).metadata();
+  assert.equal(meta.exif, undefined, 'nothing the phone wrote is left');
+  assert.ok((meta.width as number) <= 1600);
+  assert.equal((world.kid as Row).reportCardUrls[0].filename, 'report.jpg');
+});
+
+test('a PDF report card is stored as it came', async () => {
+  reset('simon');
+  await call(upload, pageBody('report_card', 'term-2.pdf'));
+  assert.equal(world.stored[0].contentType, 'application/pdf');
+  assert.equal(world.stored[0].data, PDF);
+});
+
+test('removing the main photo also takes it out of the extra photos, so it cannot come back', async () => {
+  reset('admin');
+  (world.kid as Row).photoUrls = [MAIN, at(1)];
+  const res = await call(remove, { shirtNumber: 900, kind: 'main_photo', url: MAIN });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const kid = world.kid as Row;
+  assert.equal(kid.profilePhotoUrl, null);
+  assert.deepEqual(kid.photoUrls, [at(1)]);
 });

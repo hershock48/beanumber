@@ -87,13 +87,13 @@ export default async function SOTMPage() {
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
             {role === 'simon'
-              ? `Nominate one kid per grade for ${month}`
+              ? `Pick one kid per grade for ${month}`
               : `Student of the Month — ${month}`}
           </h1>
           <p className="text-[#666]">
             {role === 'simon'
-              ? "One Student of the Month per grade — seven total winners. Tap a kid in their grade's section to nominate; you'll add a short reason, Kevin will approve before it shows up publicly."
-              : "Seven winners, one per grade. Simon nominates from the campus; you approve each grade's winner here. Pending nominations show as red cards inside their grade section."}
+              ? "One Student of the Month per grade, seven winners in all. Tap a kid in their grade's section and add a short reason. It shows on their page right away."
+              : "Seven winners, one per grade. Simon picks them from the campus and each pick goes live when he makes it. You can change any of them here."}
           </p>
         </div>
 

@@ -226,7 +226,7 @@ export function SOTMPicker({
           />
         ) : (
           <div className="border border-dashed border-[#e8e0d4] px-4 py-3 text-sm text-[#888]">
-            No current winner. {isSimon ? 'Tap a kid below to nominate one.' : 'Waiting for Simon\'s nomination.'}
+            No current winner. {isSimon ? 'Tap a kid below to pick one.' : 'Simon has not picked one yet.'}
           </div>
         )}
 
@@ -257,8 +257,8 @@ export function SOTMPicker({
         ) : (
           <div className="border border-dashed border-[#e8e0d4] px-4 py-3 text-sm text-[#888]">
             {isSimon
-              ? 'No pending nomination yet. Tap a kid below to start one.'
-              : 'No pending nomination yet — Simon hasn’t picked anyone for this month.'}
+              ? 'Your pick shows on the kid page as soon as you save it.'
+              : 'Simon picks go live when he makes them. Nothing waits on you.'}
           </div>
         )}
       </div>
@@ -427,7 +427,7 @@ function NominationForm({
       className="border-2 border-[#D4A843] bg-[#FFF8F0] p-5 mb-6 space-y-3"
     >
       <p className="text-xs uppercase tracking-[0.2em] text-[#D4A843]">
-        Nominating{' '}
+        Naming{' '}
         <span className="text-[#0d0d0d]">
           {kid?.displayName || '…'}
         </span>{' '}
@@ -452,7 +452,7 @@ function NominationForm({
           disabled={busy || !reason.trim()}
           className="bg-[#D4A843] text-[#0d0d0d] font-bold text-xs uppercase tracking-wider px-5 py-3 hover:bg-[#c49a3a] transition-colors disabled:opacity-50"
         >
-          {busy ? 'Sending…' : 'Send nomination to Kevin'}
+          {busy ? 'Sending…' : 'Name Student of the Month'}
         </button>
         <button
           type="button"
