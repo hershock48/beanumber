@@ -28,6 +28,8 @@ import { getEmailConfig } from '@/lib/env';
 import { shippedEmail } from '@/lib/printful/shipped-email';
 import { notesSayMonthly, notesSayReorder, sameNumberAsFromNotes } from '@/lib/printful/orders-copy';
 import { fulfillmentIdFromExternal } from '@/lib/printful/external-id';
+import { getDripFacts } from '@/lib/drip-facts';
+import { mayEnter } from '@/lib/drip-rules';
 
 interface PrintfulEvent {
   type: string;
@@ -196,6 +198,9 @@ async function startDripClock(email: string | null): Promise<void> {
     d.setUTCDate(d.getUTCDate() + 3);
     const patch: Record<string, unknown> = { dripNextSend: d.toISOString().slice(0, 10), updatedAt: new Date() };
     if (!donor.dripPipeline) {
+      // Same rule as the ship button: no shirt-buyer emails for a sponsor.
+      const gate = mayEnter('shirt_nurture', await getDripFacts(lowered), 'shipped');
+      if (!gate.ok) return;
       patch.dripPipeline = 'shirt_nurture';
       patch.dripStage = 0;
     } else if (donor.dripStage == null) {

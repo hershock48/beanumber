@@ -48,6 +48,8 @@ import {
 import { db } from './client';
 import { children, communications, donations, donors, sponsorships } from './schema';
 import { and, eq, sql } from 'drizzle-orm';
+import { getDripFacts } from '../drip-facts';
+import { isShirtSeries, mayEnter, type Door } from '../drip-rules';
 
 // ─── Idempotency lookup (used by the Stripe webhook) ────────────
 //
@@ -367,6 +369,12 @@ export async function mirrorRefund(args: {
  * Mirrors the donor.drip* field writes that happen alongside each
  * Airtable donor write. Separated from upsertDonorByEmail because
  * drip changes happen on subscription.created too, not just donation.
+ *
+ * Every checkout and gift starts its series through here, so this is
+ * where the person is checked first (mayEnter in drip-rules.ts): a
+ * sponsor who buys another shirt is not put into the shirt-buyer
+ * emails, and a gift does not pull anyone out of the series they are
+ * in. Returns false when the series was not started.
  */
 export async function mirrorDripFields(args: {
   email: string;
@@ -375,7 +383,23 @@ export async function mirrorDripFields(args: {
   dripNextSend: Date;
   dripChildName?: string | null;
   dripShirtNumber?: string | null;
-}) {
+}): Promise<boolean> {
+  const door: Door = isShirtSeries(args.dripPipeline)
+    ? 'checkout'
+    : args.dripPipeline === 'donor_convert'
+      ? 'donation'
+      : 'monthly';
+  try {
+    const gate = mayEnter(args.dripPipeline, await getDripFacts(args.email), door);
+    if (!gate.ok) {
+      console.log(`[Drip] ${args.email} not put into ${args.dripPipeline}: ${gate.why}`);
+      return false;
+    }
+  } catch (err) {
+    // The daily sender asks the same question before every email, so
+    // a failed read here is not the last check.
+    console.warn('[Drip] Could not read records at enrolment, enrolling:', err instanceof Error ? err.message : err);
+  }
   await db
     .update(donors)
     .set({
@@ -387,6 +411,7 @@ export async function mirrorDripFields(args: {
       updatedAt: new Date(),
     })
     .where(sql`lower(${donors.email}) = ${args.email.toLowerCase()}`);
+  return true;
 }
 
 // ─── Communications (audit trail of webhook-triggered emails) ────
