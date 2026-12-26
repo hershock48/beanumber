@@ -4,13 +4,16 @@
  * wrote back. Pins: a failed send keeps the person on the same email for
  * tomorrow; nothing goes out without a signed unsubscribe link; every
  * email carries the link in the footer, the plain-text copy and the
- * header; unsubscribed people are taken out, not emailed.
+ * header; unsubscribed people are taken out, not emailed; an email that
+ * no longer fits the person (drip-rules.ts) is not sent and ends the
+ * series; every sent email is written down.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const Module = require('node:module');
+import { NO_FACTS, type DripFacts } from '../src/lib/drip-rules';
 
 type Sent = { to: string; html: string; text?: string; headers?: Record<string, string> };
 const world = {
@@ -20,6 +23,11 @@ const world = {
   writes: [] as Array<Record<string, any>>,
   unsubscribed: new Set<string>(),
   unsubscribedThrows: false,
+  // What the records say about each person, by lowercased email.
+  facts: {} as Record<string, Partial<DripFacts>>,
+  factsThrow: false,
+  logged: [] as Array<Record<string, any>>,
+  logThrows: false,
 };
 const TODAY = new Date().toISOString().split('T')[0];
 const plusDays = (n: number) => {
@@ -45,6 +53,10 @@ function reset() {
   world.writes = [];
   world.unsubscribed = new Set();
   world.unsubscribedThrows = false;
+  world.facts = {};
+  world.factsThrow = false;
+  world.logged = [];
+  world.logThrows = false;
   process.env.UNSUBSCRIBE_SECRET = 'test-secret-for-unsubscribe-links';
 }
 
@@ -86,6 +98,18 @@ const stubs: Record<string, unknown> = {
     emailsThatUnsubscribed: async () => {
       if (world.unsubscribedThrows) throw new Error('db down');
       return world.unsubscribed;
+    },
+  },
+  '@/lib/drip-facts': {
+    getDripFacts: async (email: string) => {
+      if (world.factsThrow) throw new Error('db down');
+      return { ...NO_FACTS, ...(world.facts[email.toLowerCase()] || {}) };
+    },
+  },
+  '@/lib/db/webhook-bridge': {
+    mirrorCommunication: async (row: Record<string, any>) => {
+      if (world.logThrows) throw new Error('db down');
+      world.logged.push(row);
     },
   },
 };
@@ -188,4 +212,114 @@ test('if the unsubscribe list cannot be read, nobody is emailed that day', async
   assert.equal(r.status, 500);
   assert.deepEqual(world.sent, []);
   assert.deepEqual(world.writes, []);
+});
+
+// ── The email has to fit the person (drip-rules.ts) ─────────────────
+
+test('a sponsor sitting in the shirt-buyer series is not emailed, and the series ends', async () => {
+  for (const dripStage of [0, 1, 2, 3]) {
+    reset();
+    world.due[0].dripStage = dripStage;
+    world.facts['buyer@example.com'] = { paysMonthly: true, holdsNumber: true };
+    const r = await run();
+    assert.equal(r.status, 200);
+    assert.deepEqual(world.sent, [], `email ${dripStage + 1}`);
+    assert.deepEqual(world.logged, []);
+    assert.equal(world.writes.length, 1);
+    assert.equal(world.writes[0].dripPipeline, null);
+    assert.equal(world.writes[0].dripNextSend, null);
+    assert.equal(r.body.results[0].status, 'ended: pays monthly');
+  }
+});
+
+test('a donor who has a shirt gets the thank-you, then nothing', async () => {
+  reset();
+  world.due[0].pipeline = 'donor_convert';
+  world.facts['buyer@example.com'] = { hasOrder: true };
+  await run();
+  assert.equal(world.sent.length, 1);
+  assert.doesNotMatch(world.sent[0].html, /GET A SHIRT/);
+
+  reset();
+  world.due[0].pipeline = 'donor_convert';
+  world.due[0].dripStage = 1;
+  world.facts['buyer@example.com'] = { hasOrder: true };
+  const r = await run();
+  assert.deepEqual(world.sent, []);
+  assert.equal(world.writes[0].dripPipeline, null);
+  assert.equal(r.body.results[0].status, 'ended: has a shirt');
+});
+
+test('a donor with no shirt still gets the shirt email', async () => {
+  reset();
+  world.due[0].pipeline = 'donor_convert';
+  world.due[0].dripStage = 1;
+  await run();
+  assert.equal(world.sent.length, 1);
+  assert.match(world.sent[0].html, /GET A SHIRT/);
+});
+
+test('a sponsor still gets the sponsor emails', async () => {
+  reset();
+  world.due[0].pipeline = 'sponsor_onboard';
+  world.facts['buyer@example.com'] = { paysMonthly: true, holdsNumber: true };
+  await run();
+  assert.equal(world.sent.length, 1);
+  assert.deepEqual(
+    world.writes.map(w => ({ dripStage: w.dripStage, dripNextSend: w.dripNextSend })),
+    [{ dripStage: 1, dripNextSend: plusDays(3) }]
+  );
+});
+
+test('an ask already sent to them is not sent again', async () => {
+  reset();
+  world.due[0].dripStage = 2;
+  world.facts['buyer@example.com'] = { hasOrder: true, sent: ['shirt_nurture:2', 'shirt_nurture:3'] };
+  const r = await run();
+  assert.deepEqual(world.sent, []);
+  assert.equal(world.writes[0].dripPipeline, null);
+  assert.equal(r.body.results[0].status, 'ended: already sent');
+});
+
+test('if a person\'s records cannot be read, they wait a day', async () => {
+  reset();
+  world.factsThrow = true;
+  const r = await run();
+  assert.equal(r.status, 200);
+  assert.deepEqual(world.sent, []);
+  assert.deepEqual(
+    world.writes.map(w => ({ dripStage: w.dripStage, dripNextSend: w.dripNextSend })),
+    [{ dripStage: 0, dripNextSend: plusDays(1) }]
+  );
+  assert.equal(r.body.results[0].status, 'records unavailable');
+});
+
+test('every sent email is written down, and a failed one is not', async () => {
+  reset();
+  await run();
+  assert.deepEqual(world.logged, [
+    {
+      recipientEmail: 'Buyer@Example.com',
+      subject: 'Your kid is waiting.',
+      status: 'Sent',
+      emailType: 'Drip · shirt_nurture · 1 of 4',
+    },
+  ]);
+
+  reset();
+  world.sendOk = false;
+  await run();
+  assert.deepEqual(world.logged, []);
+});
+
+test('a record that cannot be written does not undo the send', async () => {
+  reset();
+  world.logThrows = true;
+  const r = await run();
+  assert.equal(world.sent.length, 1);
+  assert.equal(r.body.results[0].status, 'sent');
+  assert.deepEqual(
+    world.writes.map(w => ({ dripStage: w.dripStage, dripNextSend: w.dripNextSend })),
+    [{ dripStage: 1, dripNextSend: plusDays(6) }]
+  );
 });

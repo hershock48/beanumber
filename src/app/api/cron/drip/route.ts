@@ -33,6 +33,9 @@ import { heyName } from '@/lib/greeting-name';
 import { buildUnsubscribeUrl } from '@/lib/unsubscribe-token';
 import { emailsThatUnsubscribed } from '@/lib/unsubscribes';
 import { UNSUBSCRIBE_SLOT, afterSend, splitUnsubscribed, unsubscribeHeaders, withUnsubscribeLink } from '@/lib/drip-unsubscribe';
+import { getDripFacts } from '@/lib/drip-facts';
+import { dripLogType, fitsToday, type DripFacts } from '@/lib/drip-rules';
+import { mirrorCommunication } from '@/lib/db/webhook-bridge';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -748,6 +751,38 @@ export async function GET(request: NextRequest) {
       continue;
     }
 
+    // What is true about this person today decides whether today's
+    // email still fits them (src/lib/drip-rules.ts): a sponsor is not
+    // asked to sponsor, someone with a shirt is not told to get one,
+    // and nobody is asked twice. If their records cannot be read they
+    // wait a day, because a day late beats the wrong email.
+    let facts: DripFacts;
+    try {
+      facts = await getDripFacts(donor.email);
+    } catch (err: any) {
+      console.error(`[Drip] Could not read records for ${donor.email}, trying tomorrow:`, err?.message || err);
+      try {
+        await advanceDripStage(donor.donorId, donor.dripStage, addDays(today, 1));
+      } catch (e: any) {
+        console.error('[Drip] Could not move the date either:', e?.message || e);
+      }
+      results.push({ email: donor.email, stage: donor.dripStage, status: 'records unavailable' });
+      continue;
+    }
+    const fit = fitsToday(donor.pipeline, donor.dripStage, facts);
+    if (!fit.ok) {
+      // The series ends for them here. A failed write must not stop
+      // today's run: they are skipped either way and tried tomorrow.
+      try {
+        await advanceDripStage(donor.donorId, donor.dripStage, null);
+      } catch (err: any) {
+        console.error('[Drip] Could not end a series that no longer fits:', err?.message || err);
+      }
+      console.log(`[Drip] Ended ${donor.pipeline} for ${donor.email} before email ${donor.dripStage + 1}: ${fit.why}`);
+      results.push({ email: donor.email, stage: donor.dripStage, status: `ended: ${fit.why}` });
+      continue;
+    }
+
     if (donor.pipeline === 'shirt_sponsor' || donor.pipeline === 'shirt_nurture') {
       const pf = await printfulState(donor.email);
       donor.printful = pf.any;
@@ -789,6 +824,22 @@ export async function GET(request: NextRequest) {
         text: `${stripHtml(emailContent.html)}\n\nUnsubscribe: ${unsubscribeUrl}`,
         headers: unsubscribeHeaders(unsubscribeUrl),
       });
+
+      // The record of what went to whom, read back by the rules so
+      // nobody gets the same ask twice. A failed write here must not
+      // undo a sent email.
+      if (result.success) {
+        try {
+          await mirrorCommunication({
+            recipientEmail: donor.email,
+            subject: emailContent.subject,
+            status: 'Sent',
+            emailType: dripLogType(donor.pipeline, donor.dripStage, config.maxStages),
+          });
+        } catch (err: any) {
+          console.error('[Drip] Sent, but could not write the record of it:', err?.message || err);
+        }
+      }
 
       // An email that did not go leaves the person on the same email,
       // tried again tomorrow. It used to move them on anyway, so a

@@ -92,7 +92,7 @@ The code-keyed portal (`/sponsor/login`, `/sponsor/[code]`, `/api/sponsor/verify
 **Cron (vercel.json):**
 
 - `/api/cron/newsletter` daily 13:00 UTC: sends any newsletter whose scheduled time has passed.
-- `/api/cron/drip` daily 14:00 UTC: next email for every donor whose `drip_next_send` has arrived. Six pipelines, templates inline in the route.
+- `/api/cron/drip` daily 14:00 UTC: next email for every donor whose `drip_next_send` has arrived. Six pipelines, templates inline in the route. Before each email it reads what is true about the person that day (`drip-facts.ts`) and asks `drip-rules.ts` whether the email still fits: a sponsor is never asked to sponsor, someone with a shirt is never told to get one, and no ask goes to the same person twice. An email that does not fit ends the series for them. The same rules gate every door that starts a series: checkouts and gifts (`mirrorDripFields`), sign-in (`advanceDripOnClaim`), the ship button and the Printful shipped webhook. Each sent email is written to `communications` as `Drip · <series> · N of M`, which is how the rules know what a person already got.
 - `/api/cron/push-drain` daily 12:00 UTC: delivers queued pushes.
 - `/api/cron/sunday-batch` Sundays 13:00 UTC: the letter-day push to monthly sponsors with the app.
 

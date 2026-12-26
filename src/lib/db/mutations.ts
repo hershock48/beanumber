@@ -18,6 +18,8 @@
 
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from './client';
+import { getDripFacts } from '../drip-facts';
+import { mayEnter } from '../drip-rules';
 import { generateUniqueSponsorCode } from '../sponsor-codes';
 import { isPlaceholderName } from '../greeting-name';
 import {
@@ -851,7 +853,11 @@ export async function revealChildToSponsor(sponsorshipId: string) {
  * touches are now obsolete.
  *
  * Rules (mirror the old Airtable-side advanceDripOnClaim):
- *   - No pipeline set → enroll in `shirt_nurture` at stage 2.
+ *   - No pipeline set → enroll in `shirt_nurture` at stage 2, but only
+ *     someone who has never had those two sponsor emails and does not
+ *     already pay monthly (mayEnter in drip-rules.ts). Without that
+ *     check every sign-in by a sponsor whose series had ended put them
+ *     back into the shirt-buyer emails, asking them to sponsor.
  *   - On `shirt_nurture` or `shirt_sponsor` and stage &lt; 2 → bump to 2.
  *   - Otherwise → no-op (they&rsquo;re already past the pre-claim touches,
  *     or in a pipeline whose touches stay relevant).
@@ -880,6 +886,11 @@ export async function advanceDripOnClaim(email: string) {
 
     const patch: Record<string, unknown> = {};
     if (!pipeline) {
+      const gate = mayEnter('shirt_nurture', await getDripFacts(emailLower), 'signin');
+      if (!gate.ok) {
+        console.log(`[advanceDripOnClaim] no sponsor emails for this sign-in: ${gate.why}`);
+        return before;
+      }
       patch.dripPipeline = 'shirt_nurture';
       patch.dripStage = 2;
     } else if (

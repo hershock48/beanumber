@@ -17,6 +17,8 @@ import { verifyAdminToken } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { fulfillments, donors } from '@/lib/db/schema';
 import { inArray, sql } from 'drizzle-orm';
+import { getDripFacts } from '@/lib/drip-facts';
+import { mayEnter } from '@/lib/drip-rules';
 
 export async function POST(request: NextRequest) {
   if (!verifyAdminToken(request)) {
@@ -86,6 +88,10 @@ export async function POST(request: NextRequest) {
       };
       let isNew = false;
       if (!donor.dripPipeline) {
+        // Someone with no series: a sponsor whose own series ended is
+        // one of them, and does not get the shirt-buyer emails.
+        const gate = mayEnter('shirt_nurture', await getDripFacts(email), 'shipped');
+        if (!gate.ok) continue;
         patch.dripPipeline = 'shirt_nurture';
         patch.dripStage = 0;
         isNew = true;
