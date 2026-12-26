@@ -300,7 +300,7 @@ function HomePageInner({ initialChildren, nextNumber }: { initialChildren: Child
           </p>
 
           <h1
-            className="text-[2rem] sm:text-5xl lg:text-6xl text-[#FFF8F0] mb-2 md:mb-4 leading-[1.15] tracking-tight"
+            className="text-[2rem] sm:text-5xl lg:text-6xl text-[#FFF8F0] mb-2 md:mb-4 leading-[1.15] tracking-tight [text-shadow:0_1px_6px_rgba(13,13,13,0.6)]"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
             One shirt. One kid.<br />
@@ -318,7 +318,7 @@ function HomePageInner({ initialChildren, nextNumber }: { initialChildren: Child
               known expenses (a coffee, a vending machine) instead of
               comparing against big ones. One clause, biggest cheap
               lift from the 2026-07-16 conversion audit. */}
-          <p className="text-base md:text-lg text-[#FFF8F0]/80 mb-4 md:mb-6 max-w-xl mx-auto leading-snug italic">
+          <p className="text-base md:text-lg text-[#FFF8F0]/90 mb-4 md:mb-6 max-w-xl mx-auto leading-snug italic [text-shadow:0_1px_4px_rgba(13,13,13,0.7)]">
             The number is how you meet them.<br />
             $25 a month, about 83&cent; a day, is how you stay.
           </p>
@@ -703,7 +703,7 @@ function HomePageInner({ initialChildren, nextNumber }: { initialChildren: Child
                       </h3>
                       <div className="flex items-center gap-3 text-sm text-[#999]">
                         {child.age && <span>Age {child.age}</span>}
-                        {child.age && child.grade_class && <span className="text-[#ccc]">&middot;</span>}
+                        {child.age && child.grade_class && <span className="text-[#ccc]" aria-hidden="true">&middot;</span>}
                         {child.grade_class && (
                           <span>
                             {isGradeCode(child.grade_class)

@@ -398,6 +398,9 @@ export function RevealOverlay({ shirtNumber, childName, skipReveal = false, chil
           pointerEvents: stage === 'unblur' ? 'auto' : 'none',
         }}
         aria-hidden={stage !== 'unblur'}
+        // Keyboard and screen readers skip the hidden page until the reveal,
+        // so Tab lands on the hold screen and not on links nobody can see.
+        inert={stage !== 'unblur'}
       >
         {children}
       </div>
@@ -412,21 +415,21 @@ export function RevealOverlay({ shirtNumber, childName, skipReveal = false, chil
         <div
           role="button"
           tabIndex={0}
-          aria-label={`Hold to meet child number ${shirtNumber}`}
+          aria-label={`Hold to meet kid number ${shirtNumber}. Press Enter to meet them.`}
           onPointerDown={startHold}
           onPointerUp={releaseHold}
           onPointerLeave={releaseHold}
           onPointerCancel={releaseHold}
           onContextMenu={e => e.preventDefault()}
           onKeyDown={onKeyDown}
-          className="fixed inset-0 flex items-center justify-center z-[60] cursor-pointer select-none focus:outline-none"
+          className="group fixed inset-0 flex items-center justify-center z-[60] cursor-pointer select-none focus:outline-none"
           style={{ touchAction: 'none' }}
         >
           <div
             className="text-center px-8"
             style={{ animation: 'revealIdleIn 500ms ease-out both' }}
           >
-            <div className="bg-white/90 backdrop-blur-sm border border-[#e8e0d4] py-10 px-8 md:py-14 md:px-16 shadow-xl max-w-lg mx-auto">
+            <div className="bg-white/90 backdrop-blur-sm border border-[#e8e0d4] py-10 px-8 md:py-14 md:px-16 shadow-xl max-w-lg mx-auto group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-[#0d0d0d]">
               <p
                 className="text-3xl md:text-5xl text-[#0d0d0d] mb-7"
                 style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
