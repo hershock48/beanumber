@@ -28,7 +28,14 @@ test('nothing that records a gift stamps it with the London day', () => {
   const root = path.join(__dirname, '..');
   const webhook = fs.readFileSync(path.join(root, 'src/app/api/webhooks/stripe/route.ts'), 'utf8');
   assert.equal(/const donationDate = new Date\(\)\.toISOString\(\)/.test(webhook), false);
-  assert.equal(/const donationDate = todayInMichigan\(\)/.test(webhook), true);
+  // The day comes from the time the card was charged, so a resend of the
+  // same event after midnight keeps the first day.
+  assert.equal(/const donationDate = todayInMichigan\(paidAt\)/.test(webhook), true);
+  assert.equal(webhook.includes('handleCheckoutSessionCompleted(session, new Date(event.created * 1000))'), true);
+  // A sponsorship start date stays on the UTC day, the same day every
+  // claim writer stamps, so the Stay rule compares like with like.
+  assert.equal(/sponsorshipStartDate: (today|donationDate),/.test(webhook), false);
+  assert.equal((webhook.match(/sponsorshipStartDate: utcDay\(\),/g) || []).length, 3);
   // Receipt dates printed from "now" all name a time zone.
   const bare = webhook.match(/new Date\(\)\.toLocaleDateString\('en-US', \{[^}]*\}\)/g) || [];
   for (const call of bare) assert.equal(call.includes('timeZone'), true, call);

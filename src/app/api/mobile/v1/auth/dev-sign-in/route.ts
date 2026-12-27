@@ -30,7 +30,12 @@ export async function POST(request: NextRequest) {
   // Never on the live site, whatever the switch says. This route hands
   // out a session with no password, so it exists for local and preview
   // test drives only.
-  if (process.env.MOBILE_DEV_AUTH !== '1' || process.env.VERCEL_ENV === 'production') {
+  // The second test fails closed: a production build that cannot tell it
+  // is a preview is treated as the live site.
+  const live =
+    process.env.VERCEL_ENV === 'production' ||
+    (process.env.NODE_ENV === 'production' && process.env.VERCEL_ENV !== 'preview');
+  if (process.env.MOBILE_DEV_AUTH !== '1' || live) {
     // Pretend the route doesn't exist. Never respond with details
     // that hint the endpoint is real but disabled.
     return NextResponse.json({ error: 'Not found' }, { status: 404 });

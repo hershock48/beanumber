@@ -17,6 +17,7 @@ import {
   renewalNeedsPaymentIntent,
   subscriptionPeriodEnd,
 } from '../src/lib/stripe-invoice';
+import { todayInMichigan } from '../src/lib/admin/format-day';
 
 /** A paid renewal the way our webhook endpoint receives it today. */
 const renewalNow = () => ({
@@ -95,7 +96,10 @@ test('the payment intent comes from either shape, and is left out when Stripe se
 
 test('a renewal is dated the day it was paid, not the day the invoice was made', () => {
   const late = { ...renewalNow(), created: Date.UTC(2026, 11, 30) / 1000, status_transitions: { paid_at: Date.UTC(2027, 0, 3) / 1000 } };
-  assert.equal(renewalInputFromInvoice(late).paymentDate.slice(0, 10), '2027-01-03');
+  // Midnight UTC on January 3 is 7 PM on January 2 in Michigan, and the
+  // Michigan day is the one that gets stored.
+  assert.equal(renewalInputFromInvoice(late).paymentDate, '2027-01-03T00:00:00.000Z');
+  assert.equal(todayInMichigan(new Date(renewalInputFromInvoice(late).paymentDate)), '2027-01-02');
   assert.equal(renewalInputFromInvoice(renewalNow()).paymentDate, new Date(1796770060 * 1000).toISOString());
 });
 

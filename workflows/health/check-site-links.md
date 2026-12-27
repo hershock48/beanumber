@@ -1,5 +1,7 @@
 # Check Site Links Workflow
 
+> Since 2026-12-26 `/api/health/links` answers only to an admin (send the `X-Admin-Token` header) and checks this site only. The `baseUrl` option is gone, so the commands below need the header added.
+
 ## Objective
 
 Verify all site routes are accessible and return healthy status codes. Detect broken links before users encounter them.

@@ -925,6 +925,7 @@ export async function sendSimonNoteAlert(params: {
 
   const simonEmail = (process.env.SIMON_EMAIL || '').trim();
   if (!simonEmail) {
+    console.warn('[email] SIMON_EMAIL is not set; campus alert not sent');
     return { success: false, error: 'SIMON_EMAIL is not set' };
   }
 

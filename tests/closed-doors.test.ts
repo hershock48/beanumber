@@ -67,7 +67,7 @@ Module._load = realLoad;
 Module._resolveFilename = realResolve;
 
 async function trySignIn(email: string, env: Record<string, string | undefined>) {
-  const keys = ['MOBILE_DEV_AUTH', 'MOBILE_DEV_AUTH_EMAILS', 'VERCEL_ENV'];
+  const keys = ['MOBILE_DEV_AUTH', 'MOBILE_DEV_AUTH_EMAILS', 'VERCEL_ENV', 'NODE_ENV'];
   const before = Object.fromEntries(keys.map(k => [k, process.env[k]]));
   for (const k of keys) {
     if (env[k] === undefined) delete process.env[k];
@@ -101,6 +101,13 @@ test('app test sign-in: never answers on the live site, even switched on', async
   });
   assert.equal(founder.status, 404);
   assert.equal(founder.data.accessToken, undefined);
+  assert.equal(world.accounts.length, 0);
+});
+
+test('app test sign-in: a production build that cannot tell where it runs stays shut', async () => {
+  reset();
+  const r = await trySignIn('dev-20261226@beanumber.org', { MOBILE_DEV_AUTH: '1', NODE_ENV: 'production' });
+  assert.equal(r.status, 404);
   assert.equal(world.accounts.length, 0);
 });
 

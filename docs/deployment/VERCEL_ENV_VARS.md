@@ -85,3 +85,7 @@ Redeploy. Vercel does not restart running functions when a variable changes.
 2. Check Vercel function logs for `/api/webhooks/stripe`.
 3. Confirm the donor and donation rows in Supabase (`donors`, `donations`).
 4. Confirm the thank-you email and the admin notification both arrived.
+
+## Campus alerts
+
+`SIMON_EMAIL` is the address that gets the alert when a penpal note is approved. With it unset no alert is sent and the server log says so.
