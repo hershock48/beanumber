@@ -22,6 +22,7 @@ import { getDripFacts } from '../drip-facts';
 import { mayEnter } from '../drip-rules';
 import { generateUniqueSponsorCode } from '../sponsor-codes';
 import { isPlaceholderName } from '../greeting-name';
+import { todayInMichigan } from '../admin/format-day';
 import {
   auditLog,
   children,
@@ -263,7 +264,7 @@ export async function recordDonation(input: RecordDonationInput) {
       donorEmailAtDonation: input.donorEmailAtDonation ?? null,
       donationNote: input.donationNote ?? null,
       donationDate:
-        input.donationDate ?? new Date().toISOString().slice(0, 10),
+        input.donationDate ?? todayInMichigan(),
     })
     .returning();
 

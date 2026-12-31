@@ -1,5 +1,7 @@
 # Health Workflows
 
+> Since 2026-12-26 `/api/health/links` answers only to an admin (send the `X-Admin-Token` header) and checks this site only. The `baseUrl` option is gone, so the commands below need the header added.
+
 This directory contains workflows for site health monitoring and validation.
 
 ## Available Workflows

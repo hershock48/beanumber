@@ -7,7 +7,7 @@
  * callsites minted `BAN-${year}-${100..999}` independently, which
  * meant seven copies of the same weak generator scattered across
  * the app: mutations.ts, airtable.ts, webhooks/stripe/route.ts,
- * admin/stripe/sync/route.ts, admin/backfill-subscriptions/route.ts,
+ * admin/stripe/sync/route.ts, the retired subscription backfill,
  * sponsor/claim-match/route.ts, sponsor/recover/send-link/route.ts,
  * and lib/tools/sponsors/create-sponsorship.ts.
  *

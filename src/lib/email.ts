@@ -744,7 +744,7 @@ export async function sendRecurringDonationThankYouEmail(
 ): Promise<EmailSendResult> {
   const formattedAmount = amount.toFixed(2);
   const firstName = (donorName || 'Friend').trim().split(/\s+/)[0] || 'Friend';
-  const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Detroit' });
 
   const isSponsor = !!(sponsor && (sponsor.childName || typeof sponsor.shirtNumber === 'number'));
   const childName = sponsor?.childName || 'your child';
@@ -901,9 +901,8 @@ export async function sendKevinNoteAlert(params: {
  * lands in the queue and Kevin still gets his own alert; Simon just
  * won't be pinged this cycle.
  *
- * Recipient defaults to scholarship.uganda@gmail.com (Simon's stable
- * campus address) but the SIMON_EMAIL env var overrides — makes team
- * changes a config swap, not a code push.
+ * The recipient is the SIMON_EMAIL setting, so a team change is a
+ * config swap, not a code push. No address lives in source.
  */
 export async function sendSimonNoteAlert(params: {
   noteId: string;
@@ -924,8 +923,11 @@ export async function sendSimonNoteAlert(params: {
     bodyEn,
   } = params;
 
-  const simonEmail =
-    process.env.SIMON_EMAIL || 'scholarship.uganda@gmail.com';
+  const simonEmail = (process.env.SIMON_EMAIL || '').trim();
+  if (!simonEmail) {
+    console.warn('[email] SIMON_EMAIL is not set; campus alert not sent');
+    return { success: false, error: 'SIMON_EMAIL is not set' };
+  }
 
   const kidLabel = shirtNumber
     ? `${kidDisplayName || kidFirstName} (#${shirtNumber})`

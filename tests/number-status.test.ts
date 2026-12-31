@@ -60,7 +60,7 @@ test('statusFor: a number with no kid says so first', () => {
 
 test('isBanInbox: kevin@ in any case, nobody else', () => {
   assert.equal(isBanInbox('Kevin@BeANumber.org '), true);
-  assert.equal(isBanInbox('kevin@gmail.com'), false);
+  assert.equal(isBanInbox('someone@example.com'), false);
   assert.equal(isBanInbox(null), false);
 });
 

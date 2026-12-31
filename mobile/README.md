@@ -35,7 +35,10 @@ You don't need Xcode or Android Studio for development. Expo Go handles all of t
 > Heads-up: Sign in with Apple doesn't run inside Expo Go. For dev
 > preview, set `EXPO_PUBLIC_MOBILE_DEV_AUTH=1` locally (and
 > `MOBILE_DEV_AUTH=1` on the server) to show the dev sign-in button.
-> Both flags come out before store submission.
+> Both flags come out before store submission. The dev sign-in never
+> answers on the live site: point `EXPO_PUBLIC_API_BASE_URL` at a local or
+> preview server, and list the address of the first test button in
+> `MOBILE_DEV_AUTH_EMAILS` there.
 
 ---
 

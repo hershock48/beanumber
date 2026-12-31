@@ -57,6 +57,7 @@ import { isShippable, shippingFromSessionOrStripe } from '@/lib/stripe-shipping'
 import { heyName, isPlaceholderName, resolveBuyerName } from '@/lib/greeting-name';
 import { handleCheckoutSessionExpired } from '@/lib/abandoned-checkout';
 import { signedKidPageUrl } from '@/lib/recovery-tokens';
+import { todayInMichigan } from '@/lib/admin/format-day';
 
 // Allow up to 60 seconds for the webhook handler. The default 10s on
 // Hobby plans is too tight. A shirt order does several Postgres writes,
@@ -534,7 +535,8 @@ async function sendThankYouEmail(donationData: {
   const fromEmail = getEmailConfig().fromEmail;
   const firstName = heyName(donationData.name);
   const amountStr = `$${donationData.amount.toFixed(2)}`;
-  const dateStr = new Date(donationData.donationDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  // donationDate is a bare day ("2026-12-31"); print it as written.
+  const dateStr = new Date(donationData.donationDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
   // A monthly gift from /donate is monthly support, not a sponsorship.
   // Sponsors hold a number and a kid (CLAUDE.md non-negotiable 2);
@@ -561,7 +563,7 @@ async function sendThankYouEmail(donationData: {
               <p style="color: #999; font-size: 14px; margin-top: 24px; margin-bottom: 4px;">Your receipt:</p>
               <p style="font-size: 14px; color: #555; margin-top: 0;">
                 ${amountStr} \u00b7 ${donationData.isRecurring ? 'Monthly recurring' : 'One-time'} \u00b7 ${dateStr}<br>
-                <span style="font-size: 13px; color: #999;">Tax-deductible under 501(c)(3) \u00b7 EIN: 93-1948872</span>
+                <span style="font-size: 13px; color: #999;">Be A Number, International is a 501(c)(3) public charity (EIN 93-1948872). No goods or services were provided in exchange for this gift.</span>
               </p>
 
               <p>Thanks for being part of this,<br>
@@ -793,6 +795,7 @@ async function sendMerchConfirmationEmail(orderData: {
  * the giver which page they gave from.
  */
 async function sendChristmasGiftEmail(data: {
+  paidAt?: Date;
   email: string;
   name: string;
   amount: number;
@@ -822,7 +825,7 @@ async function sendChristmasGiftEmail(data: {
   const pageLine = data.shirtNumber
     ? ` You gave from #${data.shirtNumber}${data.childFirstName ? ` (${data.childFirstName})` : ''}&rsquo;s page, so that is a good place to watch for them.`
     : '';
-  const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const dateStr = (data.paidAt ?? new Date()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Detroit' });
 
   const html = `
     <!DOCTYPE html>
@@ -997,6 +1000,7 @@ async function sendGiftCardEmail(data: {
  * matched child (the reveal belongs to the recipient).
  */
 async function sendGifterConfirmationEmail(data: {
+  paidAt?: Date;
   gifterEmail: string;
   gifterName: string;
   recipientName: string;
@@ -1038,7 +1042,7 @@ async function sendGifterConfirmationEmail(data: {
         <hr style="border: none; border-top: 1px solid #e8e0d4; margin: 28px 0;">
 
         <p style="font-size: 13px; color: #888; line-height: 1.6;">
-          <strong>Receipt:</strong> $${data.amount.toFixed(2)} on ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.<br>
+          <strong>Receipt:</strong> $${data.amount.toFixed(2)} on ${(data.paidAt ?? new Date()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Detroit' })}.<br>
           Tax-deductible to the extent allowed by law. Be A Number, International is a 501(c)(3)
           public charity, EIN 93-1948872. No goods or services were exchanged.
         </p>
@@ -1130,7 +1134,7 @@ async function createSponsorshipRecord(data: {
   claimShirtNumber?: number | null;
 }): Promise<{ recordId: string; sponsorCode: string }> {
   const sponsorCode = await generateUniqueSponsorCode();
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayInMichigan();
 
   // Idempotent on sponsor_code (uniquely indexed): a webhook retry
   // won't duplicate.
@@ -1145,7 +1149,9 @@ async function createSponsorshipRecord(data: {
         childLegacyId: data.childId,
         childDisplayName: data.childDisplayName,
         stripeSubscriptionId: data.subscriptionId ?? null,
-        sponsorshipStartDate: today,
+        // The UTC day, on purpose: the claim writers stamp the UTC day too,
+        // and the Stay rule in stay-for-number.ts compares the two.
+        sponsorshipStartDate: utcDay(),
         revealedNow: !!data.alreadyRevealed,
         claimShirtNumber: data.claimShirtNumber ?? null,
       })
@@ -1546,7 +1552,7 @@ async function handleStayUpgradeCompleted(
     (typeof session.subscription === 'string' ? session.subscription : session.subscription?.id) || null;
   const customerId =
     (typeof session.customer === 'string' ? session.customer : session.customer?.id) || null;
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayInMichigan();
   const name = payer.name;
 
   // The checkout ran on the order's existing Stripe customer, so the
@@ -1596,7 +1602,9 @@ async function handleStayUpgradeCompleted(
         sponsorName: name,
         monthlyAmount: SHIRT_PRICE,
         stripeSubscriptionId: subscriptionId,
-        sponsorshipStartDate: today,
+        // The UTC day, on purpose: the claim writers stamp the UTC day too,
+        // and the Stay rule in stay-for-number.ts compares the two.
+        sponsorshipStartDate: utcDay(),
       });
       // The Postgres bridge logs a failed write and returns nothing.
       if (!recordId) throw new Error('the sponsorship row was not written');
@@ -1683,7 +1691,16 @@ async function handleStayUpgradeCompleted(
 }
 
 // Handle successful checkout session
-async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) {
+/**
+ * The UTC day, for sponsorship start dates only. Gifts and receipts use
+ * the Michigan day; a start date is compared with the day a number was
+ * claimed, which every claim writer stamps in UTC.
+ */
+function utcDay(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session, paidAt: Date = new Date()) {
   console.log('[WH] S0: checkout', session.id, 'mode=' + session.mode, 'type=' + (session.metadata?.order_type || 'donation'));
 
   // Kick off the zero-touch legacy shipping refund in parallel with the
@@ -1786,7 +1803,12 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
     const currency = session.currency || 'usd';
     const isRecurring = session.mode === 'subscription';
     const subscriptionId = session.subscription as string | null;
-    const donationDate = new Date().toISOString().split('T')[0];
+    // The Michigan day, not the server's London day: a gift made on the
+    // evening of December 31 belongs to that year on the receipt and in
+    // the records.
+    // The day the card was charged, not the day this handler ran: Stripe
+    // sends the same event again for days when a delivery fails.
+    const donationDate = todayInMichigan(paidAt);
     // session.payment_status is 'paid' | 'unpaid' | 'no_payment_required'.
     // For checkout.session.completed, it's always 'paid'.
     const status = session.payment_status === 'paid' ? 'Succeeded' : 'Pending';
@@ -2042,7 +2064,8 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
             sponsorName: name,
             monthlyAmount,
             stripeSubscriptionId: existingSubscriptionId,
-            sponsorshipStartDate: donationDate,
+            // The UTC day, on purpose: see utcDay().
+            sponsorshipStartDate: utcDay(),
           });
           // The Postgres bridge logs a failed write and returns nothing, so
           // without this check the alert below never went out.
@@ -2102,7 +2125,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
           html: `<p>A cart checkout completed with ${monthlyOptIns.length} monthly opt-in(s), but session.subscription was not populated on completion. The Stripe subscription was not created automatically.</p>
 <p><strong>Buyer:</strong> ${name || 'unknown'} (${email})<br/>
 <strong>Session:</strong> ${session.id}</p>
-<p>Action: hit /api/admin/backfill-subscriptions to create the sub from the saved payment method, or restart the buyer's subscription manually.</p>`,
+<p>Action: look this buyer up in Stripe. If they have no $${SHIRT_PRICE * monthlyOptIns.length} a month subscription, start one there from their saved card, with the first charge 30 days after this order.</p>`,
         }).catch(e => console.error('[WH] Failed to send missing-sub alert:', e));
       }
 
@@ -3055,6 +3078,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       let emailStatus = 'Sent';
       try {
         await sendChristmasGiftEmail({
+          paidAt,
           email,
           name,
           amount,
@@ -3205,6 +3229,7 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session) 
       let gifterEmailStatus = 'Sent';
       try {
         await sendGifterConfirmationEmail({
+          paidAt,
           gifterEmail: email,
           gifterName,
           recipientName,
@@ -3492,7 +3517,7 @@ export async function POST(request: NextRequest) {
     switch (event.type) {
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
-        await handleCheckoutSessionCompleted(session);
+        await handleCheckoutSessionCompleted(session, new Date(event.created * 1000));
         break;
       }
 
