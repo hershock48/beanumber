@@ -73,7 +73,7 @@ export default function Partnerships() {
               </p>
               <p className="text-gray-600 text-sm mb-3">Northern Uganda</p>
               <p className="text-gray-700 text-sm">
-                <a href="https://www.theyouth.world" target="_blank" rel="noopener noreferrer" className="text-gray-900 hover:text-gray-700 underline">
+                <a href="https://www.ydo-ug.com" target="_blank" rel="noopener noreferrer" className="text-gray-900 hover:text-gray-700 underline">
                   Visit YDO's website →
                 </a>
               </p>

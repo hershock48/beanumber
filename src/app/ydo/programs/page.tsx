@@ -355,7 +355,7 @@ export default function YDOPrograms() {
             <div>
               <h3 className="font-semibold text-white mb-4">Contact</h3>
               <p className="text-gray-400 text-sm mb-2">
-                Visit our website: <a href="https://www.theyouth.world" target="_blank" rel="noopener noreferrer" className="text-green-400 hover:text-green-300 underline">theyouth.world</a>
+                Visit our website: <a href="https://www.ydo-ug.com" target="_blank" rel="noopener noreferrer" className="text-green-400 hover:text-green-300 underline">ydo-ug.com</a>
               </p>
               <p className="text-gray-400 text-sm">
                 Visit our partner: <a href="https://beanumber.org" target="_blank" rel="noopener noreferrer" className="text-green-400 hover:text-green-300 underline">beanumber.org</a>
