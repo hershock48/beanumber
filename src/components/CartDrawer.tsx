@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useCart } from './CartContext';
 import { clearHeldCheckout, readHeldCheckout, saveHeldCheckout, secondsLeft } from '@/lib/checkout-hold-client';
@@ -168,6 +168,50 @@ export function CartDrawer() {
     }
   }
 
+  // Keyboard: the panel is a dialog. Focus moves into it when it opens, Tab
+  // stays inside it, Escape closes it, and focus goes back to the button
+  // that opened it. Without this, Tab walks the page hidden behind the panel.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const stops = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter(el => el.offsetParent !== null);
+      if (stops.length === 0) return;
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const at = document.activeElement;
+      if (!panel.contains(at)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && at === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
+    };
+  }, [isOpen, setIsOpen]);
+
   if (!isOpen) return null;
 
   const monthlyCount = items.filter(i => i.continueMonthly).length;
@@ -241,16 +285,24 @@ export function CartDrawer() {
       />
 
       {/* Drawer */}
-      <div className="fixed top-0 right-0 h-full w-full max-w-md bg-[#FFF8F0] shadow-2xl z-[80] flex flex-col">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cart-drawer-title"
+        className="fixed top-0 right-0 h-full w-full max-w-md bg-[#FFF8F0] shadow-2xl z-[80] flex flex-col"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-5 border-b border-[#e8e0d4]">
           <h2
+            id="cart-drawer-title"
             className="text-xl text-[#0d0d0d]"
             style={{ fontFamily: 'var(--font-lora), serif', fontWeight: 600 }}
           >
             {allShirts ? 'Your shirts' : 'Your order'} ({itemCount})
           </h2>
           <button
+            ref={closeRef}
             onClick={() => setIsOpen(false)}
             className="w-8 h-8 flex items-center justify-center text-[#999] hover:text-[#0d0d0d] transition-colors cursor-pointer"
             aria-label="Close cart"
@@ -293,7 +345,7 @@ export function CartDrawer() {
                   <span className="text-sm font-semibold text-[#0d0d0d]">${item.price}</span>
                   <button
                     onClick={() => removeItem(item.id)}
-                    className="w-6 h-6 flex items-center justify-center text-[#ccc] hover:text-red-500 transition-colors cursor-pointer"
+                    className="w-6 h-6 flex items-center justify-center text-[#666] hover:text-red-600 transition-colors cursor-pointer"
                     aria-label={`Remove ${lineName(item)}`}
                   >
                     <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
@@ -586,7 +638,7 @@ export function CartDrawer() {
               <button
                 type="button"
                 onClick={() => setCodeInputOpen(true)}
-                className="text-xs text-[#888] hover:text-[#0d0d0d] underline self-start"
+                className="inline-flex items-center min-h-6 text-xs text-[#888] hover:text-[#0d0d0d] underline self-start"
               >
                 Have a code?
               </button>
@@ -637,6 +689,7 @@ export function CartDrawer() {
                 value={buyerName}
                 onChange={e => setBuyerName(e.target.value)}
                 placeholder="What should we call you? (optional)"
+                aria-label="What should we call you? Optional"
                 autoComplete="name"
                 maxLength={80}
                 className="border border-[#e8e0d4] bg-white px-3 py-2 text-sm text-[#0d0d0d] focus:outline-none focus:border-[#D4A843]"
